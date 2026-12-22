@@ -4,7 +4,7 @@ import html
 import json
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from uuid import UUID
 
@@ -12,7 +12,7 @@ import httpx
 from bs4 import BeautifulSoup
 from jobspy.hellowork import HelloWork
 from jobspy.model import JobPost, JobType, Location, Scraper, ScraperInput
-from app.discovery.rules import LEVER_BOARDS, SMART_TENANTS, Config, allowed, fold, safe_url
+from app.discovery.rules import LEVER_BOARDS, SMART_TENANTS, SOURCE_COOLDOWNS, Config, allowed, fold, safe_url
 
 
 class SourceError(Exception):
@@ -292,6 +292,45 @@ class Arbeitnow(PublicBoard):
         return jobs
 
 
+class Remotive(PublicBoard):
+    """Public attributed remote software feed, delayed by 24 hours."""
+
+    def scrape(self, scraper_input):
+        from urllib.parse import urlsplit
+        payload = self.read("https://remotive.com/api/remote-jobs", {
+            "category": "software-dev", "limit": 50,
+        })
+        rows = payload.get("jobs")
+        if not isinstance(rows, list):
+            raise SourceError("Invalid Remotive response", cooldown=SOURCE_COOLDOWNS["remotive"])
+        self.limited = len(rows) >= 50
+        jobs = []
+        for row in rows[:50]:
+            if not isinstance(row, dict):
+                continue
+            url = safe_url(row.get("url"))
+            geo = row.get("candidate_required_location")
+            if (not url or urlsplit(url).scheme != "https" or urlsplit(url).hostname not in {"remotive.com", "www.remotive.com"}
+                    or not isinstance(geo, str) or not geo.strip()
+                    or not str(row.get("id", "")).isdigit()
+                    or not isinstance(row.get("title"), str) or not row["title"].strip()
+                    or not isinstance(row.get("company_name"), str) or not row["company_name"].strip()):
+                continue
+            try:
+                posted = date.fromisoformat(str(row.get("publication_date") or "")[:10])
+            except ValueError:
+                posted = None
+            # Preserve the actual eligibility region. Remote does not mean worldwide.
+            jobs.append(JobPost(
+                id=str(row["id"]), title=row["title"], company=row["company_name"],
+                job_url=url, location=Location(city=geo.strip()[:300]), is_remote=True,
+                description=str(row.get("description") or "")[:30000],
+                date_posted=posted,
+                listing_type=str(row.get("job_type") or "").replace("_", " "),
+            ))
+        return jobs
+
+
 class JobicyListing(JobPost):
     provider_expires_at: str | None = None
     jobicy_verified: bool = True
@@ -372,6 +411,7 @@ def fetch_page(source, cfg, client):
             "screeningpass": Screeningpass,
             "arbeitnow": Arbeitnow,
             "jobicy": Jobicy,
+            "remotive": Remotive,
             "hellowork": LicensedHelloWork,
         }[source](client, cfg)
     inputs = ScraperInput(
@@ -394,8 +434,9 @@ def fetch_page(source, cfg, client):
             row.update(min_months=low or high or 0, max_months=high or low or -1)
         result.append(row)
     response = {"rows": result}
+    if source in SOURCE_COOLDOWNS:
+        response["cooldown"] = SOURCE_COOLDOWNS[source]
     if isinstance(board, Jobicy):
-        response["cooldown"] = 3600
         response["provider_statuses"] = board.statuses
     if board.next_offset is not None:
         response["next_offset"] = board.next_offset

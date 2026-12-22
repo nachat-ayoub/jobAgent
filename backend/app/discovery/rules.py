@@ -46,7 +46,9 @@ SMART_TENANTS = {
     "digitalvirgo": "DigitalVirgo", "wavestone": "Wavestone1", "forvismazars": "MAZARS",
 }
 LEVER_BOARDS = {"scaleway": ("Scaleway", None), "theodo": ("Theodo", "Casablanca")}
-FIXED_FEEDS = {"nuitee", "arbeitnow", "jobicy", *LEVER_BOARDS}
+FIXED_FEEDS = {"nuitee", "arbeitnow", "jobicy", "remotive", *LEVER_BOARDS}
+# Provider minimum intervals, reserved before dispatch and persisted across restarts.
+SOURCE_COOLDOWNS = {"jobicy": 3600, "remotive": 6 * 3600}
 
 SOURCES = {
     "inetum": "Inetum · SmartRecruiters",
@@ -65,6 +67,7 @@ SOURCES = {
     "screeningpass": "Screeningpass · France",
     "arbeitnow": "Arbeitnow · Europe",
     "jobicy": "Jobicy · Worldwide remote",
+    "remotive": "Remotive · Remote software jobs (24h delayed)",
     "forvismazars": "Forvis Mazars · SmartRecruiters",
     "jooble": "Jooble Morocco · official REST API",
     "hellowork": "HelloWork · licensed JobSpy access",
@@ -435,7 +438,7 @@ def normalize(row, config, skills, *, rejections=None):
     original_company = original_company[:200] if isinstance(original_company, str) else None
     company, company_source = normalized_employer(original_company, title, desc)
     corpus = fold(title + " " + desc)
-    role = fold(title + " " + str(row.get("job_type") or ""))
+    role = fold(title + " " + str(row.get("job_type") or "")).replace("_", " ")
     internship = bool(INTERN.search(role))
     pfe = bool(PFE.search(role) or (internship and PFE.search(corpus)))
     apprentice = bool(APPRENTICE.search(role))

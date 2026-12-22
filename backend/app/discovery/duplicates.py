@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import or_, select
 
 from app.discovery.models import DuplicateReview, Job
-from app.discovery.rules import canonical_url, fold, moroccan_city_aliases
+from app.discovery.rules import WORLDWIDE, canonical_url, fold, moroccan_city_aliases
 
 GENERIC_TITLE = {
     "stage", "pfe", "stagiaire", "stagiaires", "de", "des", "an", "the", "intern", "internship",
@@ -31,7 +31,8 @@ def comparable_title(value):
 
 
 def same_city(first, second):
-    return bool(first and second and (fold(first) == fold(second) or fold(second) in moroccan_city_aliases(first)))
+    return bool(first and second and (fold(first) == fold(second) or fold(second) in moroccan_city_aliases(first)
+                                    or fold(first) in WORLDWIDE and fold(second) in WORLDWIDE))
 
 
 def canonical_employer(url):

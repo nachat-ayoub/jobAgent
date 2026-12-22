@@ -102,7 +102,7 @@ export function JobDetails({ id }: { id: string }) {
         </dl>
         <div className="toolbar">
           {(job.employer_url || job.url) && <a className="button primary" href={job.employer_url || job.url} target="_blank" rel="noopener noreferrer">
-            {job.employer_url ? "Open employer posting" : job.source === "jooble" ? "Open Jooble listing" : "Original application link"} <ArrowUpRight size={16} aria-hidden="true" />
+            {job.employer_url ? "Open employer posting" : job.source === "jooble" ? "Open Jooble listing" : job.source === "remotive" ? "Open Remotive listing" : "Original application link"} <ArrowUpRight size={16} aria-hidden="true" />
           </a>}
           {job.jooble_url && (job.source !== "jooble" || job.employer_url) && <a className="button" href={job.jooble_url} target="_blank" rel="noopener noreferrer">Also listed on Jooble</a>}
           {job.availability !== "closed" && <TrackApplication job={id}/>}

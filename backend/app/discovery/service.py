@@ -18,7 +18,7 @@ from app.discovery.enrichment import workday_reference
 from app.discovery.models import Job, JoobleUsage, Search, SourceLimit, SourceControl
 from app.discovery.logs import DiscoveryLogs, error_category
 from app.discovery.rules import (
-    COUNTRIES, FIXED_FEEDS, SMART_TENANTS, Config, canonical_url, fold, normalize, safe_url,
+    COUNTRIES, FIXED_FEEDS, SMART_TENANTS, SOURCE_COOLDOWNS, Config, canonical_url, fold, normalize, safe_url,
 )
 
 
@@ -405,7 +405,7 @@ class Discovery:
                         source, _, _ = min(pending, key=lambda item: gates[item[0]])
                         delay = gates[source] - now
                         run.current = f"Queued for {source} cooldown"
-                        if yield_cooldown:
+                        if yield_cooldown or (delay >= 120 and source in SOURCE_COOLDOWNS):
                             day, reset = jooble.quota_window(now)
                             usage = db.get(JoobleUsage, day)
                             if usage and usage.requests >= jooble.daily_budget() and jooble.SOURCE in gates:
@@ -426,7 +426,7 @@ class Discovery:
                         source, keyword, place = unit
                         run.current = f"{source} · {keyword} · {place}"
                         if source != jooble.SOURCE:
-                            db.merge(SourceLimit(source=source, available=now + (3600 if source == "jobicy" else 60)))
+                            db.merge(SourceLimit(source=source, available=now + SOURCE_COOLDOWNS.get(source, 60)))
                 if unit is None:
                     await asyncio.sleep(min(delay, 60))
                     continue
@@ -464,7 +464,7 @@ class Discovery:
                         gate.checked = time.time()
                         gate.last_error = response.get("error")
                         gate.available = gate.checked + max(
-                            3600 if source == "jobicy" else 60, response.get("cooldown", 60)
+                            SOURCE_COOLDOWNS.get(source, 60), response.get("cooldown", 60)
                         )
                         if source == "jobicy":
                             statuses = response.get("provider_statuses", {})
