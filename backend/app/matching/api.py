@@ -57,13 +57,15 @@ async def status(request: Request):
     state = request.app.state
     try:
         available = await state.provider.available()
-        connection = "Connected" if available else "Connected · model unavailable"
+        connection = "Connected" if available else "CLI or ChatGPT login unavailable"
     except Exception:
         connection = "Unavailable"
     return dict(
         model=state.provider.model,
+        effort=getattr(state.provider, "effort", None),
+        daily_cap=getattr(state.provider, "cap", None),
         connection=connection,
-        busy=state.suggestion_lock.locked(),
+        busy=getattr(state.provider, "lock", state.suggestion_lock).locked(),
         job=state.match_job,
         error=state.match_error,
     )
@@ -89,7 +91,7 @@ async def analyze(key: int, request: Request):
                               priority_label="Insufficient information",
                               recommendation="Potential opportunity. Review the full listing for requirements and eligibility.")
         result.update(status="Rules only", highlights=[], model=None,
-                      method="Deterministic section parsing and verified profile comparison. Local AI highlights are disabled for matching.")
+                      method="Deterministic section parsing and verified profile comparison. Matching uses no model.")
         with Session(state.engine) as db, db.begin():
             db.execute(text("BEGIN IMMEDIATE"))
             job, _, current = inputs(db, key)

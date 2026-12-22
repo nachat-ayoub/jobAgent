@@ -29,6 +29,7 @@ from app.documents.models import Document
 from app.documents.knowledge import PreferenceEdit, WritingPreference, preference, retrieve, rules
 from app.documents.render import render_pdf
 from app.documents.latex import render_latex
+from app.matching.provider import Limit, ModelError, Unavailable
 from app.documents.quality import document_quality, layout_warnings, pdf_pages, public_text, quality_review
 from app.profile.store import verified_entries
 from app.matching.rules import VERSION as MATCH_VERSION, evaluate
@@ -155,6 +156,50 @@ def prepare(options: Options, request: Request):
             draft=value,
             draft_warnings=blockers,
         )
+
+
+@router.post("/codex-draft")
+async def codex_draft(options: Options, request: Request):
+    if options.kind != "cv" or not options.job_id:
+        raise HTTPException(422, "Select a saved opportunity for a tailored CV.")
+    result = prepare(options, request)
+    with Session(request.app.state.engine) as db:
+        job, _, revision = inputs(db, options)
+        if revision != result["revision"]:
+            raise HTTPException(409, "Profile or job changed. Prepare again.")
+        role = [job.title[:120], job.description[:1400]]
+    # Only rank verified evidence, never contact details, imported proposals or notes.
+    candidates = {"project", "experience", "skill", "framework", "programming", "certification"}
+    rows = [r for r in result["entries"] if r.section in candidates and public_text(r.value)]
+    rows.sort(key=lambda r: r.id not in result["selected"])
+    facts = []
+    for row in rows[:32]:
+        detail = row.fields.get("responsibilities", "") or row.fields.get("technologies", "")
+        facts.append([row.id, row.section, row.value[:80], detail[:140] if public_text(detail) else ""])
+    if not facts:
+        raise HTTPException(422, "Add verified skills, projects or experience first.")
+    payload = dict(role=role, language=options.language, facts=facts)
+    try:
+        ids = await request.app.state.provider.select(
+            root(request).parent / "codex", [options.job_id, revision, options.template], payload,
+        )
+    except ModelError:
+        raise HTTPException(503, "Configured Codex model unavailable. Check model access. No other model was requested.") from None
+    except Limit:
+        raise HTTPException(429, "Codex usage limit or workspace cap reached. Use Prepare draft. The workspace cap resets at midnight UTC.") from None
+    except (Unavailable, OSError, ValueError, RuntimeError, TimeoutError):
+        raise HTTPException(503, "Codex draft unavailable. Check CLI version, ChatGPT login, model access and usage. No fallback was requested.") from None
+    with Session(request.app.state.engine) as db:
+        if inputs(db, options)[2] != revision:
+            raise HTTPException(409, "Profile or job changed. Prepare again.")
+    keep = {r.id for r in result["entries"] if r.section not in candidates}
+    result["selected"] = [i for i in result["selected"] if i in keep] + ids
+    result["reasons"] = {i: text for i, text in result["reasons"].items() if i in keep}
+    result["reasons"].update({i: "Codex selection · verify relevance" for i in ids})
+    chosen = {r.id: r for r in result["entries"]}
+    plan = build_plan(options, [chosen[i] for i in result["selected"]], job)
+    result["evidence_references"] = plan.references("cv")
+    return result
 
 
 @router.post("", status_code=201)

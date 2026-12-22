@@ -65,36 +65,7 @@ def test_matching_lifecycle(client):
 
 def test_strict_model_selection():
     with pytest.raises(ValidationError):
-        Selection.model_validate({"requirements": ["1"], "command": "send"})
-
-
-def test_ollama_contract_and_invalid_response(monkeypatch):
-    import asyncio
-    import json
-    import httpx
-    from app.matching.provider import Ollama
-
-    calls = []
-
-    def respond(req):
-        payload = json.loads(req.content)
-        calls.append(payload)
-        return httpx.Response(
-            200, json={"message": {"content": '{"requirements":[99]}'}}
-        )
-
-    transport = httpx.MockTransport(respond)
-    client_class = httpx.AsyncClient
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        lambda **kwargs: client_class(transport=transport, **kwargs),
-    )
-    with pytest.raises(ValueError):
-        asyncio.run(Ollama().select(["Required · Python"], ["Python"]))
-    assert len(calls) == 2
-    assert calls[0]["keep_alive"] == 0 and calls[0]["think"] is False
-    assert calls[0]["options"]["num_ctx"] == 2048
+        Selection.model_validate({"fact_ids": ["1"], "command": "send"})
 
 
 def test_contextual_french_requirements_and_contributions(client):

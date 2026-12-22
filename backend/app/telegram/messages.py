@@ -278,7 +278,7 @@ def notification_events(db, cfg, cursor, now, gmail_owner, match_error, scope=No
             source = item.message.removeprefix("Discovery source ").removesuffix(" failed")
             result.append((f"error:{source}:{now // 86400}", f"A discovery source failed. Check {LOCAL}/activity"))
     if "errors" in settings and match_error:
-        result.append((f"ai:{now // 86400}", f"Local AI analysis reported an error. Check {LOCAL}/agent"))
+        result.append((f"ai:{now // 86400}", f"Job analysis reported an error. Check {LOCAL}/agent"))
     if "errors" in settings and gmail_owner:
         mailbox = db.get(Mailbox, gmail_owner)
         if mailbox and mailbox.error:

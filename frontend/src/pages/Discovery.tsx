@@ -248,7 +248,7 @@ export function JobDetails({ id }: { id: string }) {
             <div className="evidence-section"><h3>CV adjustments</h3><EvidenceList items={analysis.adjustments} /></div>
             <div className="evidence-section"><h3>Motivation letter talking points</h3><EvidenceList items={analysis.talking_points} /></div>
             <div className="evidence-section"><h3>Interview preparation</h3><EvidenceList items={analysis.learning_points} /></div>
-            {!!analysis.highlights?.length && <><h3>Local AI-selected requirements</h3><EvidenceList items={analysis.highlights} /></>}
+            {!!analysis.highlights?.length && <><h3>Previously selected requirements</h3><EvidenceList items={analysis.highlights} /></>}
           </Card>
         </div>
       </>}
@@ -922,6 +922,8 @@ export function Agent({ settings = false }: { settings?: boolean } = {}) {
     queryFn: () =>
       discover<{
         model: string
+        effort?: string
+        daily_cap?: number
         connection: string
         busy: boolean
         job: number | null
@@ -933,16 +935,17 @@ export function Agent({ settings = false }: { settings?: boolean } = {}) {
   const a = query.data
   return (
     <Card className="panel profile">
-      <SectionHeader title="Local inference" description="Ollama runs on this device" action={a && <Badge dot tone={a.connection === "Connected" ? "success" : "warning"}>{a.connection}</Badge>} />
+      <SectionHeader title="Codex CLI" description="Remote CV selection via ChatGPT · status checks login only" action={a && <Badge dot tone={a.connection === "Connected" ? "success" : "warning"}>{a.connection}</Badge>} />
       {query.error ? <Failure error={query.error} /> : a ? (
         <>
           <p>Selected model · <strong>{a.model}</strong></p>
+          {a.effort && <p>Reasoning · {a.effort} · Standard speed · {a.daily_cap} attempts per UTC day</p>}
           <p>Activity · {a.job ? "Analyzing opportunity " + a.job : a.busy ? "Processing" : "Idle"}</p>
           {a.error && <p role="alert">{a.error}</p>}
-          {settings && <p>Use AI Agent to review model activity. If Ollama is unavailable, check the local Ollama service and installed model.</p>}
+          {settings && <p>Only Tailor CV with Codex in CV Studio uses ChatGPT. Matching and manual drafts work offline.</p>}
         </>
       ) : (
-        <p>Checking Ollama…</p>
+        <p>Checking Codex CLI…</p>
       )}
     </Card>
   )

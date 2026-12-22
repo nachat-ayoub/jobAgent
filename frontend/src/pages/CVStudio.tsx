@@ -163,7 +163,8 @@ export function CVStudio() {
     enabled: history.isSuccess,
   })
   const prepared = useMutation({
-    mutationFn: async (): Promise<Draft> => (await send("/draft", options)).json(),
+    retry: false,
+    mutationFn: async (codex: boolean): Promise<Draft> => (await send(codex ? "/codex-draft" : "/draft", options)).json(),
     onSuccess: (data) => {
       select(data.selected)
       edit(data.draft ?? "")
@@ -261,8 +262,8 @@ export function CVStudio() {
               <label>
                 Template
                 <select value={options.template} onChange={(e) => update("template", e.target.value)}>
-                  <option value="engineeringresumes">Engineering Resumes</option>
                   <option value="latex-ats">LaTeX · ATS single column</option>
+                  <option value="engineeringresumes">Engineering Resumes</option>
                   <option value="engineeringresumes-compact">Engineering Resumes · Compact</option>
                 </select>
               </label>
@@ -282,7 +283,11 @@ export function CVStudio() {
               ))}
             </fieldset>
           )}
-          <button onClick={() => prepared.mutate()}>Prepare draft</button>
+          <button onClick={() => prepared.mutate(false)}>Prepare draft</button>
+          {options.kind === "cv" && options.job_id !== null && <>
+            <p>Codex sends the job title, a description excerpt and verified skills and work evidence to OpenAI. Uses ChatGPT allowance on a cache miss. Review the proposed facts before saving.</p>
+            <button type="button" onClick={() => prepared.mutate(true)}>Tailor CV with Codex</button>
+          </>}
         </fieldset>
         {jobs.error && <ErrorMessage error={jobs.error} />}
         {prepared.error && <ErrorMessage error={prepared.error} />}

@@ -61,3 +61,25 @@ it("saves an edited French letter for the linked internship and opens its saved 
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
   await waitFor(() => expect(screen.queryByText("Candidature modifiée", { selector: "pre" })).toBeNull())
 })
+
+it("requests one Codex selection for the linked internship and waits for review", async () => {
+  const posts: string[] = []
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (options.method === "POST") {
+      posts.push(url)
+      return Response.json({ revision: "fictional", entries: [], selected: [], draft: null })
+    }
+    return Response.json(url.includes("/discovery/jobs") ? { items: [] } : [])
+  })
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/cv-studio?job=9"]}>
+        <CVStudio />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(posts).toEqual([])
+  fireEvent.click(screen.getByRole("button", { name: "Tailor CV with Codex" }))
+  expect(await screen.findByText("Edit CV content")).toBeDefined()
+  expect(posts).toEqual(["/api/profile/documents/codex-draft"])
+})
