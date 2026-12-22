@@ -483,8 +483,8 @@ function Mailbox({ status }: { status: Status }) {
   const shown = categoryFilter === "all" ? available : available.filter(message => message.category === categoryFilter)
   const mail = shown.find((m) => m.id === selected)
   return (
-    <>
-      <Card className="panel">
+    <div className="mailbox-layout">
+      <Card className="panel message-list">
         <SectionHeader title="Recruiter messages" description={list.data ? `${available.length} on this page · ${available.filter(message => !message.confirmed).length} pending review` : undefined} action={
         <Button className="primary" disabled={sync.isPending} onClick={() => sync.mutate()}>
           {sync.isPending
@@ -530,6 +530,7 @@ function Mailbox({ status }: { status: Status }) {
           <Button onClick={() => page(list.data?.at(-1)?.id)}>Older messages</Button>
         )}
       </Card>
+      <div className="mailbox-reading">
       {mail && (
         <Details
           key={mail.id}
@@ -582,7 +583,8 @@ function Mailbox({ status }: { status: Status }) {
           </article>
         ))}
       </Card>
-    </>
+      </div>
+    </div>
   )
 }
 export function Inbox() {

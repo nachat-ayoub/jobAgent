@@ -190,8 +190,8 @@ export function Interviews() {
     action.mutate({ path,
       body: { revision: row.revision, confirmed: true, action: actionName, account, calendar_id, accept_conflicts: override } })
   }
-  return <div className="profile discovery">
-    <Card className="panel">
+  return <div className="profile discovery agenda-layout">
+    <Card className="panel agenda-primary">
       <h2>Interview agenda</h2>
       <p>{status.data?.account && status.data.calendar_id ? "Calendar selected" : "Local workspace · Calendar unavailable"} · <Link to="/settings">Integration settings</Link></p>
       <div className="profile-actions">
@@ -225,8 +225,8 @@ export function Interviews() {
       {after > 0 && <Button onClick={() => page(0)}>First page</Button>}
       {rows.length === 100 && <Button onClick={() => page(list.data?.at(-1)?.id ?? 0)}>More records</Button>}
     </Card>
-    {editing && <InterviewEditor key={editing.row?.id ?? editing.invitation?.id ?? "new"} edit={editing} close={() => setEditing(undefined)} />}
-    <Card className="panel">
+    {editing && <div className="agenda-editor"><InterviewEditor key={editing.row?.id ?? editing.invitation?.id ?? "new"} edit={editing} close={() => setEditing(undefined)} /></div>}
+    <Card className="panel agenda-incoming">
       <h2>Recruiter scheduling messages</h2>
       {incoming.error && <Failure error={incoming.error} />}
       {more.error && <Failure error={more.error} />}
