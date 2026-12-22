@@ -48,7 +48,7 @@ it("allows appearance changes before unlocking and retains both preferences acro
   fireEvent.click(screen.getByRole("radio", { name: "Supabase" }))
   fireEvent.click(screen.getByRole("link", { name: "Overview" }))
   expect(document.documentElement.dataset.preset).toBe("supabase")
-  fireEvent.click(screen.getByRole("link", { name: "Settings & integrations" }))
+  fireEvent.click(screen.getByRole("link", { name: "Settings" }))
   expect(screen.getByRole("radio", { name: "Supabase" })).toHaveProperty("checked", true)
   mounted.unmount()
   mount()

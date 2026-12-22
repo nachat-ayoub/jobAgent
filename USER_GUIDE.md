@@ -21,8 +21,8 @@ SQLite lives in data/ by default. Copy .env.example to .env to set a private dat
 
 ## Appearance
 
-Open **Settings & integrations → Appearance**. Choose Catppuccin (the default),
-Graphite, Twitter, or Amethyst Haze from the illustrated theme cards, then
+Open **Settings → Appearance**. Choose Catppuccin (the default),
+Elegant Luxury, Twitter, Supabase, Amber Minimal, or Tangerine from the illustrated theme cards, then
 choose **Light** or **Dark**. The header sun/moon button changes the same color
 mode without changing your selected palette. Changes apply immediately, require
 no profile unlock or network request, and are remembered in the current
@@ -186,7 +186,7 @@ Matching scores describe coverage of comparable, verified evidence. Review suppo
 
 ## Phase 5 CV Studio
 
-Choose **Settings & integrations → CV generation** for [Codex CLI, local Ollama or template only](CODEX_CV.md). For a saved internship, **Tailor CV with Codex** sends compact job and evidence data to OpenAI. **Tailor CV with Ollama** uses the local server. Manual preparation stays local.
+Choose **Settings → CV generation** for [Codex CLI, local Ollama or template only](CODEX_CV.md). For a saved internship, **Tailor CV with Codex** sends compact job and evidence data to OpenAI. **Tailor CV with Ollama** uses the local server. Manual preparation stays local.
 
 Unlock **My profile**, then open **CV Studio** or select **Generate CV** in an internship’s details. Choose a master document or an internship, English or French, and the standard or compact Engineering Resumes template or LaTeX ATS. Select **Prepare draft** to review and reorder the selected verified entries. To change fact wording, edit the verified entry in My profile and prepare a fresh draft. Use **Reviewed English wording** and **Reviewed French wording** in My profile to store descriptions separately from the original verified facts. CV Studio flags missing reviewed descriptions and links to the corresponding entry in the selected language. Common language names and proficiency labels use fixed mappings. Institution, employer and technology names retain their verified spelling.
 
@@ -218,7 +218,7 @@ Applications use manual handoff. Overview totals count confirmed submissions and
    install -m 600 ~/Downloads/YOUR-DESKTOP-CLIENT.json data/gmail/client.json
    ```
 
-3. Start JobAgent, unlock **My profile**, then open **Settings & integrations**. Select **Connect read access**, follow **Continue to Google authorization** and return to JobAgent. The callback uses a temporary loopback port on the same computer. Reading requests `gmail.readonly`.
+3. Start JobAgent, unlock **My profile**, then open **Settings**. Select **Connect read access**, follow **Continue to Google authorization** and return to JobAgent. The callback uses a temporary loopback port on the same computer. Reading requests `gmail.readonly`.
 4. Open **Inbox → Synchronize now**. Continue while more pages remain. The initial scan covers inbox mail from the last 30 days. Later synchronizations use Gmail history. If Google expires a checkpoint, sync again for a fresh scan. Review the proposed classification and application link. Choosing **unrelated** discards the stored message text. Use the linked application to confirm a status change.
 5. Select **Prepare reply** or choose an existing application and **Prepare email**. Review the recipients, subject, body and selected document versions, save the preview, copy the subject and message, and download the selected attachments. Send from your own mail client. Use the application tracker to record submission. If delivery is uncertain, inspect Gmail Sent before taking further action.
 
@@ -233,7 +233,7 @@ install -d -m 700 data/calendar
 install -m 600 ~/Downloads/YOUR-DESKTOP-CLIENT.json data/calendar/client.json
 ```
 
-Unlock JobAgent and open **Settings & integrations → Google Calendar**. Connect, finish the consent flow in the browser and select an owned calendar. Calendar authorization is stored separately from Gmail. It requests read access to the calendar list and event access on owned calendars. The default timezone is Africa/Casablanca and can be changed in Settings. [Google Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)
+Unlock JobAgent and open **Settings → Google Calendar**. Connect, finish the consent flow in the browser and select an owned calendar. Calendar authorization is stored separately from Gmail. It requests read access to the calendar list and event access on owned calendars. The default timezone is Africa/Casablanca and can be changed in Settings. [Google Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)
 
 In **Interviews**, create a local plan manually or use recruiter message evidence. **Extract more from Gmail** uses your existing Gmail read access and reads bounded message content on demand. Review the proposed dates and timezone before saving. **Confirm Calendar event** publishes the exact plan revision and checks conflicts on the selected calendar. Editing a local plan stages the change for a new confirmation. Only events created by JobAgent can be changed or cancelled from the dashboard. Other interview events are read-only agenda entries. JobAgent sends no attendee invitations and keeps preparation notes local.
 
@@ -248,7 +248,7 @@ In **Interviews**, create a local plan manually or use recruiter message evidenc
    install -m 600 /path/to/private-token-file data/telegram/token
    ```
 
-2. Open a private conversation with your bot and send `/start`. In **Settings & integrations → Telegram bot**, save your numeric personal chat ID. Leave polling disabled until you have verified the ID. If needed, read the private chat ID from a Bot API `getUpdates` response before enabling JobAgent polling. [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)
+2. Open a private conversation with your bot and send `/start`. In **Settings → Telegram bot**, save your numeric personal chat ID. Leave polling disabled until you have verified the ID. If needed, read the private chat ID from a Bot API `getUpdates` response before enabling JobAgent polling. [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)
 3. Select **Send test notification**. Then choose the notification categories and high-match threshold, enable polling and save. Use `/help` for the command list. JobAgent accepts commands only from the configured private chat and matching sender ID.
 
 Telegram sends short job, application, recruiter, reminder and error summaries. Review links point to the loopback dashboard and require your local unlock. The bot needs a running backend. Upcoming interview reminders cover the next 24 hours, and repeated source events are deduplicated. Telegram rate limits and connection failures before dispatch are retried up to three attempts. If delivery is uncertain, JobAgent preserves that outcome and avoids replay. Real bot authorization, polling and delivery await owner configuration.
