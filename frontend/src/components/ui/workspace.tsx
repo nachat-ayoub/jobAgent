@@ -18,7 +18,7 @@ export function EmptyState({ icon: Icon, title, description, action }: {
   icon: LucideIcon; title: string; description?: string; action?: ReactNode
 }) {
   return <div className="empty-state"><span className="icon-tile"><Icon size={20} aria-hidden="true" /></span>
-    <h3>{title}</h3>{description && <p>{description}</p>}{action}</div>
+    <div className="empty-state-copy"><h3>{title}</h3>{description && <p>{description}</p>}</div>{action && <div className="empty-state-action">{action}</div>}</div>
 }
 
 export function Skeleton({ label }: { label: string }) {

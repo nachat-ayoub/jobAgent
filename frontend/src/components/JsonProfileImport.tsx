@@ -25,6 +25,7 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
   const [preview, setPreview] = useState<Preview>()
   const [copyStatus, setCopyStatus] = useState("")
   const promptRef = useRef<HTMLTextAreaElement>(null)
+  const promptDetails = useRef<HTMLDetailsElement>(null)
   const prompt = buildProfilePrompt(sections)
   const ready = preview?.proposals.filter(item => item.status === "ready") ?? []
   const attention = (preview?.proposals.length ?? 0) - ready.length
@@ -36,6 +37,7 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
       await navigator.clipboard.writeText(prompt)
       setCopyStatus("Prompt copied. Paste it into ChatGPT with your master CV.")
     } catch {
+      if (promptDetails.current) promptDetails.current.open = true
       promptRef.current?.focus()
       promptRef.current?.select()
       setCopyStatus("Clipboard unavailable. The prompt is selected; copy it manually.")
@@ -75,13 +77,13 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
         <p>Prepare your whole profile once with ChatGPT, then import it locally. No AI calls are made by JobAgent.</p>
       </div>
     </header>
-    <ol className="space-y-3">
+    <ol className="import-steps">
       <li>
-        <h3>1. Copy the prompt</h3>
+        <h3><span className="step-index">1</span> Copy the prompt</h3>
         <p>Paste it into ChatGPT with the CV information you choose to share, answer any follow-up questions, and download the JSON it prepares.</p>
-        <label>ChatGPT profile prompt<Textarea ref={promptRef} rows={10} className="field-sizing-fixed max-h-56 resize-y overflow-auto" readOnly value={prompt}/></label>
+        <details className="prompt-details" ref={promptDetails}><summary>View the prompt</summary><label>ChatGPT profile prompt<Textarea ref={promptRef} rows={10} className="field-sizing-fixed max-h-56 resize-y overflow-auto" readOnly value={prompt}/></label></details>
         <div className="profile-actions">
-          <Button type="button" onClick={() => void copyPrompt()} disabled={!sections.length}><Copy size={16}/> Copy ChatGPT prompt</Button>
+          <Button variant="default" type="button" onClick={() => void copyPrompt()} disabled={!sections.length}><Copy size={16}/> Copy ChatGPT prompt</Button>
           <Button type="button" disabled={busy} onClick={() => void perform(
             () => downloadProfileFile("/json/schema", "profile.schema.json"), "JSON schema downloaded"
           )}><Download size={16}/> Download JSON schema</Button>
@@ -89,7 +91,7 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
         {copyStatus && <p role="status">{copyStatus}</p>}
       </li>
       <li>
-        <h3>2. Upload your PROFILE.json</h3>
+        <h3><span className="step-index">2</span> Upload your PROFILE.json</h3>
         <p>UTF-8 JSON, up to 2 MiB. Your file may contain private contact details; store it outside GitHub. Never include account secrets.</p>
         <label><span className="toolbar"><Upload size={16}/> Choose JSON profile file</span>
           <Input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
@@ -99,7 +101,7 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
           }}/></label>
       </li>
       <li>
-        <h3>3. Confirm your imported facts</h3>
+        <h3><span className="step-index">3</span> Confirm your imported facts</h3>
         <p>Approve the ready facts from this file together. Exact pending matches are included explicitly. Existing verified facts are never overwritten; conflicts and incomplete entries remain in the review queue.</p>
         {preview && <section aria-label="JSON import preview" className="profile-record">
           <div className="toolbar">
