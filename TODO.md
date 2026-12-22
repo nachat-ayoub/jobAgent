@@ -2,8 +2,9 @@
 
 - [x] Confirm cloud workspace access and checkout at origin/main (affc04b).
 - [x] Review README, architecture, user guide, runtime code and launch scripts.
-- [ ] Prepare LOCAL_SETUP.md after authorization.
-- [ ] Test the complete workflow with fictional data in an isolated workspace.
+- [x] Write LOCAL_SETUP.md covering installation, profile, optional account setup and private storage.
+- [x] Verify an offline synthetic discovery-to-application workflow, real bundled PDF render and restart persistence.
+- [ ] Verify the actual local systemd service and optional LaTeX dependencies on the owner's laptop.
 - [ ] Keep real profile and account data private during owner-only local setup.
 - [x] Integrate opt-in Codex CLI CV selection with a fictional CLI test.
 - [x] Verify Ollama and template choices with mocked local responses.

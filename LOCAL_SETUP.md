@@ -204,3 +204,8 @@ Open the bot's private conversation, send /start, obtain your numeric private ch
 - Back up profile/integration keys separately in encrypted owner-only storage, or reconnect later. A backup is personal data and does not belong in Git.
 
 For development tests, run `./scripts/check` after dependencies are installed. It exercises temporary workspaces rather than your real profile. See the [user guide](USER_GUIDE.md) for detailed screens and [architecture](ARCHITECTURE.md) for implementation details. Report the exact error, command and operating system if your local setup exposes an Ubuntu-specific issue; no compatibility change is assumed before one occurs.
+
+
+### Offline acceptance check
+
+For a repeatable, account-free smoke test, run `cd backend && .venv/bin/pytest -q tests/test_local_workflow.py` from the repository. The test uses an isolated temporary workspace and a fictional job provider response; it verifies profile access, duplicate handling, matching, template PDF generation, application tracking and persistence after restart. A development verification also booted the compiled dashboard with the production launcher and checked the health and protected profile endpoints. This does not verify live OAuth, an actual Ollama or Codex inference request, or the physical laptop's systemd and TeX installation.
