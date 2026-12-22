@@ -19,7 +19,7 @@
   --muted-foreground: #5c5f77; /* Catppuccin Latte subtext1: readable on muted surfaces */
   --accent: #04a5e5;
   --accent-foreground: #1e1e2e; /* readable on sapphire */
-  --destructive: #d20f39;
+  --destructive: #c90e35; /* readable on the subtle error surface */
   --destructive-foreground: #ffffff;
   --border: #bcc0cc;
   --input: #ccd0da;

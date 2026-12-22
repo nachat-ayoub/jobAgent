@@ -227,9 +227,8 @@ export function CVStudio() {
       </Card>
     )
   return (
-    <main className="profile discovery">
-      <WritingPreferences />
-      <Card className="panel">
+    <div className="profile discovery studio-layout">
+      <Card className="panel studio-create">
       <h2>Create a document</h2>
         <fieldset disabled={prepared.isPending || save.isPending}>
           <div className="discovery-fields">
@@ -396,7 +395,7 @@ export function CVStudio() {
         )}
         {save.error && <ErrorMessage error={save.error} />}
       </Card>
-      <Card className="panel">
+      <div className="studio-secondary"><Card className="panel">
         <h2>Document history</h2>
         {history.error && <ErrorMessage error={history.error} />}
         {history.isPending && <p>Loading history…</p>}
@@ -466,14 +465,15 @@ export function CVStudio() {
           )}
         </div>
       </Card>
+      <WritingPreferences /></div>
       {preview && (
-        <Card className="panel">
+        <Card className="panel studio-preview">
           <div className="discovery-fields">
             <Preview key={preview.id + ":" + letterPdf} doc={preview} pdf={preview.kind === "cv" || letterPdf} />
             {compare && <Preview key={compare.id} doc={compare} />}
           </div>
         </Card>
       )}
-    </main>
+    </div>
   )
 }
