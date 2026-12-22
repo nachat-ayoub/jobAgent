@@ -7,7 +7,7 @@ import { discover, type Listing, type Stats } from "@/lib/discovery"
 import { Link } from "react-router-dom"
 import {
   Activity, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesColumnIncreasing, CircleCheck,
-  CircleAlert, Clock3, Compass, Database, Layers3, Radar, ScanSearch, Sparkles,
+  CircleAlert, Clock3, Search, Database, ClipboardList, ListTodo, ScanSearch, Sparkles, Bot,
 } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Badge, CompanyMark, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
@@ -92,46 +92,53 @@ export function Dashboard({ entries, loading, error, connected }: {entries:Entry
     agent.data?.state === "paused" ? "Agent paused" : agent.data?.state === "enabled" ? "Agent idle" :
     agent.data?.state === "disabled" ? "Agent disabled" : "Agent status unavailable"
   const metrics = [
-    { label: "Discovered internships", icon: Compass, value: summary?.total, href:"/discovery", context: "All stored opportunities" },
+    { label: "Discoveries", icon: Search, value: summary?.total, href:"/discovery", context: "All stored opportunities" },
     { label: "New today", icon: Sparkles, value: summary?.today, href:"/discovery", context: "From searches started today" },
     { label: "Strong matches", icon: ScanSearch, value: summary?.strong, href:"/discovery?sort=match_score", context: "Based on verified evidence" },
-    { label: "Opportunities to review", icon: Radar, value: summary?.review, href:"/discovery", context: "Relevance or evidence needs review" },
-    { label: "Applications submitted", icon: Layers3, value: tracking.data?.applied, href:"/applications", context: "Confirmed by you" },
+    { label: "To review", icon: ListTodo, value: summary?.review, href:"/discovery", context: "Relevance or evidence needs review" },
+    { label: "Submitted", icon: ClipboardList, value: tracking.data?.applied, href:"/applications", context: "Confirmed by you" },
   ]
   return <div className="dashboard">
-    <section className="welcome" aria-labelledby="welcome-title">
-      <div className="welcome-content">
-        <Badge tone={run ? "success" : "neutral"} dot>{agentLabel}</Badge>
-        <h1 id="welcome-title">{summary?.first_name ? `Welcome back, ${summary.first_name}` : "Your search, in focus"}</h1>
-        <p>{run?.step || "Review internship discoveries, evaluate your fit, and track applications."}</p>
-        <div className="toolbar">
-          <Button asChild variant="default"><Link to="/discovery">Explore internships <ArrowRight size={16} aria-hidden="true" /></Link></Button>
-          <Button asChild variant="outline"><Link to={stats.isError ? "/profile" : "/agent"}>{stats.isError ? "Unlock workspace" : "View AI agent"}</Link></Button>
-        </div>
-      </div>
-      <div className="welcome-schedule"><span className="welcome-clock"><Clock3 size={19} aria-hidden="true" /></span>
-        <div><strong>Next discovery</strong><p>{next ? new Date(next * 1000).toLocaleString(undefined, {
-          month:"short", day:"numeric", hour:"numeric", minute:"2-digit", timeZone: agent.data?.policy?.timezone,
-        }) : agent.data ? "No discovery scheduled" : "Schedule unavailable"}</p></div>
-      </div>
+    <header className="dashboard-heading">
+      <div><h1>Overview</h1><p>{summary?.first_name ? `Welcome back, ${summary.first_name}. ` : ""}Track your search and decide what to do next.</p></div>
+      <Button asChild variant="default"><Link to="/discovery"><Search size={17} aria-hidden="true"/> Explore internships <ArrowRight size={15} aria-hidden="true" /></Link></Button>
+    </header>
+    <section className="summary-strip" aria-label="Job search summary">
+      {metrics.map(({label,icon:Icon,value,href,context}) => <Link to={href} key={label} className="summary-item">
+        <span className="summary-label"><Icon size={15} aria-hidden="true"/>{label}</span>
+        <strong>{value == null ? "—" : format.format(value)}</strong>
+        <small>{context}</small>
+      </Link>)}
     </section>
-
-    <div className="overview-metrics">{metrics.map(({label,icon:Icon,value,href,context}) => <Link to={href} key={label} className="overview-metric">
-      <div><span className="icon-tile"><Icon size={18} aria-hidden="true" /></span><ArrowUpRight size={15} aria-hidden="true" /></div>
-      <strong>{value == null ? "—" : format.format(value)}</strong><span>{label}</span><small>{context}</small>
-    </Link>)}</div>
-
-    <div className="dashboard-grid">
-      <DiscoveryActivity days={summary?.activity} loading={stats.isPending} />
-      <SourceDistribution sources={summary?.sources} loading={stats.isPending} />
-      <Card className="panel"><SectionHeader title="Recent opportunities" description={summary ? `${summary.relevant} recent relevant opportunities` : undefined}
-        action={<Link to="/discovery">View all <ArrowUpRight size={14} aria-hidden="true" /></Link>} />
-        {stats.isPending ? <Skeleton label="Loading opportunities" /> : summary?.recent?.length ? <ul className="opportunity-list">
-          {summary.recent.map(job => <RecentOpportunity key={job.id} job={job} />)}
-        </ul> : <EmptyState icon={Compass} title={stats.isError ? "Discovery unavailable" : "No opportunities to review"}
-          description={stats.isError ? "Unlock your profile to view local discoveries." : "Run a search or import a public job link."} />}
-      </Card>
-      <div className="dashboard-stack">
+    <div className="overview-layout">
+      <div className="overview-main">
+        <Card className="panel opportunity-panel"><SectionHeader title="Recent opportunities" description={summary ? `${summary.relevant} relevant opportunities` : "Review listings and decide which jobs to shortlist."}
+          action={<Button asChild variant="outline" size="sm"><Link to="/discovery">All opportunities <ArrowRight size={14} aria-hidden="true"/></Link></Button>} />
+          {stats.isPending ? <Skeleton label="Loading opportunities" /> : summary?.recent?.length ? <ul className="opportunity-list">
+            {summary.recent.map(job => <RecentOpportunity key={job.id} job={job} />)}
+          </ul> : <EmptyState icon={Search} title={stats.isError ? "Discovery unavailable" : "No opportunities to review"}
+            description={stats.isError ? "Unlock your profile to view local discoveries." : "Run a search or import a public job link."}
+            action={<Button asChild variant="outline" size="sm"><Link to={stats.isError ? "/profile" : "/discovery"}>{stats.isError ? "Unlock workspace" : "Open discovery"}</Link></Button>} />}
+        </Card>
+        <div className="overview-analytics">
+          <DiscoveryActivity days={summary?.activity} loading={stats.isPending}/>
+          <SourceDistribution sources={summary?.sources} loading={stats.isPending}/>
+        </div>
+        <Card className="panel"><SectionHeader title="Latest activity" action={<Link to="/activity">View activity logs <ArrowUpRight size={14} aria-hidden="true" /></Link>} />
+          {loading ? <Skeleton label="Loading activity" /> : error ? <p role="alert">Activity could not be loaded.</p> :
+            entries.length ? <EventList entries={entries} /> : <EmptyState icon={Activity} title="No activity recorded" />}
+        </Card>
+      </div>
+      <div className="overview-side">
+        <Card className="panel agent-status-panel">
+          <SectionHeader title="Automation" action={<Bot size={19} aria-hidden="true" className="muted-icon"/>}/>
+          <Badge tone={run ? "success" : "neutral"} dot>{agentLabel}</Badge>
+          {run?.step && <p>{run.step}</p>}
+          <div className="next-run"><Clock3 size={18} aria-hidden="true"/><div><b>Next discovery</b><p>{next ? new Date(next * 1000).toLocaleString(undefined, {
+            month:"short", day:"numeric", hour:"numeric", minute:"2-digit", timeZone: agent.data?.policy?.timezone,
+          }) : agent.data ? "No discovery scheduled" : "Schedule unavailable"}</p></div></div>
+          <Button asChild variant="outline"><Link to="/agent">Manage automation <ArrowRight size={15} aria-hidden="true"/></Link></Button>
+        </Card>
         <Card className="panel"><SectionHeader title="Interviews and deadlines" action={<Link to="/interviews">Agenda <ArrowUpRight size={14} aria-hidden="true" /></Link>} />
           {interviews.isPending ? <Skeleton label="Loading agenda" /> : interviews.data?.length ? <ul className="events">
             {interviews.data.slice(0, 4).map(row => <li key={row.id}><CalendarDays size={17} aria-hidden="true" />
@@ -148,10 +155,6 @@ export function Dashboard({ entries, loading, error, connected }: {entries:Entry
           })}</ul>
         </Card>
       </div>
-      <Card className="panel dashboard-wide"><SectionHeader title="Latest activity" action={<Link to="/activity">View activity logs <ArrowUpRight size={14} aria-hidden="true" /></Link>} />
-        {loading ? <Skeleton label="Loading activity" /> : error ? <p role="alert">Activity could not be loaded.</p> :
-          entries.length ? <EventList entries={entries} /> : <EmptyState icon={Activity} title="No activity recorded" />}
-      </Card>
     </div>
   </div>
 }
