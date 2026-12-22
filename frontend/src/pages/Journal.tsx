@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useState } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Activity } from "lucide-react"
@@ -25,10 +28,10 @@ export function Journal() {
   return <Card className="panel profile">
     <SectionHeader title="Workspace journal" description="Filter events loaded from the local workspace." />
     <div className="journal-filter">
-      <label>Search events<input placeholder="Search activity…" value={text} onChange={event => setText(event.target.value)} /></label>
-      <label>Severity<select value={level} onChange={event => setLevel(event.target.value)}>
-        {["All levels", "Information", "Warning", "Error"].map(item => <option key={item}>{item}</option>)}
-      </select></label>
+      <label>Search events<Input placeholder="Search activity…" value={text} onChange={event => setText(event.target.value)} /></label>
+      <label>Severity<NativeSelect value={level} onChange={event => setLevel(event.target.value)}>
+        {["All levels", "Information", "Warning", "Error"].map(item => <NativeSelectOption key={item}>{item}</NativeSelectOption>)}
+      </NativeSelect></label>
     </div>
     {query.isError ? <p role="alert">Could not load workspace activity.</p> : query.isPending ? <Skeleton label="Loading activity" /> :
       filtered.length ? <div className="journal-events">{filtered.map(entry => {
@@ -40,6 +43,6 @@ export function Journal() {
           <div className="run-details"><p>Event #{entry.id} · {entry.created_at}</p></div>
         </details>
       })}</div> : <EmptyState icon={Activity} title="No matching events" description="Change the filters or load older activity." />}
-    {query.hasNextPage && <button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Load older events</button>}
+    {query.hasNextPage && <Button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Load older events</Button>}
   </Card>
 }

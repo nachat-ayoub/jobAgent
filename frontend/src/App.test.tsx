@@ -4,10 +4,10 @@ import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import App from "./App"
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme; vi.unstubAllGlobals() })
 function mount(ready: boolean) {
   vi.stubGlobal("WebSocket", class {close() {}})
-  vi.stubGlobal("fetch", async (url:string) => (url.includes("/profile/discovery") || url.endsWith("/profile/agent")) ? Response.json({detail:"Locked"},{status:401}) : Response.json(url.includes("health")
+  vi.stubGlobal("fetch", async (url:string) => (url.includes("/profile")) ? Response.json({detail:"Locked"},{status:401}) : Response.json(url.includes("health")
     ? {status:"ready",database:"connected",revision:"0001_workspace"} : [],
     {status:ready ? 200 : 503}))
   const client = new QueryClient({defaultOptions:{queries:{retryDelay:1}}})
@@ -22,4 +22,21 @@ it("shows health and opens the discovery empty state", async () => {
 it("reports backend failure", async () => {
   mount(false)
   expect(await screen.findByText("Backend unavailable")).toBeTruthy()
+})
+
+
+it("persists the Catppuccin light and dark theme and renders shared shadcn controls", async () => {
+  localStorage.setItem("theme", "light")
+  mount(true)
+  const toggle = screen.getByRole("button", {name: "Use dark theme"})
+  expect(toggle.getAttribute("data-slot")).toBe("button")
+  expect(document.documentElement.dataset.theme).toBe("light")
+  fireEvent.click(toggle)
+  expect(document.documentElement.dataset.theme).toBe("dark")
+  expect(localStorage.getItem("theme")).toBe("dark")
+  fireEvent.click(screen.getByRole("button", {name: "Use light theme"}))
+  expect(document.documentElement.dataset.theme).toBe("light")
+  expect(localStorage.getItem("theme")).toBe("light")
+  fireEvent.click(screen.getByRole("link", {name: "My profile"}))
+  expect(await screen.findByLabelText("Local access key")).toHaveProperty("tagName", "INPUT")
 })

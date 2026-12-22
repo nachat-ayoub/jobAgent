@@ -14,6 +14,8 @@
 - [x] Optimize CV generation: template-first default, role-aware headings, evidence shortlist, and live free-provider rerun (all nine fixtures passed).
 - [x] Validate representative live discovery, matching, filters and duplicate replay; add permitted Remotive coverage and document remaining direct-network limitation in DISCOVERY_VERIFICATION.md.
 
+- [x] Add guided JSON profile import, copyable ChatGPT prompt and file-scoped batch confirmation.
+
 ## Remaining, in priority order
 
 1. [ ] **Local installation and configuration.** Follow LOCAL_SETUP.md on the owner's Ubuntu laptop. Verify the actual user service and optional LaTeX dependencies. Owner adds private profile and optional account credentials; never commit these.

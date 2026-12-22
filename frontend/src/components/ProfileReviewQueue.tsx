@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useEffect, useRef, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/workspace"
@@ -33,8 +36,8 @@ function RejectPreview({items, close, confirm, busy}: {
     <ul className="profile-rejection-list">{items.map(item => <li key={item.id}>
       <strong>{item.value}</strong><small>{statuses[item.status ?? "needs_review"]} · {item.source}</small>
     </li>)}</ul>
-    <div className="profile-actions"><button type="button" autoFocus disabled={busy} onClick={close}>Cancel</button>
-      <button type="button" disabled={busy} onClick={confirm}>Reject {items.length} selected</button></div>
+    <div className="profile-actions"><Button type="button" autoFocus disabled={busy} onClick={close}>Cancel</Button>
+      <Button type="button" disabled={busy} onClick={confirm}>Reject {items.length} selected</Button></div>
   </dialog>
 }
 
@@ -87,15 +90,15 @@ export function ProfileReviewQueue({data, sections, busy, perform, edit}: {
     <header><h2>Review queue</h2><Badge tone={data.proposals.length ? "warning" : "neutral"}>{data.proposals.length} pending</Badge></header>
     {data.proposals.length > 0 ? <>
       <div className="profile-review-filters">
-        <label>Search proposals<input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(0) }} /></label>
-        <label>Category<select value={category} onChange={event => { setCategory(event.target.value); setPage(0) }}>
-          <option value="">All categories</option>
-          {categories.map(group => <option key={group} value={group}>{group} ({data.proposals.filter(item => categoryOf(item) === group).length})</option>)}
-        </select></label>
-        <label>Review status<select value={status} onChange={event => { setStatus(event.target.value); setPage(0) }}>
-          <option value="">All statuses</option>
-          {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
+        <label>Search proposals<Input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(0) }} /></label>
+        <label>Category<NativeSelect value={category} onChange={event => { setCategory(event.target.value); setPage(0) }}>
+          <NativeSelectOption value="">All categories</NativeSelectOption>
+          {categories.map(group => <NativeSelectOption key={group} value={group}>{group} ({data.proposals.filter(item => categoryOf(item) === group).length})</NativeSelectOption>)}
+        </NativeSelect></label>
+        <label>Review status<NativeSelect value={status} onChange={event => { setStatus(event.target.value); setPage(0) }}>
+          <NativeSelectOption value="">All statuses</NativeSelectOption>
+          {Object.entries(statuses).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
+        </NativeSelect></label>
       </div>
       <div className="profile-actions">
         {visible.length > 0 && <label><input type="checkbox" checked={allVisibleSelected} disabled={busy} onChange={() => {
@@ -103,13 +106,13 @@ export function ProfileReviewQueue({data, sections, busy, perform, edit}: {
           select(allVisibleSelected ? selected.filter(id => !pageIds.includes(id)) : [...new Set([...selected, ...pageIds])])
         }} /> Select this page</label>}
         <small>{selected.length} selected</small>
-        {selected.length > 0 && <button disabled={busy} onClick={() => select([])}>Clear selection</button>}
-        <button disabled={busy || !selected.length} onClick={() => previewRejection(selected)}>Preview selected rejection</button>
-        {cleanable.length > 0 && <button disabled={busy} onClick={() => previewRejection(cleanable.map(item => item.id))}>
+        {selected.length > 0 && <Button disabled={busy} onClick={() => select([])}>Clear selection</Button>}
+        <Button disabled={busy || !selected.length} onClick={() => previewRejection(selected)}>Preview selected rejection</Button>
+        {cleanable.length > 0 && <Button disabled={busy} onClick={() => previewRejection(cleanable.map(item => item.id))}>
           Preview suggested cleanup ({cleanable.length})
-        </button>}
-        {readySelected.length > 0 && <button disabled={busy} onClick={() => approve(readySelected)}>Approve selected new facts ({readySelected.length})</button>}
-        {ready.length > 0 && <button disabled={busy} onClick={() => approve(ready.map(item => item.id))}>Approve all ready proposals ({ready.length})</button>}
+        </Button>}
+        {readySelected.length > 0 && <Button disabled={busy} onClick={() => approve(readySelected)}>Approve selected new facts ({readySelected.length})</Button>}
+        {ready.length > 0 && <Button disabled={busy} onClick={() => approve(ready.map(item => item.id))}>Approve all ready proposals ({ready.length})</Button>}
       </div>
       {!results.length && <p>No proposals match these filters.</p>}
       {visible.map(item => <article className="profile-proposal" key={item.id}>
@@ -131,13 +134,13 @@ export function ProfileReviewQueue({data, sections, busy, perform, edit}: {
             </div>] : []
           })}
         </div>
-        <div className="profile-actions"><button disabled={busy} onClick={() => edit(item)}>Review</button>
-          <button disabled={busy} onClick={() => previewRejection([item.id])}>Reject</button></div>
+        <div className="profile-actions"><Button disabled={busy} onClick={() => edit(item)}>Review</Button>
+          <Button disabled={busy} onClick={() => previewRejection([item.id])}>Reject</Button></div>
       </article>)}
       {results.length > pageSize && <div className="profile-actions">
-        <button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button>
+        <Button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</Button>
         <small>Page {currentPage + 1} of {Math.ceil(results.length / pageSize)}</small>
-        <button disabled={(currentPage + 1) * pageSize >= results.length} onClick={() => setPage(currentPage + 1)}>Next</button>
+        <Button disabled={(currentPage + 1) * pageSize >= results.length} onClick={() => setPage(currentPage + 1)}>Next</Button>
       </div>}
     </> : <p>No information awaiting review.</p>}
     {preview && preview.batch.revision === data.revision && <RejectPreview items={preview.items} busy={busy}

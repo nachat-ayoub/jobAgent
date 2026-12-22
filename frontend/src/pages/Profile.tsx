@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { useEffect, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -5,7 +7,7 @@ import { CheckCheck, FileText, Github, LockKeyhole, Plus } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Badge, Skeleton } from "@/components/ui/workspace"
 import { LocalizationReview } from "@/components/LocalizationReview"
-import { MarkdownImport } from "@/components/MarkdownImport"
+import { JsonProfileImport } from "@/components/JsonProfileImport"
 import { ProfileReviewQueue } from "@/components/ProfileReviewQueue"
 import { ProfileEditor, type Editing } from "@/components/ProfileEditor"
 import { downloadProfileFile, loadProfile, profileRequest, ProfileError, type ProfileItem } from "@/lib/profile"
@@ -58,10 +60,10 @@ export function Profile() {
       setKey("")
     },"Profile unlocked")}}>
       <LockKeyhole/><h2>Unlock your local profile</h2><p>Read <code>data/profile.key</code> in your project directory and paste the key below. A custom data directory holds its own key.</p>
-      <label>Local access key<input type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)}/></label>
-      {error && <p role="alert">{error}</p>}<button className="primary" disabled={busy}>Unlock profile</button>
+      <label>Local access key<Input type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)}/></label>
+      {error && <p role="alert">{error}</p>}<Button className="primary" disabled={busy}>Unlock profile</Button>
     </form></Card>
-  if (query.isError || !query.data) return <Card className="panel profile"><p role="alert">Could not load your profile.</p><button onClick={()=>void query.refetch()}>Retry</button></Card>
+  if (query.isError || !query.data) return <Card className="panel profile"><p role="alert">Could not load your profile.</p><Button onClick={()=>void query.refetch()}>Retry</Button></Card>
   const {data,sections} = query.data
   const groups = [...new Set(sections.map(s=>s.group))]
   const revision = data.revision
@@ -86,13 +88,13 @@ export function Profile() {
         ? (data.skill_groups?.reduce((total, group) => total + group.skills.length, 0) ?? new Set(values.map(item => item.value.trim().toLowerCase())).size) : values.length
       return <Badge key={label} tone={count ? "neutral" : "warning"}>{label} · {count}</Badge>
     })}</div></Card>
-    <div className="profile-tabs">{["Verified profile","Localization","Import & review"].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setError("");setNotice("")}}>{t}{t.startsWith("Import") && !!data.proposals.length && " ("+data.proposals.length+")"}</button>)}
-      <button disabled={busy} onClick={()=>void perform(async()=>{await profileRequest("/lock",{method:"POST",body:""});client.clear();window.location.reload()},"")}>Lock profile</button></div>
+    <div className="profile-tabs">{["Verified profile","Localization","Import & review"].map(t=><Button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setError("");setNotice("")}}>{t}{t.startsWith("Import") && !!data.proposals.length && " ("+data.proposals.length+")"}</Button>)}
+      <Button disabled={busy} onClick={()=>void perform(async()=>{await profileRequest("/lock",{method:"POST",body:""});client.clear();window.location.reload()},"")}>Lock profile</Button></div>
     {!editor && error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    {tab==="Verified profile" ? <Card className="panel"><header><h2>Master profile</h2><button disabled={busy} onClick={()=>void perform(
+    {tab==="Verified profile" ? <Card className="panel"><header><h2>Master profile</h2><Button disabled={busy} onClick={()=>void perform(
           ()=>downloadProfileFile("/markdown/export","PROFILE.md"),"Verified profile exported"
-        )}><CheckCheck size={16}/> Export profile as Markdown</button></header>
-      <div className="group-picker">{groups.map(g=><button key={g} aria-pressed={g===group} onClick={()=>setGroup(g)}>{g}</button>)}</div>
+        )}><CheckCheck size={16}/> Export profile as Markdown</Button></header>
+      <div className="group-picker">{groups.map(g=><Button key={g} aria-pressed={g===group} onClick={()=>setGroup(g)}>{g}</Button>)}</div>
       {group === "Skills & languages" && !!data.skill_groups?.length && <section className="profile-section">
         <h3>Verified technical skills</h3>
         <p>Project technology lists and contributions are available under Projects.</p>
@@ -102,8 +104,8 @@ export function Profile() {
             <summary>{skill.name}</summary>
             {skill.ids.map(id => data.entries.find(item => item.id === id)).map(item => item && <div key={item.id}>
               <p>{item.value} · {item.source}</p>{item.fields.details && <p>{item.fields.details}</p>}
-              <div className="profile-actions"><button disabled={busy} onClick={() => open(item, "edit")}>Edit source entry</button>
-                <button disabled={busy} onClick={() => { if (window.confirm("Delete this verified entry?")) remove("/entries/" + item.id, "Entry deleted") }}>Delete source entry</button></div>
+              <div className="profile-actions"><Button disabled={busy} onClick={() => open(item, "edit")}>Edit source entry</Button>
+                <Button disabled={busy} onClick={() => { if (window.confirm("Delete this verified entry?")) remove("/entries/" + item.id, "Entry deleted") }}>Delete source entry</Button></div>
             </div>)}
           </details>)}</div>
         </details>)}
@@ -113,9 +115,9 @@ export function Profile() {
         const records = grouped ? [] : data.entries.filter(i=>i.section===s.key)
         const compact = s.group === "Skills & languages"
         const structured = s.group === "Projects" || s.group === "Background"
-        const controls = (i: ProfileItem) => <div className="profile-actions"><button disabled={busy} onClick={()=>open(i,"edit")}>Edit</button>
-          <button disabled={busy} onClick={()=>{if(window.confirm("Delete this verified entry?")) remove("/entries/"+i.id,"Entry deleted")}}>Delete</button></div>
-        return <section className="profile-section" key={s.key}><header><h3>{s.label}</h3>{(s.multiple || !records.length) && <button disabled={busy} aria-label={"Add "+s.label} onClick={()=>{setError("");setEditor({mode:"add",initial:{section:s.key,value:"",fields:{}},revision})}}><Plus size={14}/> Add</button>}</header>
+        const controls = (i: ProfileItem) => <div className="profile-actions"><Button disabled={busy} onClick={()=>open(i,"edit")}>Edit</Button>
+          <Button disabled={busy} onClick={()=>{if(window.confirm("Delete this verified entry?")) remove("/entries/"+i.id,"Entry deleted")}}>Delete</Button></div>
+        return <section className="profile-section" key={s.key}><header><h3>{s.label}</h3>{(s.multiple || !records.length) && <Button disabled={busy} aria-label={"Add "+s.label} onClick={()=>{setError("");setEditor({mode:"add",initial:{section:s.key,value:"",fields:{}},revision})}}><Plus size={14}/> Add</Button>}</header>
           {!records.length && !grouped && <p>No verified entry.</p>}
           <div className={compact ? "profile-skill-list" : structured ? "profile-record-grid" : undefined}>
           {records.map(i => compact ? <details className="profile-skill" key={i.id}>
@@ -142,15 +144,16 @@ export function Profile() {
         focusId={Number(location.hash.match(/^#localization-(\d+)$/)?.[1]) || undefined} onSaved={() => {
         void client.invalidateQueries({queryKey:["profile"]})
       }} /> : <>
+      <JsonProfileImport busy={busy} revision={revision} sections={sections} perform={perform}/>
       <ProfileReviewQueue data={data} sections={sections} busy={busy} perform={perform} edit={item=>open(item,"review")}/>
       <Card className="panel"><h2>Reference CVs</h2>
         <p>Compare the French and English PDFs in the private reference-cvs folder with verified entries.</p>
-        <div className="profile-actions">{(["fr", "en"] as const).map(language => <button key={language} disabled={busy}
+        <div className="profile-actions">{(["fr", "en"] as const).map(language => <Button key={language} disabled={busy}
           onClick={() => void perform(async () => {
             setReference(undefined)
             const response = await profileRequest("/reference-cvs/" + language + "/compare", { method: "POST", body: "" })
             setReference(await response.json())
-          }, "Reference CV compared")}>{language === "fr" ? "Compare French CV" : "Compare English CV"}</button>)}</div>
+          }, "Reference CV compared")}>{language === "fr" ? "Compare French CV" : "Compare English CV"}</Button>)}</div>
         {reference && <section><h3>{reference.file}</h3>
           {(Object.keys(referenceLabels) as (keyof typeof referenceLabels)[]).map(state => {
             const lines = reference.lines.filter(line => line.state === state)
@@ -164,7 +167,7 @@ export function Profile() {
           })}</section>}
       </Card>
       <div className="columns"><Card className="panel"><FileText/><h2>Import a CV</h2><p>Text-based PDF, up to 5 MiB. Review extracted candidate information before saving.</p>
-        <label>Choose PDF<input type="file" accept=".pdf,application/pdf" disabled={busy} onChange={e=>{
+        <label>Choose PDF<Input type="file" accept=".pdf,application/pdf" disabled={busy} onChange={e=>{
           const file=e.target.files?.[0];e.target.value=""
           if(file) void perform(async()=>{
             if(file.size>5*1024*1024) throw new Error("Maximum PDF size is 5 MiB")
@@ -177,22 +180,22 @@ export function Profile() {
         <form onSubmit={e=>{e.preventDefault();void perform(async()=>{
           await profileRequest("/imports/github",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target})})
           setTarget("")
-        },"GitHub import ready for review")}}><label>GitHub username or repository<input required maxLength={180} value={target} onChange={e=>setTarget(e.target.value)}/></label><button disabled={busy}>Import for review</button></form>
-      </Card><MarkdownImport busy={busy} perform={perform}/></div>
+        },"GitHub import ready for review")}}><label>GitHub username or repository<Input required maxLength={180} value={target} onChange={e=>setTarget(e.target.value)}/></label><Button disabled={busy}>Import for review</Button></form>
+      </Card></div>
       <Card className="panel"><h2>Local project suggestion</h2>
         <p>Stage JobAgent’s project scope and technologies. Record your own responsibilities during review.</p>
-        <button disabled={busy} onClick={()=>void perform(async()=>{
+        <Button disabled={busy} onClick={()=>void perform(async()=>{
           const response = await profileRequest("/imports/local-jobagent",{method:"POST",body:""})
           const counts = await response.json()
           return counts.proposals ? "JobAgent project staged for review" : "This JobAgent suggestion is already present"
-        },"")}>Suggest JobAgent for review</button>
+        },"")}>Suggest JobAgent for review</Button>
       </Card>
-      <Card className="panel"><h2>Source PDFs</h2>{!data.pdfs.length && <p>No saved PDFs.</p>}{data.pdfs.map(doc=><article key={doc.id}><b>{doc.label}</b><div className="profile-actions"><button disabled={busy} onClick={()=>void perform(async()=>{
+      <Card className="panel"><h2>Source PDFs</h2>{!data.pdfs.length && <p>No saved PDFs.</p>}{data.pdfs.map(doc=><article key={doc.id}><b>{doc.label}</b><div className="profile-actions"><Button disabled={busy} onClick={()=>void perform(async()=>{
         const url=URL.createObjectURL(await (await profileRequest("/pdfs/"+doc.id)).blob())
         const a=document.createElement("a");a.href=url;a.download=doc.label;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
-      },"Download prepared")}>Download</button><button disabled={busy} onClick={()=>{if(window.confirm("Remove the saved PDF? Its profile entries and proposals will remain available.")) remove("/pdfs/"+doc.id,"Source PDF removed")}}>Remove</button></div></article>)}</Card></>}
+      },"Download prepared")}>Download</Button><Button disabled={busy} onClick={()=>{if(window.confirm("Remove the saved PDF? Its profile entries and proposals will remain available.")) remove("/pdfs/"+doc.id,"Source PDF removed")}}>Remove</Button></div></article>)}</Card></>}
     {busy && <p role="status">Working…</p>}
-    {(data.entries.length+data.proposals.length+data.pdfs.length)>0 && <button disabled={busy} onClick={()=>{if(window.confirm("Delete all verified profile data, pending proposals and source PDFs? This cannot be undone.")) remove("","Profile deleted")}}>Delete entire profile</button>}
+    {(data.entries.length+data.proposals.length+data.pdfs.length)>0 && <Button disabled={busy} onClick={()=>{if(window.confirm("Delete all verified profile data, pending proposals and source PDFs? This cannot be undone.")) remove("","Profile deleted")}}>Delete entire profile</Button>}
     {editor && <ProfileEditor editor={editor} sections={sections} entries={data.entries} busy={busy} error={error} onClose={()=>{setEditor(null);setError("")}} onSave={(fact,targetId)=>void perform(async()=>{
       await profileRequest("/entries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:editor.revision,fact,entry_id:targetId,proposal_id:editor.mode==="review" ? editor.id : undefined})})
     },"Verified profile saved")}/>}

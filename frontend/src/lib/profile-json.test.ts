@@ -19,4 +19,3 @@ it("constructs a generic prompt from actual catalog keys without profile values"
   expect(prompt).toContain("name (Full name; one entry maximum): fields: {}")
   expect(prompt).toContain("answer = Verified answer")
 })
-

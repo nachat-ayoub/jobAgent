@@ -121,7 +121,7 @@ Closing the web tab does not stop the local service. Sleep, logout or power-off 
    ```
    Paste it only into the local dashboard, never into Git, chat or screenshots.
 2. Enter contact details, education, skills, languages, experience, availability and project details. Specify your **individual contribution** to each team project. Use verified facts only.
-3. For a faster import, go to **My profile → Import & review → Import Markdown → Download PROFILE.md template**. Save the completed file outside the repository; alternatively import your existing CV as PDF. Imported details become proposals until you approve them.
+3. For a faster import, go to **My profile → Import & review → Import a JSON profile**. Copy the provided prompt into ChatGPT with your master CV, answer the missing-information questions, and download the confirmed PROFILE.json outside the repository. Upload it to preview ready facts, then confirm them in one step. You can also import your existing CV as PDF. No AI call is made by JobAgent for JSON import.
 4. Review the proposals and correct inaccurate dates, skill levels and role ownership. Add approved English and French wording. GPA or education details that do not apply should remain unset rather than invented.
 5. Review the verified profile and lock it when done. See [profile import instructions](USER_GUIDE.md#professional-profile) for details.
 

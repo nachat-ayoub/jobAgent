@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
@@ -80,15 +83,15 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
         <p>{runningSearch.reports.filter(report => report.next_offset == null).length} queries processed</p>
       </div>}
       <div className="toolbar">
-        {data.state==="disabled"&&<button disabled={pending} onClick={()=>post("control/start")}>Start agent</button>}
-        {data.state==="enabled"&&<button disabled={pending} onClick={()=>post("control/pause")}>Pause</button>}
-        {data.state==="paused"&&<button disabled={pending} onClick={()=>post("control/resume")}>Resume</button>}
-        {data.state!=="disabled"&&<button disabled={pending} onClick={()=>{if(window.confirm("Disable agent schedules? You can start the agent again later.")) void post("control/disable")}}>Disable</button>}
-        {active&&<button disabled={pending} onClick={()=>post("control/cancel")}>Cancel current run</button>}
+        {data.state==="disabled"&&<Button disabled={pending} onClick={()=>post("control/start")}>Start agent</Button>}
+        {data.state==="enabled"&&<Button disabled={pending} onClick={()=>post("control/pause")}>Pause</Button>}
+        {data.state==="paused"&&<Button disabled={pending} onClick={()=>post("control/resume")}>Resume</Button>}
+        {data.state!=="disabled"&&<Button disabled={pending} onClick={()=>{if(window.confirm("Disable agent schedules? You can start the agent again later.")) void post("control/disable")}}>Disable</Button>}
+        {active&&<Button disabled={pending} onClick={()=>post("control/cancel")}>Cancel current run</Button>}
       </div>
-      <label>Task to run<select value={task} onChange={e=>setTask(e.target.value)}>{Object.entries(labels).filter(([key])=>key==="workflow"||(data.policy.enabled_tasks.includes(key))).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-      <div className="toolbar"><button disabled={pending||!!active||data.state!=="enabled"||!!draft} onClick={()=>post("run",{task})}>Run now</button>
-      <button disabled={pending||!!active||data.state==="paused"||!!draft} onClick={()=>post("run",{task,dry:true})}>Preview dry run</button></div>
+      <label>Task to run<NativeSelect value={task} onChange={e=>setTask(e.target.value)}>{Object.entries(labels).filter(([key])=>key==="workflow"||(data.policy.enabled_tasks.includes(key))).map(([k,v])=><NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect></label>
+      <div className="toolbar"><Button disabled={pending||!!active||data.state!=="enabled"||!!draft} onClick={()=>post("run",{task})}>Run now</Button>
+      <Button disabled={pending||!!active||data.state==="paused"||!!draft} onClick={()=>post("run",{task,dry:true})}>Preview dry run</Button></div>
       {message && (requestError ? <p role="alert">{message}</p> : <Toast dismiss={() => setMessage("")}>{message}</Toast>)}
       <p>{data.totals.discovered} discovered · {data.totals.analyzed} analyzed · {data.totals.prepared} prepared · <Link to="/applications">{data.pending} packages for review</Link></p>
       <p><Link to="/inbox">{data.review.mail} messages for review</Link> · <Link to="/interviews">{data.review.calendar} local calendar changes</Link></p>
@@ -99,10 +102,10 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
     {inference}
     <Card className="panel"><SectionHeader title="Automation settings" />
       <form onSubmit={e=>{e.preventDefault();void post("policy",policy)}}>
-      <div className="discovery-fields"><label>Execution mode<select value={policy.mode} onChange={e=>set("mode",e.target.value as Policy["mode"])}><option value="manual">Manual</option><option value="assisted">Assisted</option><option value="autonomous">Autonomous discovery</option></select></label>
-      <label>Timezone<input required value={policy.timezone} onChange={e=>set("timezone",e.target.value)}/></label>
+      <div className="discovery-fields"><label>Execution mode<NativeSelect value={policy.mode} onChange={e=>set("mode",e.target.value as Policy["mode"])}><NativeSelectOption value="manual">Manual</NativeSelectOption><NativeSelectOption value="assisted">Assisted</NativeSelectOption><NativeSelectOption value="autonomous">Autonomous discovery</NativeSelectOption></NativeSelect></label>
+      <label>Timezone<Input required value={policy.timezone} onChange={e=>set("timezone",e.target.value)}/></label>
       {([["minimum_score","Minimum match score",0,100],["max_age","Maximum publication age (days)",1,365],["analysis_limit","Opportunities per analysis run",1,30]] as const).map(([k,v,min,max])=>
-        <label key={k}>{v}<input required type="number" min={min} max={max} value={policy[k]} onChange={e=>set(k,Number(e.target.value))}/></label>)}</div>
+        <label key={k}>{v}<Input required type="number" min={min} max={max} value={policy[k]} onChange={e=>set(k,Number(e.target.value))}/></label>)}</div>
       <h3>Saved searches</h3><Link to="/discovery">Manage search locations and sources</Link>
       <label><input type="checkbox" checked={!!policy.cross_location_fallback}
         onChange={event=>set("cross_location_fallback",event.target.checked)}/>Allow analysis outside selected locations</label>
@@ -110,9 +113,9 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
       {data.presets.map(p=><label key={p.id}><input type="checkbox" checked={policy.presets.includes(p.id)} onChange={()=>set("presets",policy.presets.includes(p.id)?policy.presets.filter(i=>i!==p.id):[...policy.presets,p.id])}/>{p.name}</label>)}
       <h3>Schedules</h3><p>Times use {data.policy.timezone}. Manual mode runs on request.</p>
       <div className="schedule-grid">{data.schedules.map(s=><div className="schedule-card" key={s.task}><label><input type="checkbox" checked={policy.enabled_tasks.includes(s.task)} onChange={()=>set("enabled_tasks",toggle(policy.enabled_tasks,s.task))}/>{labels[s.task]}</label>
-        <label>Interval in minutes · {labels[s.task]}<input type="number" min={5} max={10080} required value={policy.intervals[s.task]} onChange={e=>set("intervals",{...policy.intervals,[s.task]:Number(e.target.value)})}/></label>
+        <label>Interval in minutes · {labels[s.task]}<Input type="number" min={5} max={10080} required value={policy.intervals[s.task]} onChange={e=>set("intervals",{...policy.intervals,[s.task]:Number(e.target.value)})}/></label>
         <small>Next {date(s.due,data.policy.timezone)} · Last success {date(s.success,data.policy.timezone)} · Retries {s.retries}</small></div>)}</div>
-      <button type="submit" disabled={!draft||pending||!!active}>Save automation settings</button></form>
+      <Button type="submit" disabled={!draft||pending||!!active}>Save automation settings</Button></form>
     </Card>
     <Card className="panel"><SectionHeader title="Execution history" />{data.history.length===0?<p>No workflow runs recorded.</p>:
       data.history.map(r=><details className="run-disclosure" key={r.id}>
