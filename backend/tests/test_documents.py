@@ -228,3 +228,9 @@ def test_bilingual_documents_from_verified_contributions(client, tmp_path):
     assert "Dear hiring team," in email["draft"] and "JavaScript" in email["draft"]
     assert len(email["draft"]) < len(letter_draft["draft"])
     (tmp_path / "synthetic-application-email.txt").write_text(email["draft"], encoding="utf-8")
+
+
+def test_latex_escaping():
+    from app.documents.latex import escape
+    value = escape(r"\input{evil}^^41 & 50% #_~$")
+    assert r"\input" not in value and "^^" not in value and r"\%" in value

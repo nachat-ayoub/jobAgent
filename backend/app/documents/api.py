@@ -28,6 +28,7 @@ from app.documents.content import (
 from app.documents.models import Document
 from app.documents.knowledge import PreferenceEdit, WritingPreference, preference, retrieve, rules
 from app.documents.render import render_pdf
+from app.documents.latex import render_latex
 from app.documents.quality import document_quality, layout_warnings, pdf_pages, public_text, quality_review
 from app.profile.store import verified_entries
 from app.matching.rules import VERSION as MATCH_VERSION, evaluate
@@ -203,9 +204,10 @@ async def generate(options: Generation, request: Request):
         if options.kind in {"cv", "letter"}:
             try:
                 if options.kind == "cv":
-                    data = await render_pdf(payload, directory)
+                    latex = options.template == "latex-ats"
+                    data = await (render_latex(payload, directory) if latex else render_pdf(payload, directory))
                     pages = await pdf_pages(data)
-                    if len(pages) > 1 and not options.template.endswith("-compact"):
+                    if len(pages) > 1 and not latex and not options.template.endswith("-compact"):
                         compact = options.model_copy(update={"template": "engineeringresumes-compact"})
                         shorter = await render_pdf(cv_data(compact, chosen, job, plan=plan), directory)
                         shorter_pages = await pdf_pages(shorter)
@@ -223,7 +225,7 @@ async def generate(options: Generation, request: Request):
             except (ValueError, TimeoutError, OSError):
                 raise HTTPException(
                     422,
-                    "RenderCV could not render these entries. Review contact fields and try again.",
+                    "Could not render these entries. Check the template dependencies and supported characters.",
                 ) from None
         token = uuid4().hex
         path = directory / token

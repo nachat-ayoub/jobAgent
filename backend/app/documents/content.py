@@ -51,7 +51,7 @@ class Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
     job_id: int | None = Field(None, gt=0)
     language: Literal["en", "fr"] = "en"
-    template: Literal["engineeringresumes", "engineeringresumes-compact"] = "engineeringresumes"
+    template: Literal["engineeringresumes", "engineeringresumes-compact", "latex-ats"] = "engineeringresumes"
     kind: Literal["cv", "letter", "email"] = "cv"
     attachments: frozenset[Literal["cv", "letter"]] = Field(default_factory=frozenset)
 

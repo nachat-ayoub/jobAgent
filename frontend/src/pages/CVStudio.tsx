@@ -262,6 +262,7 @@ export function CVStudio() {
                 Template
                 <select value={options.template} onChange={(e) => update("template", e.target.value)}>
                   <option value="engineeringresumes">Engineering Resumes</option>
+                  <option value="latex-ats">LaTeX · ATS single column</option>
                   <option value="engineeringresumes-compact">Engineering Resumes · Compact</option>
                 </select>
               </label>
