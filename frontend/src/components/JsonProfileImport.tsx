@@ -1,8 +1,9 @@
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { Copy, Download, FileJson, Upload } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/workspace"
 import { downloadProfileFile, profileRequest, type ProfileItem, type Section } from "@/lib/profile"
@@ -21,8 +22,13 @@ type Preview = {
   matched_pending: number[]
 }
 
+type PreviewFilter = {kind: "all"} | {kind: "needs-review"} | {kind: "section"; key: string}
+
 export function JsonProfileImport({busy, revision, sections, perform}: Props) {
   const [preview, setPreview] = useState<Preview>()
+  const [filter, setFilter] = useState<PreviewFilter>({kind: "all"})
+  const listId = useId()
+  const listRef = useRef<HTMLDivElement>(null)
   const [copyStatus, setCopyStatus] = useState("")
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const promptDetails = useRef<HTMLDetailsElement>(null)
@@ -31,6 +37,19 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
   const attention = (preview?.proposals.length ?? 0) - ready.length
   const stale = !!preview && revision !== preview.revision
   const sectionByKey = new Map(sections.map(section => [section.key, section]))
+  const proposals = preview?.proposals ?? []
+  const counts = new Map<string, number>()
+  for (const proposal of proposals) counts.set(proposal.section, (counts.get(proposal.section) ?? 0) + 1)
+  const categories = [...new Set([...sections.map(section => section.key), ...counts.keys()])]
+    .filter(key => counts.has(key))
+    .map(key => ({key, label: sectionByKey.get(key)?.label ?? key, count: counts.get(key)!}))
+  const visible = proposals.filter(item => filter.kind === "all" ||
+    (filter.kind === "needs-review" ? item.status !== "ready" : item.section === filter.key))
+
+  function changeFilter(next: PreviewFilter) {
+    setFilter(next)
+    if (listRef.current) listRef.current.scrollTop = 0
+  }
 
   async function copyPrompt() {
     try {
@@ -46,6 +65,7 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
 
   function upload(file: File) {
     setPreview(undefined)
+    setFilter({kind: "all"})
     void perform(async () => {
       if (file.size > 2 * 1024 * 1024) throw new Error("Maximum JSON size is 2 MiB")
       const response = await profileRequest("/imports/json", {
@@ -59,7 +79,7 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
   }
 
   function approve() {
-    if (!preview || stale || !ready.length) return
+    if (busy || !preview || stale || !ready.length) return
     void perform(async () => {
       await profileRequest("/proposals/approve", {
         method: "POST", headers: {"Content-Type": "application/json"},
@@ -110,23 +130,48 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
             <Badge>{preview.duplicates} duplicates skipped</Badge>
             <Badge>{preview.matched_pending.length} existing pending matches</Badge>
           </div>
-          {preview.proposals.length ? <div className="max-h-96 overflow-auto mt-3" tabIndex={0} aria-label="Imported facts">
-            {preview.proposals.map(item => {
-              const section = sectionByKey.get(item.section)
-              return <article key={item.id}>
-                <div className="toolbar">
-                  <Badge tone={item.status === "ready" ? "success" : "warning"}>{item.status === "ready" ? "Ready to save" : (item.status ?? "Needs review").replaceAll("_", " ")}</Badge>
-                  {preview.matched_pending.includes(item.id) && <Badge>Existing pending match</Badge>}
-                </div>
-                <small>{section?.label ?? item.section}</small>
-                <p className="font-semibold whitespace-pre-wrap">{item.value}</p>
-                {Object.entries(item.fields).map(([key, value]) => <p className="whitespace-pre-wrap" key={key}><strong>{section?.fields[key] ?? key}: </strong>{value}</p>)}
-              </article>
-            })}
-          </div> : <p>No new or matching pending facts. Everything in this file is already verified.</p>}
+          {proposals.length ? <>
+            <div className="import-preview-filters">
+              <div className="toolbar segmented" role="group" aria-label="Filter imported facts">
+                <Button type="button" size="sm" aria-pressed={filter.kind === "all"} aria-controls={listId}
+                  onClick={() => changeFilter({kind: "all"})}>All ({proposals.length})</Button>
+                <Button type="button" size="sm" aria-pressed={filter.kind === "needs-review"} aria-controls={listId}
+                  onClick={() => changeFilter({kind: "needs-review"})}>Needs review ({attention})</Button>
+              </div>
+              <label>Profile category
+                <NativeSelect size="sm" aria-controls={listId} value={filter.kind === "section" ? filter.key : ""}
+                  onChange={event => changeFilter(event.target.value ? {kind: "section", key: event.target.value} : {kind: "all"})}>
+                  <NativeSelectOption value="">Choose a category</NativeSelectOption>
+                  {categories.map(category => <NativeSelectOption key={category.key} value={category.key}>{category.label} ({category.count})</NativeSelectOption>)}
+                </NativeSelect>
+              </label>
+            </div>
+            <p aria-live="polite" className="import-preview-count">Showing {visible.length} of {proposals.length} imported facts</p>
+            <div id={listId} ref={listRef} className="import-preview-list max-h-96 overflow-auto" tabIndex={0}
+              role="region" aria-label="Imported facts">
+              {visible.length ? categories.map(category => {
+                const items = visible.filter(item => item.section === category.key)
+                if (!items.length) return null
+                return <section key={category.key} className="import-preview-category">
+                  <h4>{category.label} <span>({items.length})</span></h4>
+                  {items.map(item => <article key={item.id}>
+                    <div className="toolbar">
+                      <Badge tone={item.status === "ready" ? "success" : "warning"}>{item.status === "ready" ? "Ready to save" : (item.status ?? "Needs review").replaceAll("_", " ")}</Badge>
+                      {preview.matched_pending.includes(item.id) && <Badge>Existing pending match</Badge>}
+                    </div>
+                    <p className="font-semibold whitespace-pre-wrap">{item.value}</p>
+                    {Object.entries(item.fields).map(([key, value]) => <p className="whitespace-pre-wrap" key={key}><strong>{sectionByKey.get(category.key)?.fields[key] ?? key}: </strong>{value}</p>)}
+                  </article>)}
+                </section>
+              }) : <p className="p-3">No imported facts in this view.</p>}
+            </div>
+          </> : <p>No new or matching pending facts. Everything in this file is already verified.</p>}
           {(stale || ready.length > 0) && <div className="mt-3 grid justify-items-start gap-3">
             {stale && <p role="alert" className="m-0 w-full">The profile changed since this preview. Upload the file again to refresh the review.</p>}
-            {ready.length > 0 && <Button className="primary" type="button" disabled={busy || stale} onClick={approve}>Confirm and save {ready.length} ready {ready.length === 1 ? "fact" : "facts"}</Button>}
+            {ready.length > 0 && <>
+              <p>This saves all ready facts from the import, including those outside the current view.</p>
+              <Button className="primary" type="button" disabled={busy || stale} onClick={approve}>Confirm and save {ready.length === 1 ? "1 ready fact" : `all ${ready.length} ready facts`}</Button>
+            </>}
           </div>}
         </section>}
       </li>
