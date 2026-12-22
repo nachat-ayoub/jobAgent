@@ -2,7 +2,7 @@
 
 ## Recommendation
 
-Use **template-only** for routine CV preparation. Do not spend local CPU/RAM or Codex usage on every application by default. The current local Qwen models choose more unrelated verified facts than the deterministic selector, so they need explicit review. Keep both assisted providers available, and prioritize fixing selection and contract-aware headings before deciding whether stronger AI is useful.
+Use **template-only** for routine CV preparation. Do not spend local CPU/RAM or Codex usage on every application by default. The original local Qwen paths selected more unrelated facts than deterministic selection. The optimized paths now rank the vetted shortlist and preserve verified baseline evidence. Both assisted providers remain optional. The template path is the best default.
 
 ## Reproduce without Codex
 
@@ -49,3 +49,15 @@ Memory sampling uses whole-host Linux available-memory and swap counters every 1
 - **Cost:** Codex quality, latency and usage remain unmeasured. Only benchmark live Codex with an explicitly approved budget, after improving the free baseline.
 
 See [TODO.md](TODO.md) for the implementation order and [CODEX_CV.md](CODEX_CV.md) for provider settings.
+
+## Optimized rerun (2026-12-22)
+
+The same three fixtures and same actual Qwen3 weights were rerun CPU-only after improving selection and presentation. New workspaces now default to template, with existing preferences preserved. Specific backend/frontend/DevOps projects require relevant technology or duty evidence when directly applicable examples exist. The shared CV header uses the recorded contract or explicit role title; manual junior listings no longer become internships. The local model receives only the bounded deterministic shortlist, ranks direct evidence first, and cannot add off-list IDs or drop baseline facts. The owner can still manually edit the selection.
+
+| Mode | Fully passing fixtures | Missing expected facts | Flagged irrelevant facts | Median selection | Largest sampled host available-memory decrease |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Template-only | 3/3 | 0 | 0 | 0.09 s | 33 MiB |
+| Qwen3 0.6B | 3/3 | 0 | 0 | 1.73 s | 812 MiB |
+| Qwen3 1.7B | 3/3 | 0 | 0 | 2.78 s | 1,573 MiB |
+
+All nine LaTeX PDFs rendered, had expected text, one page, readable contact order and correct contract headings. This is a measured improvement in the **workflow** rather than a fine-tuned model: the guardrail prevented irrelevant evidence from being offered to Qwen and protected baseline facts from omissions. No claim that the models learned new skills. The free template mode still gives the same fixture quality with far lower RAM and latency. Larger real profiles and the Acer's actual speed remain to be checked. Live Codex remains postponed; no Codex requests were made during either free benchmark.

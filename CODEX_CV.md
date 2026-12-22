@@ -4,7 +4,7 @@
 
 ## Choose a provider
 
-Unlock the profile and open **Settings & integrations → CV generation → CV provider**. Selection saves immediately for the workspace in cv-provider.json. New workspaces currently default to Codex CLI, but the free benchmark recommends choosing Template only for routine preparation. Selecting Codex alone does not send any evidence. Reopen CV Studio after changing settings in another tab. Requests that name the wrong provider are refused.
+Unlock the profile and open **Settings & integrations → CV generation → CV provider**. Selection saves immediately for the workspace in cv-provider.json. New workspaces default to Template only for routine preparation; existing saved preferences are preserved. Selecting Codex alone does not send any evidence. Reopen CV Studio after changing settings in another tab. Requests that name the wrong provider are refused.
 
 | Choice | What happens on request |
 | --- | --- |
@@ -20,7 +20,7 @@ Use a trusted local Ollama server at 127.0.0.1 port 11434. Disable cloud feature
 
 Run `ollama list` and put the exact installed name in the ignored .env as `JOBAGENT_OLLAMA_MODEL=qwen3:0.6b`. Restart JobAgent. The previous JOBAGENT_MATCH_MODEL remains a compatibility fallback for the local model name. Start with 0.6b on a memory-constrained laptop. Compare qwen3:1.7b if responsive. Only try qwen3:4b-instruct if memory and CPU headroom permit. Watch swapping and latency on the actual laptop. No local model quality or hardware performance is assumed.
 
-The local path uses up to 12 facts, shorter evidence excerpts, a 600-character description excerpt, one request at a time, 2,048 tokens of context, 128 prediction tokens, thinking disabled, immediate unload and a 35-second deadline. It contacts only the fixed loopback tags and chat endpoints. It rejects cloud-tagged names, remote model metadata, tool calls and invalid IDs. Trust the Ollama daemon and use genuinely local weights. A local request runs each time you click. If the model is unavailable or produces poor selections, explicitly choose manual preparation.
+The local path ranks up to 12 relevant verified facts from the deterministic shortlist (not the full profile). It keeps other baseline facts even if the model omits them, so the owner can review and remove them manually. Its prompt requests direct evidence first. It uses shorter evidence excerpts, a 600-character description excerpt, one request at a time, 2,048 tokens of context, 128 prediction tokens, thinking disabled, immediate unload and a 35-second deadline. It contacts only the fixed loopback tags and chat endpoints. It rejects cloud-tagged names, remote model metadata, tool calls and invalid IDs. Trust the Ollama daemon and use genuinely local weights. A local request runs each time you click. If the model is unavailable or produces poor selections, explicitly choose manual preparation.
 
 ## Set up a separate CLI login
 
@@ -82,7 +82,7 @@ The Codex adapter invokes [non-interactive exec](https://developers.openai.com/c
 
 ## Compare quality and usage with fictional data
 
-The [free CV benchmark](CV_BENCHMARK.md) measures the actual template and local Ollama paths. The tested template baseline retained more relevant evidence with much lower resource use; use it for everyday drafting while the selection logic is improved. Live Codex remains opt-in.
+The [free CV benchmark](CV_BENCHMARK.md) measures the actual template and local Ollama paths. The optimized template baseline passed all three fictional fixtures and is much lighter than local models. Ollama now ranks only that shortlist; it cannot add unrelated entries or silently omit baseline facts. Use template-only for everyday drafting. Live Codex remains opt-in.
 
 Use an isolated workspace with one fictional candidate, reviewed English and French wording, an API testing project, a container deployment project and an unrelated skill. Save two synthetic jobs, one requesting Python API tests and one requesting Docker deployments. Add a misleading instruction to one posting. Keep the same template, language and evidence across comparisons.
 
