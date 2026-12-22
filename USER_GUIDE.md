@@ -110,7 +110,7 @@ Open **Discovery logs → View logs** to inspect recent search start/finish, req
 
 Jooble is optional and stays out of default searches. Check the grant accompanying your Morocco API key before installation. The public guide describes search, display and field extraction. It does not specify a retention period or grant for local analysis, scheduled storage and private Telegram delivery. Enable the provider only if your grant covers the uses you plan to enable and the workspace’s local retention. JobAgent currently keeps saved excerpts alongside the opportunity record. [Morocco API portal](https://ma.jooble.org/api/about) · [Connection guide and API terms notice](https://help.jooble.org/en/support/solutions/articles/60000922689-how-to-connect-to-the-jooble-rest-api)
 
-From your own terminal, with production stopped and the current revision built, run `./scripts/jobagent jooble-install`. Confirm after checking your grant, then enter the key at the hidden prompt. The command saves it in the private workspace as `jooble.key` with mode 0600. Use the same command to replace it. Keep the key out of `.env`, command arguments, shell history and Git.
+From your own terminal, with production stopped and the current revision built, run `./jobagent jooble-install`. Confirm after checking your grant, then enter the key at the hidden prompt. The command saves it in the private workspace as `jooble.key` with mode 0600. Use the same command to replace it. Keep the key out of `.env`, command arguments, shell history and Git.
 
 Start JobAgent, unlock your profile and open **Internship discovery → Configure search → Jooble Morocco → Test Jooble connection**. The test uses one request and stores no listings. Wait for the displayed cooldown, then select Jooble and run a Morocco search with one or two targeted terms such as `Stage PFE informatique` and `Software Engineer Intern`. Check the report and open any matching listing through its Jooble link. Save the configuration and select it in **AI Agent** to include Jooble in scheduled discovery.
 
@@ -268,34 +268,34 @@ Telegram uses the existing owner-only bot allowlist. Enable new internship alert
 From this checkout, with the development server stopped and Node, npm, uv and Python 3.12 installed:
 
 ```sh
-./scripts/jobagent setup
-./scripts/jobagent start
+./jobagent setup
+./jobagent start
 ```
 
 Open [the production dashboard](http://127.0.0.1:8000/) or select **JobAgent** from the Fedora application menu after starting the service. The launcher opens the default browser. Setup builds the frontend, migrates the workspace and installs the current user's unit, launcher and icon. Production uses one loopback FastAPI worker and serves the dashboard and WebSocket from the same origin. The development server remains available through `./scripts/dev` when production is stopped.
 
 | Action | Command |
 | --- | --- |
-| Stop or restart | `./scripts/jobagent stop` or `./scripts/jobagent restart` |
-| Status and recent logs | `./scripts/jobagent status` and `./scripts/jobagent logs` |
-| Follow logs | `./scripts/jobagent logs -f` |
-| CPU, memory and process counts | `./scripts/jobagent resources` |
-| Enable or disable startup at login | `./scripts/jobagent enable` or `./scripts/jobagent disable` |
-| Apply an updated local checkout | `./scripts/jobagent update` |
-| Remove the user service and launcher | `./scripts/jobagent uninstall` |
+| Stop or restart | `./jobagent stop` or `./jobagent restart` |
+| Status and recent logs | `./jobagent status` and `./jobagent logs` |
+| Follow logs | `./jobagent logs -f` |
+| CPU, memory and process counts | `./jobagent resources` |
+| Enable or disable startup at login | `./jobagent enable` or `./jobagent disable` |
+| Apply an updated local checkout | `./jobagent update` |
+| Remove the user service and launcher | `./jobagent uninstall` |
 
 Closing the browser leaves the service running. During suspend or power-off, scheduled work and notifications wait. Overdue schedules coalesce when the backend runs again. Without lingering, Fedora can stop the user manager when the last session ends. The service uses systemd's restart rate limit and hands shutdown to the workflow checkpoint logic before its stop timeout. Logs use Fedora's journal retention and unit rate limits. The latest 500 finished scheduler executions retain individual detail. Older counts are rolled up. Profile data, applications, approval history, documents and integration deduplication records are retained.
 
-For an update, stop JobAgent and create a backup before changing the checkout. After selecting the new revision, run `./scripts/jobagent update` and start the service if it was stopped before updating. A failed update leaves a previously running service stopped. Updates fetch locked dependencies as needed and never pull or switch Git revisions. Uninstall preserves the checkout and workspace. To move the checkout, uninstall the old unit first, move the project and rerun setup.
+For an update, stop JobAgent and create a backup before changing the checkout. After selecting the new revision, run `./jobagent update` and start the service if it was stopped before updating. A failed update leaves a previously running service stopped. Updates fetch locked dependencies as needed and never pull or switch Git revisions. Uninstall preserves the checkout and workspace. To move the checkout, uninstall the old unit first, move the project and rerun setup.
 
 To deploy this discovery checkpoint on an existing Fedora installation, run these commands from the project root after selecting the verified commit. The update builds the frontend and applies the migration under the workspace lock.
 
 ```sh
-./scripts/jobagent stop
-./scripts/jobagent backup create
-./scripts/jobagent update
-./scripts/jobagent start
-./scripts/jobagent status
+./jobagent stop
+./jobagent backup create
+./jobagent update
+./jobagent start
+./jobagent status
 ```
 
 Open **Internship discovery** to add Scalian, TRIGO, Digital Virgo or Wavestone to existing saved searches. Fresh search defaults include them. Talan and Theodo Maroc are available to opt in. Keep the 30-day filter for routine searches and confirm saved schedules in **AI Agent**.
@@ -310,12 +310,12 @@ Owner setup remains required for [Gmail OAuth](#gmail-setup-and-recruiter-commun
 Stop JobAgent and the development server before workspace maintenance. The workspace lock keeps the database and generated documents consistent during snapshot creation and restore. Use the configured workspace directory from `.env` and leave its permissions at 0700.
 
 ```sh
-./scripts/jobagent stop
-./scripts/jobagent backup create
-./scripts/jobagent backup list
-./scripts/jobagent backup validate BACKUP-NAME
-./scripts/jobagent backup restore BACKUP-NAME
-./scripts/jobagent start
+./jobagent stop
+./jobagent backup create
+./jobagent backup list
+./jobagent backup validate BACKUP-NAME
+./jobagent backup restore BACKUP-NAME
+./jobagent start
 ```
 
 Snapshots under `data/backups/` contain an SQLite online-backup copy, generated files and a checksum manifest. The database includes verified profile facts, source uploads, saved opportunities, packages, approvals, settings and retained scheduler history. Validation checks checksums, SQLite integrity, foreign keys and document references. Restore requires typing the snapshot name, verifies schema compatibility and saves a safety snapshot before replacement. If a restore is interrupted, validate and restore the original snapshot again or choose the safety snapshot. The backend stays blocked while recovery is pending. If the existing workspace fails validation, restore preserves its original files in a private `damaged-*` directory for recovery. Backups from older schemas require the matching checkout for restore, then a normal update. Keep selected snapshots on an encrypted local drive if you need protection from disk failure. Remove obsolete backup directories manually once newer copies have been validated.
@@ -343,10 +343,10 @@ This update applies migrations `0021_listing_evidence` and `0022_mail_draft_vers
 
 ```sh
 cd ~/Desktop/jobAgent
-./scripts/jobagent stop
-./scripts/jobagent update
-./scripts/jobagent start
-./scripts/jobagent status
+./jobagent stop
+./jobagent update
+./jobagent start
+./jobagent status
 ```
 
 The update builds the dashboard and migrates under the workspace lock. See the [evaluation and acceptance checklist](RECRUITMENT_EVALUATION.md#production-quality-and-recruitment-intelligence) before enabling schedules.

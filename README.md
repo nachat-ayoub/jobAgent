@@ -63,9 +63,9 @@ If your GitHub SSH access is configured, you can clone with `git@github.com:nach
 From the repository root:
 
 ```bash
-./scripts/jobagent setup
-./scripts/jobagent start
-./scripts/jobagent status
+./jobagent setup
+./jobagent start
+./jobagent status
 ```
 
 Setup installs locked dependencies, builds the frontend, prepares the local workspace and installs the user service. The production dashboard and API share the same local address. [Open the dashboard at 127.0.0.1:8000](http://127.0.0.1:8000/)
@@ -106,7 +106,7 @@ Choose supported sources, then select **Search now** or save the configuration f
 
 #### Jooble (optional)
 
-Request your own authorized API key. With JobAgent stopped, use `./scripts/jobagent jooble-install` to enter the key at the hidden prompt. Then start JobAgent and use **Jooble Morocco — official REST API → Test Jooble connection**.
+Request your own authorized API key. With JobAgent stopped, use `./jobagent jooble-install` to enter the key at the hidden prompt. Then start JobAgent and use **Jooble Morocco — official REST API → Test Jooble connection**.
 
 Keep Jooble in a separate saved search to manage request consumption. The dashboard shows usage, limits and cooldowns. Searches can resume from their saved positions. [Jooble](https://ma.jooble.org/api/about) · [Jooble setup and request limits](USER_GUIDE.md#jooble-morocco)
 
@@ -207,39 +207,39 @@ Choose saved searches, set your timezone, save, then select **Start agent**. **I
 
 ## Service management
 
-Run commands from the repository root.
+Run commands from the repository root with `./jobagent`. The previous `./scripts/jobagent` entry point remains supported.
 
 | Command | Action |
 | --- | --- |
-| `./scripts/jobagent setup` | Install dependencies and configure the service |
-| `./scripts/jobagent start` | Start JobAgent |
-| `./scripts/jobagent stop` | Stop JobAgent |
-| `./scripts/jobagent restart` | Restart JobAgent |
-| `./scripts/jobagent status` | Inspect service status |
-| `./scripts/jobagent logs` | Inspect service logs |
-| `./scripts/jobagent resources` | Inspect resource consumption |
-| `./scripts/jobagent enable` | Enable startup for the user’s systemd session |
-| `./scripts/jobagent disable` | Disable automatic startup |
+| `./jobagent setup` | Install dependencies and configure the service |
+| `./jobagent start` | Start JobAgent |
+| `./jobagent stop` | Stop JobAgent |
+| `./jobagent restart` | Restart JobAgent |
+| `./jobagent status` | Inspect service status |
+| `./jobagent logs` | Inspect service logs |
+| `./jobagent resources` | Inspect resource consumption |
+| `./jobagent enable` | Enable startup for the user’s systemd session |
+| `./jobagent disable` | Disable automatic startup |
 
 ### Updating and backups
 
-Stop the service and create a private backup before updating.
+Stop the service and create a private backup before updating. If your current checkout predates the root launcher, use `./scripts/jobagent` for the commands before pulling the update.
 
 ```bash
-./scripts/jobagent stop
-./scripts/jobagent backup create
+./jobagent stop
+./jobagent backup create
 git pull --ff-only
-./scripts/jobagent update
-./scripts/jobagent start
-./scripts/jobagent status
+./jobagent update
+./jobagent start
+./jobagent status
 ```
 
-Use `./scripts/jobagent backup list` to list snapshots and `./scripts/jobagent backup validate BACKUP_NAME` to verify a snapshot. A restore replaces workspace data. [Backup and restore instructions](USER_GUIDE.md#private-backups-and-restore)
+Use `./jobagent backup list` to list snapshots and `./jobagent backup validate BACKUP_NAME` to verify a snapshot. A restore replaces workspace data. [Backup and restore instructions](USER_GUIDE.md#private-backups-and-restore)
 
 ### Development
 
 ```bash
-./scripts/jobagent stop
+./jobagent stop
 ./scripts/dev
 ```
 
@@ -268,7 +268,7 @@ See the [security audit](SECURITY_AUDIT.md) for setup and review details.
 
 | Problem | What to check |
 | --- | --- |
-| Dashboard cannot connect | Run `./scripts/jobagent status` and inspect service logs. |
+| Dashboard cannot connect | Run `./jobagent status` and inspect service logs. |
 | Port 5173 is already in use | Stop the other development server or use the production dashboard on port 8000. |
 | Discovery is partial or paused | Expand **Search history** and check cooldown, pagination and quota information. |
 | No new opportunities | Check provider coverage, dates, keywords, filters and previously stored listings. |
