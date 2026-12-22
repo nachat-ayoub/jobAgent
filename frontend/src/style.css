@@ -122,7 +122,7 @@ footer {display:flex;align-items:center;gap:7px;margin-top:28px;font-size:11px;c
 .group-picker,.profile-tabs,.profile-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}.profile-tabs button:last-child {margin-left:auto}
 .group-picker {margin:18px 0}.profile-section,.profile article {padding:12px 0;border-top:1px solid var(--line)}
 .profile-section article:first-of-type {border-top:0}.profile article {overflow-wrap:anywhere}.profile article p,.profile article b {white-space:pre-wrap}.profile article summary {cursor:pointer;font-size:13px;font-weight:550}
-.profile-actions {margin-top:8px}.profile-dialog {color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:calc(var(--radius) + 7px);width:min(580px,94vw);max-height:88dvh;overflow:auto;padding:22px;margin:auto;box-shadow:var(--shadow-popover)}.profile-dialog::backdrop {background:color-mix(in srgb,var(--foreground) 42%,transparent)}
+.profile-actions {margin-top:8px}.profile-dialog {color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:calc(var(--radius) + 7px);width:min(580px,94vw);max-height:88dvh;overflow:auto;padding:22px;margin:auto;box-shadow:var(--shadow-popover)}.profile-dialog::backdrop {background:rgb(0 0 0 / 58%);backdrop-filter:blur(2px)}
 .profile-dialog textarea {min-height:58px}.profile-dialog h2 {font-size:20px;font-weight:600}.profile [role=alert],.profile-dialog [role=alert] {color:var(--ink);padding:10px;border:1px solid var(--line)}
 
 .discovery-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
