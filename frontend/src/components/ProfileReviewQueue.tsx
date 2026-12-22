@@ -81,14 +81,16 @@ export function ProfileReviewQueue({data, sections, busy, perform, edit}: {
     }, "")
   }
 
-  function approve(ids: number[]) {
-    if (!window.confirm(`Approve ${ids.length} new proposals as verified entries?`)) return
-    void perform(async () => { await post("approve", { revision: data.revision, ids }) }, "Ready proposals approved")
+  function approve(ids: number[], confirmBatch = true) {
+    if (busy || !ids.length || !ids.every(id => ready.some(item => item.id === id))) return
+    if (confirmBatch && !window.confirm(`Approve ${ids.length} new proposals as verified entries?`)) return
+    void perform(async () => { await post("approve", { revision: data.revision, ids }) }, confirmBatch ? "Ready proposals approved" : "Proposal accepted")
   }
 
   return <Card className="panel profile-review">
     <header><h2>Review queue</h2><Badge tone={data.proposals.length ? "warning" : "neutral"}>{data.proposals.length} pending</Badge></header>
     {data.proposals.length > 0 ? <>
+      <p>Accept saves a ready new fact immediately. Use Edit to review or change a proposal, including conflicts and incomplete facts.</p>
       <div className="profile-review-filters">
         <label>Search proposals<Input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(0) }} /></label>
         <label>Category<NativeSelect value={category} onChange={event => { setCategory(event.target.value); setPage(0) }}>
@@ -134,8 +136,11 @@ export function ProfileReviewQueue({data, sections, busy, perform, edit}: {
             </div>] : []
           })}
         </div>
-        <div className="profile-actions"><Button disabled={busy} onClick={() => edit(item)}>Review</Button>
-          <Button disabled={busy} onClick={() => previewRejection([item.id])}>Reject</Button></div>
+        <div className="profile-actions">
+          {statusOf(item) === "ready" && <Button variant="default" disabled={busy} onClick={() => approve([item.id], false)}>Accept</Button>}
+          <Button disabled={busy} onClick={() => edit(item)}>Edit</Button>
+          <Button disabled={busy} onClick={() => previewRejection([item.id])}>Reject</Button>
+        </div>
       </article>)}
       {results.length > pageSize && <div className="profile-actions">
         <Button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</Button>
