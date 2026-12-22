@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
 import { Profile } from "./Profile"
@@ -23,7 +23,7 @@ it("shows extracted facts in review and sends the edited value only on confirmat
   })
   mount()
   fireEvent.click(await screen.findByRole("button",{name:/Import & review/}))
-  fireEvent.click(screen.getByRole("button",{name:"Review"}))
+  fireEvent.click(screen.getByRole("button",{name:"Edit"}))
   fireEvent.change(screen.getByLabelText("Full name"),{target:{value:"Corrected"}})
   expect(submitted).toHaveLength(0)
   fireEvent.click(screen.getByRole("button",{name:"Save as verified"}))
@@ -145,4 +145,74 @@ it("shows persisted drafts without selecting them for approval", async () => {
   await waitFor(() => expect(posts).toEqual([{ revision: 9, entries: [{
     id: 12, language: "en", wording: "I wrote integration tests in Python.",
   }] }]))
+})
+
+it("accepts one ready proposal immediately and requires Edit for a conflict",async()=>{
+  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false)
+  HTMLDialogElement.prototype.showModal = function(){this.setAttribute("open","")}
+  let revision=12
+  const verified={id:1,value:"Verified Name",section:"name",fields:{},source:"Manual"}
+  let proposals=[
+    {id:3,value:"TypeScript",section:"skill",fields:{},source:"PROFILE.json",status:"ready"},
+    {id:4,value:"Python",section:"skill",fields:{},source:"PROFILE.json",status:"ready"},
+    {id:5,value:"Conflicting Name",section:"name",fields:{},source:"PROFILE.json",status:"conflict",matches:[1]},
+  ]
+  const posts:unknown[]=[]
+  vi.stubGlobal("fetch",async(url:string,opts:RequestInit)=>{
+    if(url.endsWith("/sections")) return Response.json([
+      {key:"name",label:"Full name",group:"Identity",fields:{},multiple:false},
+      {key:"skill",label:"Skill",group:"Skills & languages",fields:{},multiple:true},
+    ])
+    if(url.endsWith("/proposals/approve")) {
+      const body=JSON.parse(String(opts.body))
+      posts.push(body)
+      proposals=proposals.filter(item=>!body.ids.includes(item.id))
+      revision++
+      return new Response(null,{status:204})
+    }
+    return Response.json({revision,entries:[verified],proposals,missing:[],pdfs:[],completeness:100})
+  })
+  try {
+    mount()
+    fireEvent.click(await screen.findByRole("button",{name:/Import & review/}))
+    const conflict=within(screen.getByText("Conflicting Name").closest("article")!)
+    expect(conflict.queryByRole("button",{name:"Accept"})).toBeNull()
+    expect(conflict.getByRole("button",{name:"Edit"})).toBeTruthy()
+    expect(conflict.getByRole("button",{name:"Reject"})).toBeTruthy()
+    const row=within(screen.getByText("TypeScript").closest("article")!)
+    fireEvent.click(row.getByRole("button",{name:"Accept"}))
+    expect(await screen.findByText("Proposal accepted")).toBeTruthy()
+    expect(posts).toEqual([{revision:12,ids:[3]}])
+    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByText("TypeScript")).toBeNull()
+    expect(screen.getByText("Python")).toBeTruthy()
+    fireEvent.click(within(screen.getByText("Conflicting Name").closest("article")!).getByRole("button",{name:"Edit"}))
+    expect(await screen.findByRole("button",{name:"Confirm replacement"})).toBeTruthy()
+    expect(posts).toHaveLength(1)
+  } finally {vi.restoreAllMocks()}
+})
+
+it("reloads after a stale individual approval and stops offering Accept for the new conflict",async()=>{
+  let revision=21
+  let status="ready"
+  const posts:unknown[]=[]
+  vi.stubGlobal("fetch",async(url:string,opts:RequestInit)=>{
+    if(url.endsWith("/sections")) return Response.json([])
+    if(url.endsWith("/proposals/approve")) {
+      posts.push(JSON.parse(String(opts.body)))
+      revision=22
+      status="conflict"
+      return Response.json({detail:"Profile changed. Reload and select proposals again"},{status:409})
+    }
+    return Response.json({revision,entries:[],proposals:[{
+      id:9,value:"Candidate fact",section:"skill",fields:{},source:"PROFILE.json",status
+    }],missing:[],pdfs:[],completeness:0})
+  })
+  mount()
+  fireEvent.click(await screen.findByRole("button",{name:/Import & review/}))
+  fireEvent.click(screen.getByRole("button",{name:"Accept"}))
+  expect((await screen.findByRole("alert")).textContent).toContain("Profile changed. Reload and select proposals again")
+  await waitFor(()=>expect(screen.queryByRole("button",{name:"Accept"})).toBeNull())
+  expect(screen.getByRole("button",{name:"Edit"})).toBeTruthy()
+  expect(posts).toEqual([{revision:21,ids:[9]}])
 })
