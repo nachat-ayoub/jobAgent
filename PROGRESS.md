@@ -1,5 +1,7 @@
 # Project progress
 
+Earlier local-model results below are historical. The fork now uses [optional Codex or Ollama CV selection](CODEX_CV.md) and deterministic matching.
+
 Phase 10 Fedora production deployment is complete. The owner subsequently configured Gmail, Calendar and Telegram and ran a real autonomous workflow. Recruitment upgrade tests use synthetic accounts and workspaces. Phase 7 Gmail integration is implemented and tested with synthetic mailboxes. Phases 1 and 2 provide the local dashboard and verified profile, including reviewable Markdown, PDF and GitHub imports.
 
 - Discovery supports saved French and English searches, keyword/location combinations, bounded public employer feeds, cooldowns, per-source counts and manual URL import. See [user guide](USER_GUIDE.md#internship-discovery) for source decisions and operating limits.

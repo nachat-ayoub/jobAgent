@@ -105,13 +105,13 @@ The previous parser could match the word “missions” inside a heading, retain
 
 The current verified profile includes scope-separated DOCFLOW, JobAgent, ft_transcendence, ft_irc, minishell, so_long, Inception, React practice, the two professional internships and education records. DOCFLOW’s Gemini-backed features remain project-level evidence. JobAgent evidence covers requirements, AI-assisted implementation oversight, integrations and testing. Ranked examples identify verified contributions and mark coursework or learning evidence accordingly. The stored profile did not contain verified entries for libft, ft_printf, get_next_line, push_swap or Born2beroot during this replay.
 
-### Local model benchmark
+### Historical local model benchmark
 
 All four stored jobs were in the discovered state. The previous matching route inferred highlights only for shortlisted full postings with matching evidence. Ollama connectivity alone did not trigger inference for these jobs.
 
-The installed qwen3:0.6b was queried over loopback with four synthetic highlight-selection cases. The existing adapter used a 2,048-token context, thinking disabled, structured output, at most two attempts and immediate unload. The cases covered a Python test role, French applied AI, workflow automation and French embedded systems. A lightweight lexical baseline selected the intended evidence in four cases. The model selected unrelated items in the first three cases and returned an out-of-range index in the fourth. Format and index validation accepted three responses. Grounded exact selection was zero of four. Wall times were 3.488, 4.527, 2.734 and 5.950 seconds. The benchmark script can be rerun with the existing model. [Synthetic benchmark](scripts/benchmark-matching.py)
+The installed qwen3:0.6b was queried over loopback with four synthetic highlight-selection cases. The existing adapter used a 2,048-token context, thinking disabled, structured output, at most two attempts and immediate unload. The cases covered a Python test role, French applied AI, workflow automation and French embedded systems. A lightweight lexical baseline selected the intended evidence in four cases. The model selected unrelated items in the first three cases and returned an out-of-range index in the fourth. Format and index validation accepted three responses. Grounded exact selection was zero of four. Wall times were 3.488, 4.527, 2.734 and 5.950 seconds. The script now reproduces only the offline lexical baseline. [Synthetic benchmark](scripts/benchmark-matching.py)
 
-Matching now uses deterministic extraction, evidence comparisons and recommendations for manual and scheduled runs. The app’s local model connection check is still available. The read-only four-job comparison took 1.05 seconds with process peak RSS of 67,424 KiB, including startup and database access. This measures the comparison process, without model inference.
+Matching now uses deterministic extraction, evidence comparisons and recommendations for manual and scheduled runs. The fork now checks Codex CLI login for optional CV selection. The read-only four-job comparison took 1.05 seconds with process peak RSS of 67,424 KiB, including startup and database access. This measures the comparison process, without model inference.
 
 ## Production quality and recruitment intelligence
 

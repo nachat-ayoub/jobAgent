@@ -6,7 +6,7 @@ Version 1.6 · 13 December 2026 · Discovery-first product direction
 
 JobAgent is a private, local internship discovery, matching, analysis and tracking assistant. It finds permitted opportunities, explains fit against verified evidence and supports the owner’s decisions. The owner prepares recruiter materials and submits and sends all recruitment communications outside JobAgent. Existing document generation remains an optional, explicitly initiated feature. The writing handbook and its examples cover that manual feature.
 
-- Keep the existing React/FastAPI, SQLite, RenderCV, Ollama and Fedora service architecture. Do not rebuild it.
+- Keep the existing React/FastAPI, SQLite, RenderCV and Fedora service architecture. Do not rebuild it.
 - Preserve all verified profile facts, applications, document versions, private data and historical approvals. A historical approval is not permission to submit.
 - Remove or disable all outbound application and recruiter email execution paths at the backend, not only the UI. No scheduler, API, Telegram command, old approval or configuration may bypass this rule. Keep local drafts, copy/download and manual submission tracking. Retire Gmail send authorization safely; guide the owner through revocation/reconnection with read-only authorization. Do not revoke credentials or modify the real account during development.
 - Read recruiter messages and prepare replies only. Telegram may send private notifications to the configured owner; Calendar changes retain the existing exact-plan confirmation requirement.
@@ -193,13 +193,13 @@ Interview clarification FR: `Je vous remercie pour votre invitation. Pourriez-vo
 1. Load a normalized job and evidence-backed requirements, check eligibility and scope.
 2. Retrieve small role/language-specific rule sets, approved wording, candidate fact IDs and examples. Separate trusted instructions from untrusted content.
 3. Build a structured content plan: role, locale, selected facts and requirement IDs, section order, intended attachments, private review flags.
-4. Generate from reviewed bilingual phrases and structured templates first. Ollama qwen3:0.6b may help select or rewrite bounded fragments; use validated JSON, timeouts and sequential inference. Unload model after use. Do not use free-form model text as a source of facts.
+4. Generate from reviewed bilingual phrases and structured templates first. Codex or local Ollama may rank verified IDs on explicit request only. Do not use free-form model text as a source of facts.
 5. Validate claims against evidence IDs and approved wording; IDs alone do not prove the generated claim. Use deterministic constraints, reviewed text and private owner review for uncertain semantic or language quality. Reject or flag unsupported claims, raw fields, mixed prose languages, duplication, placeholders, internal notes and unapproved translations. No claim of perfect automated semantic validation.
 6. Render CV and letter locally, validate PDFs, save immutable versions with rule/model/profile/job revisions and private reasons. Avoid generating unchanged documents again.
 7. Package CV, letter, draft email, optional screening answers, manual application URL/instructions. Separate private metadata from recruiter documents; professional filenames, no duplicate files or empty attachments. Only notify 'ready for review' when all configured quality gates pass; otherwise notify 'needs review' with reasons.
 8. Capture corrections as proposed preferences or reviewed bilingual wording, requiring owner confirmation. Future generation retrieves approved preferences; no training or changing model weights. Keep audit history and reset capability.
 
-Performance: existing Fedora hardware ~5.6 GiB usable RAM. No heavyweight agents, additional models, external AI APIs or vector infrastructure by default. Benchmark deterministic baseline vs Qwen-assisted outputs on the same synthetic fixtures. Record actual RAM (service and Ollama separately), latency, output failures and quality; decide whether Qwen assistance is beneficial. If insufficient, prefer reviewed structured writing and propose model options only with measured resource evidence and owner approval.
+Performance: existing Fedora hardware ~5.6 GiB usable RAM. No heavyweight agents, additional models, external AI APIs or vector infrastructure by default. Compare optional Codex selection with a manual baseline on fictional evidence using the [usage rubric](../CODEX_CV.md).
 
 ## 9. Communications, scheduling and notification quality
 
@@ -261,4 +261,4 @@ Reviewed 12 December 2026. The following inform the rules above; the concrete wo
 - Indeed terms: https://www.indeed.com/legal?hl=en
 - Google Workspace data policy: https://developers.google.com/workspace/workspace-api-user-data-developer-policy
 - Gmail quotas and agent access rollout: https://developers.google.com/workspace/gmail/api/guides/quotas
-- Ollama API (structured output and keep_alive): https://github.com/ollama/ollama/blob/main/docs/api.md
+- [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/)

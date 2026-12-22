@@ -5,7 +5,10 @@
 - [ ] Prepare LOCAL_SETUP.md after authorization.
 - [ ] Test the complete workflow with fictional data in an isolated workspace.
 - [ ] Keep real profile and account data private during owner-only local setup.
-- [ ] Consider optional Codex CLI integration for CV generation.
-- [ ] Validate LaTeX sources and resulting PDF CVs.
+- [x] Integrate opt-in Codex CLI CV selection with a fictional CLI test.
+- [x] Verify Ollama and template choices with mocked local responses.
+- [ ] Compare quality and usage on approved representative examples.
+- [x] Compile the single-column LaTeX CV and verify PDF text using fictional data.
+- [ ] Review representative CV layouts, language coverage and ATS reading order.
 - [ ] Define and improve discovery, matching and deduplication.
 - [ ] Complete final review and obtain explicit authorization before pushing.

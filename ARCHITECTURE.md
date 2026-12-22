@@ -27,7 +27,7 @@ A bounded Python parser maps headings and fields through the shared profile cata
 
 Review status is computed from the current data. Matching uses section identity for singleton fields, normalized titles for repeatable entries, optional URLs for projects and repositories, and institution, employer or issuer context for corresponding credentials and roles. Changed titles without a shared identity may appear as new entries. Duplicates in the incoming Markdown file are skipped. An explicit bulk approval supplies exact proposal IDs and the reviewed revision. The store revalidates the full selection under the write lock and promotes all selected entries atomically. Individual replacement stays revision-bound.
 
-Optional classification sends a single unclassified excerpt to the existing loopback Ollama chat endpoint with a field-name schema, no tools, a deadline and a single concurrent inference. Its result affects the editor selection only. The default path parses and reviews files entirely in Python and React. [Ollama chat API](https://docs.ollama.com/api/chat)
+Profile field suggestions use local heading aliases. Unreviewed excerpts stay local.
 
 ## Internship discovery
 
@@ -43,7 +43,7 @@ Owner enrichment stores the supplied public HTTPS link without requesting it. Co
 
 ## Matching
 
-The matching API uses the protected discovery namespace. It reads only matching-related sections through verified_entries and evaluates normalized posting text locally. Matching uses deterministic structured parsing and scoped evidence comparison. The local benchmark can exercise the separate loopback highlight adapter with 2,048 tokens, strict index validation and immediate unload. The benchmark failed to demonstrate grounded selection, so manual and scheduled job assessments have no inference step. Other local model features keep their own access controls.
+The matching API uses the protected discovery namespace. It reads only matching-related sections through verified_entries and evaluates normalized posting text locally. Matching uses deterministic structured parsing and scoped evidence comparison. Manual and scheduled assessments never invoke a model. The protected provider preference selects Codex, Ollama or deterministic templates. CV Studio serializes explicit selection requests, enforces the active provider and validates returned IDs against the submitted verified subset. Codex caches validated IDs in private workspace storage and limits attempts per UTC day. See [provider design](CODEX_CV.md).
 
 The discovered job stores a nullable score, an input signature and deferred JSON for the current and previous assessment. Database triggers mark semantic posting and verified evidence changes stale and bring eligible scheduled analysis forward. Link, timestamp and shortlist updates preserve the assessment. An immediate transaction rechecks the input signature before saving. Dashboard and scheduler use the same assessment path, with percentage indicators unavailable for provider excerpts.
 
@@ -61,7 +61,7 @@ The tracker uses the protected profile API and one application row per discovery
 
 The protected profile API serves the Inbox and outbox. The desktop OAuth adapter uses Google's authentication libraries, a short-lived IPv4 loopback callback, state verification and S256 PKCE. Authorization codes terminate at the callback. Tokens and the desktop client file stay under the private workspace directory. A mutex serializes token access and atomic replacement. The Gmail REST adapter accepts service-defined paths at a fixed HTTPS origin.
 
-Each mailbox has its own transactionally advanced history checkpoint. Sync requests process up to ten message details sequentially, retain bounded recruitment snippets and deduplicate by account and Gmail message ID. English and French rules propose classifications. Company, sender domain and role evidence suggest an application only when the candidate is unique. The local model may select from predefined suggestions on request. Classification review and application status transitions are separate user actions.
+Each mailbox has its own transactionally advanced history checkpoint. Sync requests process up to ten message details sequentially, retain bounded recruitment snippets and deduplicate by account and Gmail message ID. English and French rules propose classifications. Company, sender domain and role evidence suggest an application only when the candidate is unique. Reply suggestions use local templates. Classification review and application status transitions are separate user actions.
 
 Local drafts keep account, recipients, subject, body and versioned attachment checksums for owner review. Historical outbox records remain readable. Gmail OAuth requests read-only scope and the adapter accepts only GET. The owner copies the draft, downloads attachments and sends in a separate mail client.
 

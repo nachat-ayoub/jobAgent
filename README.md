@@ -25,11 +25,11 @@ JobAgent keeps the applicant in control. You submit applications and send recrui
 - **Frontend** — React, TypeScript, Vite
 - **Backend** — Python 3.12, FastAPI
 - **Database** — SQLite with Alembic migrations
-- **Optional local AI** — Ollama with Qwen3 0.6B for low-memory machines
+- **Optional CV selection** — signed-in Codex CLI, local Ollama or templates alone, with local PDF rendering
 - **Integrations** — Documented public recruitment APIs, Jooble, Gmail API, Google Calendar API and Telegram Bot API
 - **Deployment** — Fedora/Linux user service with systemd
 
-Matching uses structured candidate evidence and deterministic rules. Ollama can assist with supported review workflows.
+Matching uses structured candidate evidence and deterministic rules. Only an explicit **Tailor CV with Codex** request sends verified evidence and job text to OpenAI.
 
 ## Getting started
 
@@ -37,7 +37,7 @@ Matching uses structured candidate evidence and deterministic rules. Ollama can 
 
 The production service was developed for Fedora Linux. Other operating systems may require changes to the setup and service scripts.
 
-Install Git, Node.js 24 with npm, uv and a modern web browser. Install Ollama if you want to try local AI.
+Install Git, Node.js 24 with npm, uv and a modern web browser.
 
 ```bash
 git --version
@@ -68,16 +68,9 @@ From the repository root:
 
 Setup installs locked dependencies, builds the frontend, prepares the local workspace and installs the user service. The production dashboard and API share the same local address. [Open the dashboard at 127.0.0.1:8000](http://127.0.0.1:8000/)
 
-### 4. Configure Ollama (optional)
+### 4. Choose a CV provider
 
-With Ollama installed and running:
-
-```bash
-ollama pull qwen3:0.6b
-ollama list
-```
-
-Open **AI Agent** to check that local inference is connected. Review model suggestions before using them. Candidate qualifications require your approval.
+Open **Settings & integrations → CV generation** to choose Codex CLI (recommended), local Ollama or template only. See [provider setup, privacy, usage limits and local LaTeX](CODEX_CV.md). **Prepare draft** works without any model. **Tailor CV with Codex** uses your ChatGPT allowance to choose verified facts for a saved opportunity. Review the selection and PDF before use.
 
 ## First-time configuration
 
@@ -265,7 +258,7 @@ See the [security audit](SECURITY_AUDIT.md) for setup and review details.
 - Job feeds cover selected employers and platforms. Listings may omit publication dates, complete descriptions or current availability.
 - Cross-source duplicates can require manual review.
 - Matching depends on verified profile details and the original job description.
-- Small local models still require human review. The profile records qualifications you verify.
+- Review all model selections. The profile records qualifications you verify.
 - Google, Telegram and Jooble require separate accounts or credentials and may enforce limits.
 - Fedora is the primary tested deployment environment. Background workflows require a running local service.
 
@@ -280,7 +273,7 @@ See the [security audit](SECURITY_AUDIT.md) for setup and review details.
 | Matching evidence is missing | Review your profile and the original description, then rerun analysis. |
 | Gmail or Calendar cannot connect | Check API enablement, Desktop OAuth credentials, consent and test-user settings. |
 | Telegram notifications are missing | Check the chat ID, token, polling and enabled notification categories. |
-| Local inference is disconnected | Check that Ollama is running and the configured model is available. |
+| Codex unavailable | Check [CLI version, dedicated ChatGPT login and usage](CODEX_CV.md). |
 
 ## Contributing
 
