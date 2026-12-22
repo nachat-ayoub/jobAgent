@@ -46,6 +46,7 @@ it("falls back to Catppuccin rather than using unknown CSS selectors", () => {
 it.each([
   ["graphite", "elegant-luxury", "Elegant Luxury"],
   ["amethyst-haze", "supabase", "Supabase"],
+  ["tangerine", "solar-dusk", "Solar Dusk"],
 ])("migrates retired %s palette without changing mode", (oldId, newId, name) => {
   localStorage.setItem(themePresetStorageKey, oldId)
   localStorage.setItem("theme", "dark")
