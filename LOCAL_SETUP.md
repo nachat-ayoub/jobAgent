@@ -88,9 +88,9 @@ Before committing any future code, use `git status --short` and `git check-ignor
 ## 4. Build, start and open the application
 
 ```bash
-./scripts/jobagent setup
-./scripts/jobagent start
-./scripts/jobagent status
+./jobagent setup
+./jobagent start
+./jobagent status
 curl -fsS http://127.0.0.1:8000/api/health
 ```
 
@@ -98,18 +98,18 @@ Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your local browser. The
 
 The setup installs locked dependencies, builds the frontend, migrates the database and installs a user-level systemd service. If your desktop does not provide a user systemd session, use the normal error output to investigate rather than running a service with sudo. All normal operation is local and loopback-only; do not expose the dashboard to the network.
 
-Useful commands (from the repository):
+Useful commands (from the repository root; `./scripts/jobagent` remains supported):
 
 | Command | Purpose |
 |---|---|
-| `./scripts/jobagent start` | Run the background service |
-| `./scripts/jobagent stop` | Stop jobs, model requests and scheduler |
-| `./scripts/jobagent restart` | Reload configuration |
-| `./scripts/jobagent status` | Show service state |
-| `./scripts/jobagent resources` | Check service CPU / memory |
-| `./scripts/jobagent logs` | Check service diagnostics |
-| `./scripts/jobagent enable` | Start automatically at user login |
-| `./scripts/jobagent disable` | Disable automatic startup (does not stop current service) |
+| `./jobagent start` | Run the background service |
+| `./jobagent stop` | Stop jobs, model requests and scheduler |
+| `./jobagent restart` | Reload configuration |
+| `./jobagent status` | Show service state |
+| `./jobagent resources` | Check service CPU / memory |
+| `./jobagent logs` | Check service diagnostics |
+| `./jobagent enable` | Start automatically at user login |
+| `./jobagent disable` | Disable automatic startup (does not stop current service) |
 
 Closing the web tab does not stop the local service. Sleep, logout or power-off may stop work. Automatic startup is not automatic application submission; applications remain owner-reviewed and manually submitted.
 
@@ -151,7 +151,7 @@ None are required for first use. Set these up only after local discovery and doc
 
 ### Jooble Morocco
 
-Obtain your own API key under the [official API portal](https://ma.jooble.org/api/about), and check that your grant covers the planned local scheduled use. Stop the service, run `./scripts/jobagent jooble-install` and provide the key at the hidden prompt. Restart. In Discovery, select **Test Jooble connection**, then enable it in a saved preset. The default local request budget is 60/day. Never copy the key into chat, source code or command arguments.
+Obtain your own API key under the [official API portal](https://ma.jooble.org/api/about), and check that your grant covers the planned local scheduled use. Stop the service, run `./jobagent jooble-install` and provide the key at the hidden prompt. Restart. In Discovery, select **Test Jooble connection**, then enable it in a saved preset. The default local request budget is 60/day. Never copy the key into chat, source code or command arguments.
 
 ### Gmail (read-only)
 
@@ -190,16 +190,16 @@ Open the bot's private conversation, send /start, obtain your numeric private ch
 
 - Search once, confirm no duplicate records on an identical mocked/controlled run, analyze a job, create a PDF and check that you can open it.
 - Add a test application only to a fictional listing or a real listing you intend to track; no automated submission occurs.
-- Check `./scripts/jobagent resources` and `free -h` before and after local inference. If CPU, swapping or temperatures become a problem, stop and return to Template only.
-- Use **Discovery logs** or `./scripts/jobagent logs` to investigate failures. Do not share raw logs containing personal information.
+- Check `./jobagent resources` and `free -h` before and after local inference. If CPU, swapping or temperatures become a problem, stop and return to Template only.
+- Use **Discovery logs** or `./jobagent logs` to investigate failures. Do not share raw logs containing personal information.
 - Before updating the program, stop it and create a private backup:
   ```bash
-  ./scripts/jobagent stop
-  ./scripts/jobagent backup create
+  ./jobagent stop
+  ./jobagent backup create
   git pull --ff-only
-  ./scripts/jobagent update
-  ./scripts/jobagent start
-  ./scripts/jobagent status
+  ./jobagent update
+  ./jobagent start
+  ./jobagent status
   ```
 - Back up profile/integration keys separately in encrypted owner-only storage, or reconnect later. A backup is personal data and does not belong in Git.
 
