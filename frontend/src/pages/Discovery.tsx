@@ -432,39 +432,37 @@ function SearchForm({
                       )
                     }
                   />
-                  <span>
-                    {name}
-                    <small>
-                      {state?.setup ?? state?.error ??
-                        (state?.checked
-                          ? "Last request succeeded"
-                          : state
-                            ? "No requests recorded"
-                            : "Status unavailable")}
-                      {state?.checked ? ` · Last checked ${new Date(state.checked * 1000).toLocaleString()}` : ""}
-                      {wait > 0 && ` · Available in ${Math.floor(wait / 60)}m ${wait % 60}s`}
-                    </small>
-                  </span>
+                  <span>{name}</span>
                 </label>
-                <label>Source status
-                  <NativeSelect aria-label={name + " status"} disabled={!state || mode.isPending}
+                <label className="source-mode"><span className="sr-only">Source status</span>
+                  <NativeSelect size="sm" aria-label={name + " status"} disabled={!state || mode.isPending}
                     value={state?.mode ?? "active"} onChange={e => mode.mutate({ path: "/sources/" + k + "/mode", body: { mode: e.target.value } })}>
                     <NativeSelectOption value="active">Active</NativeSelectOption>
                     <NativeSelectOption value="paused">Paused</NativeSelectOption>
                     <NativeSelectOption value="disabled">Disabled</NativeSelectOption>
                   </NativeSelect>
                 </label>
-                {k === "jooble" && <div className="toolbar">
+                <div className="source-info">
+                  <small className="source-message">
+                    {state?.setup ?? state?.error ??
+                      (state?.checked ? "Last request succeeded" : state ? "No requests recorded" : "Status unavailable")}
+                  </small>
+                  {state?.checked && <small>Last checked {new Date(state.checked * 1000).toLocaleString()}</small>}
+                  {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}
+                </div>
+                {k === "jooble" && <div className="source-extra">
                   {state?.budget !== undefined && <small>{state.used ?? 0}/{state.budget} requests used · Resets at midnight UTC</small>}
-                  <Button type="button" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || probe.isPending || wait > 0 || (state.used ?? 0) >= (state.budget ?? 0)}
+                  <Button type="button" size="sm" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || probe.isPending || wait > 0 || (state.used ?? 0) >= (state.budget ?? 0)}
                     onClick={() => probe.mutate()}>{probe.isPending ? "Testing…" : "Test Jooble connection"}</Button>
                   {probe.data && <small role="status">{probe.data.ok ? "Jooble responded. No listings saved by this test." : probe.data.error}</small>}
                   {probe.error && <Failure error={probe.error} />}
                 </div>}
                 {wait > 0 && state?.configured !== false && state?.mode !== "paused" && state?.mode !== "disabled" && !form.sources.includes(k) && (
-                  <Button type="button" onClick={() => update("sources", [...form.sources, k])}>
-                    Queue {name} when available
-                  </Button>
+                  <div className="source-extra">
+                    <Button type="button" size="sm" onClick={() => update("sources", [...form.sources, k])}>
+                      Queue {name} when available
+                    </Button>
+                  </div>
                 )}
               </div>
             )
