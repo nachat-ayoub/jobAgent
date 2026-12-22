@@ -31,6 +31,7 @@ from app.profile.access import access_key
 from app.profile.api import router
 from app.profile.imports import PDF_LIMIT
 from app.profile.markdown import MARKDOWN_LIMIT
+from app.profile.json_profile import JSON_LIMIT
 from app.discovery.api import router as discovery_router
 from app.discovery.service import Discovery
 from app.matching.api import router as matching_router
@@ -160,6 +161,8 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
                 limit = PDF_LIMIT if request.url.path.endswith("/imports/pdf") else 65536
                 if request.url.path.endswith("/imports/markdown"):
                     limit = MARKDOWN_LIMIT
+                elif request.url.path.endswith("/imports/json"):
+                    limit = JSON_LIMIT
                 if not size.isascii() or not size.isdigit() or len(size) > 10 or int(size) > limit:
                     return JSONResponse({"detail":"Missing or excessive request length"}, status_code=413)
             response = await call_next(request)

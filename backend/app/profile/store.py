@@ -93,7 +93,9 @@ def stage(db: Session, candidates: list[dict], pdf: tuple[str, bytes] | None = N
         if db.scalar(select(func.count(CV.id))) >= 10:
             raise HTTPException(409, "Remove an old PDF before adding another")
         db.add(CV(label=pdf[0], content=pdf[1]))
-    db.add_all(Item(verified=False, **row) for row in candidates)
+    items = [Item(verified=False, **row) for row in candidates]
+    db.add_all(items)
+    return items
 
 
 def clear(db: Session):
@@ -111,6 +113,41 @@ def stage_unique(db: Session, candidates: list[dict], pdf: tuple[str, bytes] | N
             seen.add(key)
     stage(db, unique, pdf)
     return {"proposals": len(unique), "duplicates": len(candidates)-len(unique)}
+
+
+def stage_json(db: Session, candidates: list[dict]) -> dict:
+    verified = set()
+    pending = {}
+    for item in db.scalars(select(Item).order_by(Item.id)):
+        key = fingerprint(item.section, item.value, item.fields)
+        if item.verified:
+            verified.add(key)
+        else:
+            pending.setdefault(key, item.id)
+
+    seen = set(verified)
+    fresh = []
+    matched_ids = set()
+    duplicates = 0
+    for row in candidates:
+        key = fingerprint(row["section"], row["value"], row["fields"])
+        if key in seen:
+            duplicates += 1
+            continue
+        seen.add(key)
+        # Exact matching pending facts can participate in this import's preview.
+        # Never bring in other items or mark a conflict as ready.
+        if key in pending:
+            matched_ids.add(pending[key])
+        else:
+            fresh.append(row)
+    items = stage(db, fresh)
+    db.flush()
+    ids = {item.id for item in items} | matched_ids
+    proposals = [proposal for proposal in review_queue(db) if proposal.id in ids]
+    return {"revision": db.get_one(Master, 1).revision + 1,
+            "proposals": proposals, "duplicates": duplicates,
+            "matched_pending": sorted(matched_ids)}
 
 
 def approve(db: Session, batch: Approve):
