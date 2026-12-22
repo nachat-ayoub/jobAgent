@@ -158,8 +158,18 @@ def prepare(options: Options, request: Request):
         )
 
 
-@router.post("/codex-draft")
-async def codex_draft(options: Options, request: Request):
+@router.post("/{provider}-draft")
+async def assisted_draft(provider: Literal["codex", "ollama"], options: Options, request: Request):
+    state = request.app.state
+    if provider != state.cv_preference.provider:
+        raise HTTPException(409, "CV provider changed. Refresh CV Studio before continuing.")
+    if state.cv_lock.locked():
+        raise HTTPException(409, "CV selection is busy.")
+    async with state.cv_lock:
+        return await select_evidence(provider, options, request)
+
+
+async def select_evidence(provider, options, request):
     if options.kind != "cv" or not options.job_id:
         raise HTTPException(422, "Select a saved opportunity for a tailored CV.")
     result = prepare(options, request)
@@ -173,21 +183,29 @@ async def codex_draft(options: Options, request: Request):
     rows = [r for r in result["entries"] if r.section in candidates and public_text(r.value)]
     rows.sort(key=lambda r: r.id not in result["selected"])
     facts = []
-    for row in rows[:32]:
+    local = provider == "ollama"
+    if local:
+        role[1] = role[1][:600]
+    for row in rows[:12 if local else 32]:
         detail = row.fields.get("responsibilities", "") or row.fields.get("technologies", "")
-        facts.append([row.id, row.section, row.value[:80], detail[:140] if public_text(detail) else ""])
+        facts.append([row.id, row.section, row.value[:80], detail[:70 if local else 140] if public_text(detail) else ""])
     if not facts:
         raise HTTPException(422, "Add verified skills, projects or experience first.")
     payload = dict(role=role, language=options.language, facts=facts)
     try:
-        ids = await request.app.state.provider.select(
-            root(request).parent / "codex", [options.job_id, revision, options.template], payload,
-        )
+        if local:
+            ids = await request.app.state.ollama.select(payload)
+        else:
+            ids = await request.app.state.provider.select(
+                root(request).parent / "codex", [options.job_id, revision, options.template], payload,
+            )
     except ModelError:
         raise HTTPException(503, "Configured Codex model unavailable. Check model access. No other model was requested.") from None
     except Limit:
         raise HTTPException(429, "Codex usage limit or workspace cap reached. Use Prepare draft. The workspace cap resets at midnight UTC.") from None
     except (Unavailable, OSError, ValueError, RuntimeError, TimeoutError):
+        if local:
+            raise HTTPException(503, "Local selection failed. Check Ollama and the installed model or use Prepare draft.") from None
         raise HTTPException(503, "Codex draft unavailable. Check CLI version, ChatGPT login, model access and usage. No fallback was requested.") from None
     with Session(request.app.state.engine) as db:
         if inputs(db, options)[2] != revision:
@@ -195,7 +213,7 @@ async def codex_draft(options: Options, request: Request):
     keep = {r.id for r in result["entries"] if r.section not in candidates}
     result["selected"] = [i for i in result["selected"] if i in keep] + ids
     result["reasons"] = {i: text for i, text in result["reasons"].items() if i in keep}
-    result["reasons"].update({i: "Codex selection · verify relevance" for i in ids})
+    result["reasons"].update({i: f"{provider.title()} selection · verify relevance" for i in ids})
     chosen = {r.id: r for r in result["entries"]}
     plan = build_plan(options, [chosen[i] for i in result["selected"]], job)
     result["evidence_references"] = plan.references("cv")

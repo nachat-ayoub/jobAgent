@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
-import { Discovery, JobDetails } from "./Discovery"
+import { Agent, Discovery, JobDetails } from "./Discovery"
 
 afterEach(() => {
   cleanup()
@@ -175,4 +175,27 @@ it("analyzes a job and displays the persisted rule-based evidence", async () => 
   fireEvent.click(await screen.findByRole("button", { name: "Analyze job" }))
   expect(await screen.findByText("Match · 50/100")).toBeDefined()
   expect(screen.getByText("Docker")).toBeDefined()
+})
+
+it("switches the CV provider in Settings without starting inference", async () => {
+  let provider = "codex"
+  const posts: string[] = []
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    if (opts.method === "POST") {
+      posts.push(url)
+      provider = JSON.parse(String(opts.body)).provider
+    }
+    return Response.json({provider, model: "example", connection: "Connected"})
+  })
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter><Agent settings /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const select = await screen.findByRole("combobox", { name: "CV provider" })
+  fireEvent.change(select, {target: {value: "ollama"}})
+  expect(await screen.findByText(/Uses an installed local model/)).toBeDefined()
+  fireEvent.change(select, {target: {value: "template"}})
+  expect(await screen.findByText(/Uses local rules and templates/)).toBeDefined()
+  expect(posts).toEqual(Array(2).fill("/api/profile/discovery/agent/provider"))
 })

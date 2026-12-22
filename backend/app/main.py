@@ -34,7 +34,7 @@ from app.profile.markdown import MARKDOWN_LIMIT
 from app.discovery.api import router as discovery_router
 from app.discovery.service import Discovery
 from app.matching.api import router as matching_router
-from app.matching.provider import Codex
+from app.matching.provider import Codex, Ollama, Preference
 from app.documents.api import router as document_router
 from app.applications.api import router as applications_router
 from app.database import Activity, make_engine
@@ -73,6 +73,9 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             app.state.document_lock = asyncio.Lock()
             app.state.import_lock = asyncio.Lock()
             app.state.provider = Codex()
+            app.state.ollama = Ollama()
+            app.state.cv_preference = Preference.read(workspace)
+            app.state.cv_lock = asyncio.Lock()
             app.state.match_job = app.state.match_error = None
             app.state.suggestion_lock = asyncio.Lock()
             app.state.browser_session = secrets.token_urlsafe(32)

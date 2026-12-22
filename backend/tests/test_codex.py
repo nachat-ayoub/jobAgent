@@ -118,3 +118,47 @@ def test_subprocess_timeout_and_output_bound(tmp_path):
         asyncio.run(run([sys.executable, "-c", "import time; time.sleep(5)"], tmp_path, {}, timeout=0.1))
     with pytest.raises(Unavailable):
         asyncio.run(run([sys.executable, "-c", "print('a'*9000)"], tmp_path, {}))
+
+
+def test_provider_choices_and_local_selection(client, tmp_path, monkeypatch):
+    import httpx
+    from app.matching.provider import Preference, Selection
+    home, options = fake(client, tmp_path, monkeypatch)
+    path = "/api/profile/discovery/agent/provider"
+    assert client.get(path).json()["provider"] == "codex"
+    assert client.post(path, json={"provider": "unknown"}).status_code == 422
+    assert client.post(path, json={"provider": "template"}).is_success
+    for provider in ("codex", "ollama"):
+        assert client.post(BASE + "/" + provider + "-draft", json=options).status_code == 409
+    assert client.post(BASE + "/draft", json=options).is_success
+    assert client.post(path, json={"provider": "ollama"}).is_success
+    from pathlib import Path
+    workspace = Path(client.app.state.engine.url.database).parent
+    assert Preference.read(workspace).provider == "ollama"
+    calls = []
+
+    def respond(req):
+        assert req.url.host == "127.0.0.1" and req.url.port == 11434
+        calls.append(req.url.path)
+        if req.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:0.6b"}]})
+        assert req.url.path == "/api/chat"
+        body = json.loads(req.content)
+        assert body["format"] == Selection.model_json_schema() and "tools" not in body
+        assert not body["think"] and body["keep_alive"] == 0 and body["options"]["num_ctx"] == 2048
+        evidence = json.loads(body["messages"][1]["content"])
+        assert "Fictional Tester" not in str(evidence)
+        ids = [evidence["facts"][0][0]] if calls.count("/api/chat") == 1 else [99999]
+        return httpx.Response(200, json={"done": True, "message": {"content": json.dumps({"fact_ids": ids})}})
+
+    factory = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: factory(transport=httpx.MockTransport(respond), **kw))
+    assert client.get("/api/profile/discovery/agent").json()["connection"] == "Connected"
+    draft = client.post(BASE + "/ollama-draft", json=options).raise_for_status().json()
+    assert any("Ollama" in reason for reason in draft["reasons"].values())
+    saved = client.post(BASE, json=options | {"entries": draft["selected"], "revision": draft["revision"]})
+    assert saved.status_code == 201 and saved.json()["template"] == "latex-ats"
+    assert client.post(BASE + "/ollama-draft", json=options).status_code == 503
+    client.app.state.ollama.model = "qwen3:1.7b"
+    assert client.post(BASE + "/ollama-draft", json=options).status_code == 503
+    assert calls.count("/api/chat") == 2 and not (home / "calls").exists()

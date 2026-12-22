@@ -917,10 +917,12 @@ export function Discovery() {
 }
 
 export function Agent({ settings = false }: { settings?: boolean } = {}) {
+  const change = useAction()
   const query = useQuery({
     queryKey: ["discovery", "agent"],
     queryFn: () =>
       discover<{
+        provider: "codex" | "ollama" | "template"
         model: string
         effort?: string
         daily_cap?: number
@@ -935,17 +937,28 @@ export function Agent({ settings = false }: { settings?: boolean } = {}) {
   const a = query.data
   return (
     <Card className="panel profile">
-      <SectionHeader title="Codex CLI" description="Remote CV selection via ChatGPT · status checks login only" action={a && <Badge dot tone={a.connection === "Connected" ? "success" : "warning"}>{a.connection}</Badge>} />
+      <SectionHeader title="CV generation" description="Only your explicit requests use a model" action={a && <Badge dot tone={a.connection !== "Unavailable" ? "success" : "warning"}>{a.connection}</Badge>} />
       {query.error ? <Failure error={query.error} /> : a ? (
         <>
+          {settings && <label>CV provider
+            <select value={a.provider} disabled={change.isPending || a.busy}
+              onChange={e => change.mutate({path: "/agent/provider", body: {provider: e.target.value}})}>
+              <option value="codex">Codex CLI · ChatGPT cloud (recommended)</option>
+              <option value="ollama">Ollama · local model</option>
+              <option value="template">Template only · no model</option>
+            </select>
+          </label>}
+          {change.error && <Failure error={change.error} />}
           <p>Selected model · <strong>{a.model}</strong></p>
           {a.effort && <p>Reasoning · {a.effort} · Standard speed · {a.daily_cap} attempts per UTC day</p>}
           <p>Activity · {a.job ? "Analyzing opportunity " + a.job : a.busy ? "Processing" : "Idle"}</p>
           {a.error && <p role="alert">{a.error}</p>}
-          {settings && <p>Only Tailor CV with Codex in CV Studio uses ChatGPT. Matching and manual drafts work offline.</p>}
+          <p>{a.provider === "codex" ? "Remote selection uses ChatGPT allowance. Status checks the CLI login only."
+            : a.provider === "ollama" ? "Uses an installed local model. JobAgent never downloads models."
+            : "Uses local rules and templates without inference."} No automatic provider switching.</p>
         </>
       ) : (
-        <p>Checking Codex CLI…</p>
+        <p>Checking CV provider…</p>
       )}
     </Card>
   )

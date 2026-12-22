@@ -162,9 +162,16 @@ export function CVStudio() {
     queryFn: () => discover<{ items: Listing[] }>("/jobs?size=20&q=" + encodeURIComponent(search)),
     enabled: history.isSuccess,
   })
+  const preference = useQuery({
+    queryKey: ["discovery", "cv-provider"],
+    queryFn: () => discover<{ provider: "codex" | "ollama" | "template" }>("/agent/provider"),
+    enabled: history.isSuccess,
+    retry: false,
+  })
+  const provider = preference.data?.provider
   const prepared = useMutation({
     retry: false,
-    mutationFn: async (codex: boolean): Promise<Draft> => (await send(codex ? "/codex-draft" : "/draft", options)).json(),
+    mutationFn: async (path: string): Promise<Draft> => (await send(path, options)).json(),
     onSuccess: (data) => {
       select(data.selected)
       edit(data.draft ?? "")
@@ -283,11 +290,17 @@ export function CVStudio() {
               ))}
             </fieldset>
           )}
-          <button onClick={() => prepared.mutate(false)}>Prepare draft</button>
-          {options.kind === "cv" && options.job_id !== null && <>
+          <button onClick={() => prepared.mutate("/draft")}>Prepare draft</button>
+          {options.kind === "cv" && options.job_id !== null && provider === "codex" && <>
             <p>Codex sends the job title, a description excerpt and verified skills and work evidence to OpenAI. Uses ChatGPT allowance on a cache miss. Review the proposed facts before saving.</p>
-            <button type="button" onClick={() => prepared.mutate(true)}>Tailor CV with Codex</button>
+            <button type="button" onClick={() => prepared.mutate("/codex-draft")}>Tailor CV with Codex</button>
           </>}
+          {options.kind === "cv" && options.job_id !== null && provider === "ollama" && <>
+            <p>Ollama ranks verified evidence locally. Review the selection before saving.</p>
+            <button type="button" onClick={() => prepared.mutate("/ollama-draft")}>Tailor CV with Ollama</button>
+          </>}
+          {options.kind === "cv" && <p><Link to="/settings">CV provider settings</Link> · Prepare draft always uses local rules.</p>}
+          {preference.error && <ErrorMessage error={preference.error} />}
         </fieldset>
         {jobs.error && <ErrorMessage error={jobs.error} />}
         {prepared.error && <ErrorMessage error={prepared.error} />}

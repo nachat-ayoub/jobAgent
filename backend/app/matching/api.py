@@ -1,5 +1,8 @@
 import hashlib
 import json
+from pathlib import Path
+
+from app.matching.provider import Preference
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
@@ -52,20 +55,37 @@ def inputs(db, key):
     return job, records, match_signature(job, records)
 
 
+@router.get("/agent/provider")
+def cv_preference(request: Request):
+    return request.app.state.cv_preference
+
+
+@router.post("/agent/provider")
+async def choose_provider(body: Preference, request: Request):
+    state = request.app.state
+    if state.cv_lock.locked():
+        raise HTTPException(409, "Wait for the current CV selection to finish.")
+    body.save(Path(state.engine.url.database).parent)
+    state.cv_preference = body
+    return body
+
+
 @router.get("/agent")
 async def status(request: Request):
     state = request.app.state
+    name = state.cv_preference.provider
+    adapter = {"codex": state.provider, "ollama": state.ollama}.get(name)
     try:
-        available = await state.provider.available()
-        connection = "Connected" if available else "CLI or ChatGPT login unavailable"
+        available = adapter is None or await adapter.available()
     except Exception:
-        connection = "Unavailable"
+        available = False
     return dict(
-        model=state.provider.model,
-        effort=getattr(state.provider, "effort", None),
-        daily_cap=getattr(state.provider, "cap", None),
-        connection=connection,
-        busy=getattr(state.provider, "lock", state.suggestion_lock).locked(),
+        provider=name,
+        model=adapter.model if adapter else "None",
+        effort=getattr(adapter, "effort", None),
+        daily_cap=getattr(adapter, "cap", None),
+        connection=("Ready" if not adapter else "Connected") if available else "Unavailable",
+        busy=state.cv_lock.locked(),
         job=state.match_job,
         error=state.match_error,
     )

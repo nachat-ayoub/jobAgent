@@ -62,13 +62,14 @@ it("saves an edited French letter for the linked internship and opens its saved 
   await waitFor(() => expect(screen.queryByText("Candidature modifiée", { selector: "pre" })).toBeNull())
 })
 
-it("requests one Codex selection for the linked internship and waits for review", async () => {
+it.each(["codex", "ollama"])("requests one %s selection and waits for review", async (provider) => {
   const posts: string[] = []
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
     if (options.method === "POST") {
       posts.push(url)
       return Response.json({ revision: "fictional", entries: [], selected: [], draft: null })
     }
+    if (url.endsWith("/agent/provider")) return Response.json({ provider })
     return Response.json(url.includes("/discovery/jobs") ? { items: [] } : [])
   })
   render(
@@ -79,7 +80,7 @@ it("requests one Codex selection for the linked internship and waits for review"
     </QueryClientProvider>,
   )
   expect(posts).toEqual([])
-  fireEvent.click(screen.getByRole("button", { name: "Tailor CV with Codex" }))
+  fireEvent.click(await screen.findByRole("button", { name: provider === "codex" ? "Tailor CV with Codex" : "Tailor CV with Ollama" }))
   expect(await screen.findByText("Edit CV content")).toBeDefined()
-  expect(posts).toEqual(["/api/profile/documents/codex-draft"])
+  expect(posts).toEqual([`/api/profile/documents/${provider}-draft`])
 })
