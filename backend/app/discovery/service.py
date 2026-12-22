@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import time
+from time import monotonic
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,7 +15,8 @@ from app.discovery import jooble
 from app.discovery.availability import explicit_closure, record_evidence
 from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer, employer_name
 from app.discovery.enrichment import workday_reference
-from app.discovery.models import Job, JoobleUsage, Search, SourceLimit
+from app.discovery.models import Job, JoobleUsage, Search, SourceLimit, SourceControl
+from app.discovery.logs import DiscoveryLogs, error_category
 from app.discovery.rules import (
     COUNTRIES, FIXED_FEEDS, SMART_TENANTS, Config, canonical_url, fold, normalize, safe_url,
 )
@@ -249,6 +251,7 @@ class Discovery:
         self.active = None
         self.transport_lock = asyncio.Lock()
         self.workspace = Path(engine.url.database).parent
+        self.logs = DiscoveryLogs(self.workspace)
         with Session(engine) as db, db.begin():
             db.execute(
                 update(Search)
@@ -265,6 +268,7 @@ class Discovery:
             if row.status == "running":
                 row.status, row.current = status, None
                 event(db, "Discovery search " + status)
+                self.logs.write("search_finished", run=key, status=status)
 
     async def stop(self, status="cancelled"):
         if self.task and not self.task.done():
@@ -333,7 +337,14 @@ class Discovery:
                 return {"deferred": "Jooble reported a rate limit", "available": available}
             return batch
 
+    def source_mode(self, source):
+        with Session(self.engine) as db:
+            row = db.get(SourceControl, source)
+            return row.mode if row else "active"
+
     async def test_jooble(self):
+        if self.source_mode(jooble.SOURCE) != "active":
+            return {**self.jooble_status(), "ok": False, "error": "Activate Jooble before testing."}
         if self.transport_lock.locked() or self.task and not self.task.done():
             return {**self.jooble_status(), "ok": False, "error": "Finish the active search or connection test first."}
         response = await self.query_jooble(Config(keyword="Stage PFE informatique", location="Maroc", sources=[jooble.SOURCE]))
@@ -349,6 +360,8 @@ class Discovery:
         pending.sort(key=lambda unit: saved.get(unit, {}).get("pages", 0))
         total = len(units)
         deferred = False
+        skipped = False
+        self.logs.write("search_started", run=key, planned=total)
         if not total:
             self.finish(key, "partial")
             return
@@ -363,10 +376,27 @@ class Discovery:
                     gates = {
                         g.source: g.available for g in db.scalars(select(SourceLimit))
                     }
+                    modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
+                    run = db.get(Search, key)
+                    # Preserve presets/history, but never dispatch new requests to paused or disabled sources.
+                    for item in pending[:]:
+                        source, term, location = item
+                        mode = modes.get(source, "active")
+                        if mode == "active":
+                            continue
+                        skipped = True
+                        query = cfg.model_copy(update={"keyword": term, "location": location})
+                        report = record_batch(db, run, source, query, {"rows": []}, skills, found[source])
+                        report["limit_reason"] = f"Source {mode} by owner"
+                        saved[item] = report
+                        run.reports = [report if report_key(row) == item else row for row in run.reports]
+                        pending.remove(item)
+                        self.logs.write("source_skipped", source=source, run=key, status=mode)
+                    if not pending:
+                        break
                     unit = next(
                         (item for item in pending if gates.get(item[0], 0) <= now), None
                     )
-                    run = db.get(Search, key)
                     if unit is None:
                         source, _, _ = min(pending, key=lambda item: gates[item[0]])
                         delay = gates[source] - now
@@ -406,6 +436,8 @@ class Discovery:
                 cursor = saved.get(unit, {}).get("next_offset", 0)
                 provider_query = query.model_copy(update={"keyword": effective})
                 provider_query._page_offset = cursor
+                self.logs.write("request_started", source=source, run=key, offset=cursor)
+                started = monotonic()
                 if source == jooble.SOURCE:
                     response = await self.query_jooble(provider_query, key)
                 else:
@@ -437,7 +469,14 @@ class Discovery:
                             }, skills, found[source])
                             saved[unit] = report | {"rate_retries": 1}
                             run.reports = [saved[unit] if report_key(item) == unit else item for item in run.reports]
+                        self.logs.write("request_retry_queued", source=source, run=key, status="rate_limit")
                         continue
+                outcome = ("deferred" if response.get("deferred") else
+                           "limited" if response.get("run_limit") else
+                           error_category(response) if response.get("error") else "completed")
+                self.logs.write("request_finished", source=source, run=key, status=outcome,
+                                duration_ms=round((monotonic() - started) * 1000),
+                                rows=len(response.get("rows", [])))
                 # A fixed board lists the same snapshot regardless of search terms.
                 # Apply each local query to one response, then release it.
                 batch = [
@@ -464,6 +503,10 @@ class Discovery:
                                 + response["error"]
                             }
                         saved[item] = record_batch(db, run, source, query, result, skills, found[source])
+                        report = saved[item]
+                        self.logs.write("query_results", source=source, run=key,
+                                        seen=report["seen"], added=report["added"], existing=report["existing"],
+                                        filtered=report["filtered"])
                         if result.get("deferred"):
                             deferred = True
                         if "next_offset" not in saved[item] or result.get("deferred"):
@@ -480,13 +523,14 @@ class Discovery:
                 "paused" if deferred else "failed"
                 if failures == total and not any(row["seen"] for row in saved.values())
                 else "partial"
-                if failures or any(row.get("limit_reason") for row in saved.values())
+                if failures or skipped or any(row.get("limit_reason") for row in saved.values())
                 else "completed",
             )
         except asyncio.CancelledError:
             self.finish(key, "cancelled")
             raise
         except Exception:
+            self.logs.write("search_error", run=key, status="internal_error")
             self.finish(key, "partial" if len(pending) < total else "failed")
 
     def start(self, key, cfg, skills, *, yield_cooldown=False):

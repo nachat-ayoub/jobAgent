@@ -15,7 +15,7 @@ from app.agent.models import Control, Policy
 from app.discovery import jooble
 from app.discovery.duplicates import suggestions
 from app.discovery.enrichment import Enrichment, apply_owner_enrichment
-from app.discovery.models import DuplicateReview, Job, SavedSearch, Search, SourceLimit
+from app.discovery.models import DuplicateReview, Job, SavedSearch, Search, SourceLimit, SourceControl
 from app.profile.store import verified_entries
 from app.discovery.rules import (
     Config,
@@ -112,7 +112,30 @@ def source_status(request: Request):
             else {"available": 0, "checked": None, "error": None}
             for source in allowed() if source != jooble.SOURCE
         }
-    return {**result, jooble.SOURCE: request.app.state.discovery.jooble_status()}
+        modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
+    result[jooble.SOURCE] = request.app.state.discovery.jooble_status()
+    return {source: {**state, "mode": modes.get(source, "active")} for source, state in result.items()}
+
+
+class SourceMode(BaseModel):
+    mode: Literal["active", "paused", "disabled"]
+
+
+@router.post("/sources/{source}/mode")
+def set_source_mode(source: str, body: SourceMode, request: Request):
+    if source not in allowed():
+        raise HTTPException(404, "Source not available")
+    with Session(request.app.state.engine) as db, db.begin():
+        db.merge(SourceControl(source=source, mode=body.mode))
+    request.app.state.discovery.logs.write("mode_changed", source=source, status=body.mode)
+    return {"source": source, "mode": body.mode}
+
+
+@router.get("/logs")
+def logs(request: Request, source: str | None = None, limit: int = Query(100, ge=1, le=200)):
+    if source is not None and source not in SOURCES:
+        raise HTTPException(404, "Source not available")
+    return request.app.state.discovery.logs.recent(limit=limit, source=source)
 
 
 @router.post("/sources/jooble/test")

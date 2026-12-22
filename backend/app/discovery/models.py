@@ -100,3 +100,13 @@ class DuplicateReview(Base):
     first_id: Mapped[int] = mapped_column(ForeignKey("discovered_job.id"), primary_key=True)
     second_id: Mapped[int] = mapped_column(ForeignKey("discovered_job.id"), primary_key=True, index=True)
     same_opportunity: Mapped[bool]
+
+
+class SourceControl(Base):
+    __tablename__ = "discovery_source_control"
+    __table_args__ = (
+        CheckConstraint("mode IN ('active', 'paused', 'disabled')", name="ck_discovery_source_mode"),
+    )
+
+    source: Mapped[str] = mapped_column(primary_key=True)
+    mode: Mapped[str]
