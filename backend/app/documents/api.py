@@ -28,6 +28,7 @@ from app.documents.content import (
 from app.documents.models import Document
 from app.documents.knowledge import PreferenceEdit, WritingPreference, preference, retrieve, rules
 from app.documents.render import render_pdf
+from app.documents.review_prompt import review_prompt
 from app.documents.latex import render_latex
 from app.matching.provider import Limit, ModelError, Unavailable
 from app.documents.quality import document_quality, layout_warnings, pdf_pages, public_text, quality_review
@@ -419,6 +420,37 @@ async def file(key: int, request: Request, download: bool = False, format: Liter
             "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{name}"',
         },
     )
+
+
+@router.get("/{key}/review-prompt")
+async def cv_review_prompt(key: int, request: Request):
+    """Local, read-only prompt for an explicitly selected saved tailored CV."""
+    state = request.app.state
+    if state.document_lock.locked():
+        raise HTTPException(409, "Document generation is busy.")
+    async with state.document_lock:
+        with Session(state.engine) as db:
+            row = get_document(db, key)
+            if row.kind != "cv" or row.job_id is None:
+                raise HTTPException(422, "Choose a saved tailored CV.")
+            options = Options(job_id=row.job_id, language=row.language, template=row.template)
+            job, _, revision = inputs(db, options)
+            current = verified_entries(db, SECTIONS)
+            data = read_document(row, request)
+            try:
+                pages = await pdf_pages(data)
+                prompt = review_prompt(row, job, current, pages, changed=revision != row.input_revision,
+                                       sensitive=(state.profile_key, state.browser_session))
+            except (ValueError, TimeoutError, OSError, UnicodeError) as error:
+                # Do not echo extracted private text or tool output in error messages.
+                message = str(error) if isinstance(error, ValueError) and str(error) in {
+                    "Saved CV text exceeds the review prompt limit.",
+                    "Could not safely identify the CV body. Generate a new version.",
+                    "The saved posting has no description. Add it before reviewing this CV.",
+                    "Saved posting exceeds the review prompt limit.",
+                } else "Could not safely extract this saved CV. Generate a new version and retry."
+                raise HTTPException(422, message) from None
+    return {"prompt": prompt}
 
 
 @router.post("/{key}/delete", status_code=204)
