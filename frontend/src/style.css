@@ -71,13 +71,15 @@
    are non-auto, so use them only as the Firefox/other-browser fallback.
    Preserve OS defaults in forced-colors accessibility mode. */
 @media (forced-colors: none) {
-  html, * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+  html, * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb,var(--scroll-thumb) 85%,transparent) transparent; }
   @supports selector(::-webkit-scrollbar) {
     html, * { scrollbar-width: auto; scrollbar-color: auto; }
-    ::-webkit-scrollbar { width: 7px; height: 7px; }
-    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; border-radius: inherit; }
+    ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; border-radius: inherit; }
+    ::-webkit-scrollbar-thumb { background: color-mix(in srgb,var(--scroll-thumb) 85%,transparent); border-radius: 999px; cursor: grab; }
     ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--primary); }
+    ::-webkit-scrollbar-thumb:active { cursor: grabbing; }
   }
 }
 
