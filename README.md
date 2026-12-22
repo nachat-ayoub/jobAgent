@@ -72,7 +72,7 @@ Setup installs locked dependencies, builds the frontend, prepares the local work
 
 ### 4. Choose a CV provider
 
-Open **Settings & integrations → CV generation** to choose Codex CLI (recommended), local Ollama or template only. See [provider setup, privacy, usage limits and local LaTeX](CODEX_CV.md). **Prepare draft** works without any model. **Tailor CV with Codex** uses your ChatGPT allowance to choose verified facts for a saved opportunity. Review the selection and PDF before use.
+Open **Settings & integrations → CV generation** to choose template only (recommended for routine drafts), local Ollama or opt-in Codex CLI. See [provider setup, privacy, usage limits and local LaTeX](CODEX_CV.md). **Prepare draft** works without any model. **Tailor CV with Codex** uses your ChatGPT allowance to choose verified facts for a saved opportunity. Review the selection and PDF before use.
 
 ## First-time configuration
 

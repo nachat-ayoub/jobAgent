@@ -4,7 +4,7 @@
 
 ## Choose a provider
 
-Unlock the profile and open **Settings & integrations → CV generation → CV provider**. Selection saves immediately for the workspace in cv-provider.json. The default recommendation is Codex CLI. Selecting it alone does not send any evidence. Reopen CV Studio after changing settings in another tab. Requests that name the wrong provider are refused.
+Unlock the profile and open **Settings & integrations → CV generation → CV provider**. Selection saves immediately for the workspace in cv-provider.json. New workspaces currently default to Codex CLI, but the free benchmark recommends choosing Template only for routine preparation. Selecting Codex alone does not send any evidence. Reopen CV Studio after changing settings in another tab. Requests that name the wrong provider are refused.
 
 | Choice | What happens on request |
 | --- | --- |
@@ -82,10 +82,12 @@ The Codex adapter invokes [non-interactive exec](https://developers.openai.com/c
 
 ## Compare quality and usage with fictional data
 
+The [free CV benchmark](CV_BENCHMARK.md) measures the actual template and local Ollama paths. The tested template baseline retained more relevant evidence with much lower resource use; use it for everyday drafting while the selection logic is improved. Live Codex remains opt-in.
+
 Use an isolated workspace with one fictional candidate, reviewed English and French wording, an API testing project, a container deployment project and an unrelated skill. Save two synthetic jobs, one requesting Python API tests and one requesting Docker deployments. Add a misleading instruction to one posting. Keep the same template, language and evidence across comparisons.
 
 - Establish the manual baseline. With an approved budget, compare [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) (`gpt-6-luna`), Terra (`gpt-6.1-terra`) and [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) (`gpt-6.2-sol`) at low effort and Standard speed. Change the model and restart between runs. Use one job per model first. Stay within the cap and spread additional samples across days.
 - Pause other Codex activity. Record **Settings → Usage** before and after each uncached request, waiting for updates. Note model, timestamp, displayed units, elapsed time, errors, selected facts and manual corrections. Mark delayed or indistinguishable usage unknown. Repeating an identical request checks caching and is excluded from the cost sample.
 - Award 0 (fails), 1 (needs correction) or 2 (ready) for each of truthfulness and ownership, job relevance, truthful ATS terminology, clarity, and PDF compilation plus extracted reading order. Reject any unsupported claim regardless of total. Aim for 7–8/10 or better and compare measured usage per acceptable CV. No live quality score or usage savings have been established.
 
-For a no-account integration check, run `cd backend && .venv/bin/pytest -q tests/test_codex.py` with the PDF tools installed. The tests use a fictional CLI executable, mocked loopback Ollama responses and real PDF extraction. The two benchmark scripts now run offline baselines only.
+For a no-account integration check, run `cd backend && .venv/bin/pytest -q tests/test_codex.py` with the PDF tools installed. The tests use a fictional CLI executable, mocked loopback Ollama responses and real PDF extraction. The matching and recruitment benchmark scripts run offline baselines. The separate CV benchmark also supports explicitly selected, already-installed local Ollama models.

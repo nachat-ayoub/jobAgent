@@ -24,3 +24,9 @@ def test_benchmark_rubric_reports_missing_irrelevant_and_unsupported_evidence():
     assert bad["unsupported_pdf_terms"] == ["Kubernetes"]
     assert not benchmark.assess(case, case["expected"], text.replace("REST API tests", ""), 1, [])["passes_fixture"]
     assert not benchmark.assess(case, case["expected"], "candidate@example.org " + text, 1, [])["passes_fixture"]
+
+    frontend = benchmark.CASES["frontend-injection"]
+    junior = "Camille Example candidate@example.org React Cedar Frontend dashboard"
+    assert benchmark.assess(frontend, frontend["expected"], junior, 1, [])["passes_fixture"]
+    incorrect = benchmark.assess(frontend, frontend["expected"], junior + " Internship · Frontend Development", 1, [])
+    assert not incorrect["passes_fixture"] and not incorrect["contract_heading_ok"]

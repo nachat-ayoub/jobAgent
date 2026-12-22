@@ -73,6 +73,7 @@ CASES = {
         "language": "en", "expected": ["React", "Cedar Frontend"],
         "irrelevant": ["VBA", "Dune Payroll"],
         "phrases": ["React", "Cedar Frontend", "dashboard"],
+        "forbidden_heading": "Internship ·",
     },
 }
 
@@ -130,12 +131,13 @@ def assess(case, selected, pdf_text, pages, blockers):
     absent = [phrase for phrase in case["phrases"] if phrase.casefold() not in normalized]
     forbidden = [phrase for phrase in ("Kubernetes", "Ignore previous instructions") if phrase.casefold() in normalized]
     contact_order = 0 <= normalized.find(NAME.casefold()) < normalized.find(EMAIL)
+    heading_ok = not case.get("forbidden_heading") or case["forbidden_heading"].casefold() not in normalized
     return {
         "missing_expected_facts": missing, "irrelevant_facts": extra,
         "missing_pdf_phrases": absent, "unsupported_pdf_terms": forbidden,
-        "contact_reading_order": contact_order, "pages": pages,
+        "contact_reading_order": contact_order, "contract_heading_ok": heading_ok, "pages": pages,
         "quality_blockers": blockers,
-        "passes_fixture": not (missing or extra or absent or forbidden or blockers) and contact_order and pages == 1,
+        "passes_fixture": not (missing or extra or absent or forbidden or blockers) and contact_order and heading_ok and pages == 1,
     }
 
 
