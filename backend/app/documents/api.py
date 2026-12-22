@@ -45,10 +45,10 @@ def inputs(db, options):
     records = verified_entries(
         db, SECTIONS | {"destination", "duration", "availability"}
     )
-    context = [job.title, job.company, job.location, job.description] if job else None
+    context = [job.title, job.company, job.location, job.description, job.contract_kind] if job else None
     checksum = hashlib.sha256(
         json.dumps(
-            ["document-v7", MATCH_VERSION, retrieve(job, options.language)["version"], preference(db).style, context, [r.model_dump() for r in records]], sort_keys=True
+            ["document-v8", MATCH_VERSION, retrieve(job, options.language)["version"], preference(db).style, context, [r.model_dump() for r in records]], sort_keys=True
         ).encode()
     ).hexdigest()
     return job, records, checksum

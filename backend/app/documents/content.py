@@ -6,11 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.discovery.rules import fold, word
+from app.discovery.rules import APPRENTICE, INTERN, JUNIOR, PFE, fold, word
 from app.documents.knowledge import retrieve, rules
 from app.documents.quality import distinct_lines, public_text, sentences
 from app.matching.competencies import domains, work_scope
-from app.matching.rules import evaluate, excerpts, skill_key, technologies
+from app.matching.rules import evaluate, excerpts, skill_key, technologies, technology
 from app.profile.languages import needs_language_review, programming_name
 from app.profile.localization import FIELDS as DESCRIPTIONS, needs_wording
 from app.profile.schema import Record
@@ -110,6 +110,19 @@ def selection(records, job, analysis, *, language="en", kind="cv"):
     } if job else set()
     work_matches = technologies(job.description, [row.value for row in unique_skills(records)]) if job else {}
     role_skills = {skill_key(name) for name in guide["skills"]}
+    role_duties = set(guide["duties"]) - {"development"}
+    # The matching engine intentionally groups all web work together. A CV for
+    # an explicit speciality should prefer evidence of its actual technologies
+    # or duties over a generic topic match, without hiding reviewable records.
+    posting_terms = set(technologies(job.description, [row.value for row in unique_skills(records)])) if job else set()
+
+    def role_direct(row):
+        context = " ".join([row.fields.get(field, "") for field in
+                            ("responsibilities", "technologies", "features", "details")] + [wording(row, language) or ""])
+        normalized = fold(context)
+        return (any(technology(term, context, normalized) for term in posting_terms)
+                or any(duty.key in role_duties and re.search(catalog[duty.key][0], normalized)
+                       for duty in duties))
     for row in records:
         if row.section in CONTACT or row.section == "summary" and (not job or wording(row, language)):
             reasons[row.id] = "Verified contact or profile information"
@@ -142,7 +155,9 @@ def selection(records, job, analysis, *, language="en", kind="cv"):
                         ranked.get(row.id, len(ranked)), not bool(prose))
             rows.sort(key=relevance)
             if key == "project":
-                rows = [row for row in rows if relevance(row)[:6] < (0, 0, 0, 0, 0, len(ranked))]
+                rows = [row for row in rows if relevance(row)[:6] < (0, 0, 0, 0, 0, len(ranked)) or role_direct(row)]
+                if guide["role"] in {"backend", "frontend", "devops"} and any(role_direct(row) for row in rows):
+                    rows = [row for row in rows if role_direct(row)]
         if key == "education" and job:
             related = ("comput", "informat", "logiciel", "software", "engineer", "ingenier")
             rows.sort(key=lambda row: not any(part in fold(row.value + " " + row.fields.get("details", "")) for part in related))
@@ -506,14 +521,50 @@ def verified_skills(records, job, guide):
     )))
 
 
+def role_contract(job):
+    """Use persisted discovery metadata, otherwise only explicit title evidence."""
+    if not job:
+        return None
+    kind = getattr(job, "contract_kind", None)
+    if kind in {"junior_fulltime", "internship", "pfe", "apprenticeship"}:
+        return kind
+    title = fold(job.title)
+    if APPRENTICE.search(title):
+        return "apprenticeship"
+    if PFE.search(title):
+        return "pfe"
+    if INTERN.search(title):
+        return "internship"
+    if JUNIOR.search(title):
+        return "junior"
+    return None
+
+
+def role_positioning(job, domain, has_skills, french):
+    if not job:
+        return "Profil professionnel" if french else "Professional Profile"
+    contract = role_contract(job)
+    prefixes = {
+        "internship": ("Internship", "Stage"),
+        "pfe": ("Final-year internship", "Stage PFE"),
+        "apprenticeship": ("Apprenticeship", "Alternance"),
+        "junior": ("Junior", "Junior"),
+        "junior_fulltime": ("Junior", "Junior"),
+    }
+    if not domain and has_skills:
+        domain = "Développement logiciel" if french else "Software Development"
+    prefix = prefixes.get(contract, ("", ""))[french]
+    if prefix and domain:
+        return f"{prefix} · {domain}"
+    return prefix or domain or ("Profil professionnel" if french else "Professional Profile")
+
+
 def build_plan(options, records, job, *, style="standard"):
     french = options.language == "fr"
     guide = retrieve(job, options.language, options.kind)
     skills = verified_skills(records, job, guide)
     domain = guide["positioning"]
-    positioning = ("Stage · " if french else "Internship · ") + domain if domain else (
-        "Stage · Développement logiciel" if french else "Internship · Software Development"
-    ) if job and skills else ("Profil professionnel" if french else "Professional Profile")
+    positioning = role_positioning(job, domain, bool(skills), french)
     target = public_title(job.title, options.language) if job else ""
     generic_titles = {
         "backend internship": ("Backend Development Internship", "Stage en développement backend"),
@@ -636,7 +687,10 @@ def draft(options, records, job, *, style="standard", plan=None):
     if options.kind == "email":
         subject += employer
     greeting = "Madame, Monsieur," if french else "Dear hiring team,"
-    french_target = target[0].lower() + target[1:] if target.startswith("Stage ") else f"stage « {target} »"
+    if role_contract(job) in {"internship", "pfe"} or not job:
+        french_target = target[0].lower() + target[1:] if target.startswith("Stage ") else f"stage « {target} »"
+    else:
+        french_target = f"poste « {target} »"
     if plan.target:
         intro = f"Je vous propose ma candidature pour le {french_target}{employer}." if french else f"I am applying for the {target}{employer}."
     else:
