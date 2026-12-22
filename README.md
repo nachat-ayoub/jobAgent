@@ -102,7 +102,7 @@ Open **Internship discovery → Configure search**. Adapt this example for a sof
 | Required skill | Leave empty for broader discovery |
 | Match limit per query and source | 20 |
 
-Choose supported sources, then select **Search now** or save the configuration for scheduled searches. A second saved search with `Stage` and `Internship` can help cover employer feeds. Supported feeds include selected SmartRecruiters, Greenhouse and Lever employer boards. [Current source coverage](USER_GUIDE.md#internship-discovery)
+Choose supported sources, then select **Search now** or save the configuration for scheduled searches. A second saved search with `Stage` and `Internship` can help cover employer feeds. Supported feeds include selected SmartRecruiters, Greenhouse and Lever employer boards, Jobicy worldwide remote jobs and the optional attributed Remotive remote software feed. See the [live discovery verification](DISCOVERY_VERIFICATION.md). [Current source coverage](USER_GUIDE.md#internship-discovery)
 
 #### Jooble (optional)
 
