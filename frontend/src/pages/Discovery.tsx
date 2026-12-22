@@ -72,7 +72,7 @@ export function JobDetails({ id }: { id: string }) {
   if (!query.data) return <Card className="panel"><Skeleton label="Loading opportunity" /></Card>
   const job = query.data
   const analysis = job.analysis
-  const contract = /\bpfe\b/i.test(job.title) ? "Stage PFE" : /\b(?:alternance|apprentice)\b/i.test(job.title) ? "Apprenticeship" :
+  const contract = job.contract_kind === "junior_fulltime" ? "Junior full-time" : /\bpfe\b/i.test(job.title) ? "Stage PFE" : /\b(?:alternance|apprentice)\b/i.test(job.title) ? "Apprenticeship" :
     /\b(?:stage|stagiaire|intern|internship)\b/i.test(job.title) ? "Internship" : "Contract unspecified"
   const sectionLinks = [["job-overview", "Overview"], ["job-duties", "Responsibilities"], ["job-fit", "Evidence"], ["job-eligibility", "Eligibility"], ["job-preparation", "Preparation"], ["job-original", "Description"]]
   return (
@@ -370,6 +370,7 @@ function SearchForm({
               <option value="internship">Internship</option>
               <option value="pfe">Stage PFE</option>
               <option value="apprenticeship">Apprenticeship</option>
+              <option value="junior_fulltime">Junior full-time</option>
             </select>
           </label>
           {(["days", "months", "limit"] as const).map((k, i) => (
@@ -391,6 +392,14 @@ function SearchForm({
             </label>
           ))}
         </div>
+        {form.kind !== "junior_fulltime" && <div className="discovery-fields">
+          <label>Minimum internship duration (months, 0 for any)
+            <input type="number" min={0} max={36} value={form.minimum_months ?? 0}
+              onChange={e => update("minimum_months", Number(e.target.value))} />
+          </label>
+          <label><input type="checkbox" checked={form.allow_unknown_duration ?? false}
+            onChange={e => update("allow_unknown_duration", e.target.checked)} /> Allow unknown duration when minimum is set</label>
+        </div>}
         <div className="query-chips">
           <div className="toolbar" aria-label="Selected keywords">{terms.map((term, index) => <button key={index} type="button" className="chip" onClick={() => setKeywords(terms.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove keyword ${term}`}>{term}<X size={12} aria-hidden="true" /></button>)}</div>
           <div className="toolbar" aria-label="Selected locations">{places.map((place, index) => <button key={index} type="button" className="chip" onClick={() => setLocations(places.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove location ${place}`}>{place}<X size={12} aria-hidden="true" /></button>)}</div>
@@ -752,7 +761,7 @@ export function Discovery() {
   const [page, setPage] = useState(1),
     [historyPage, setHistory] = useState(1)
   const [view, setView] = useState<"table" | "cards">("table")
-  const [filters, setFilters] = useState({ q: "", location: "", state: "all", relevance: "useful", source: "", date_status: "all", completeness: "all", analysis_state: "all", sort: routeParams.get("sort") === "match_score" ? "match_score" : "priority" })
+  const [filters, setFilters] = useState({ q: "", location: "", state: "all", relevance: "useful", source: "", date_status: "all", completeness: "all", analysis_state: "all", min_match: "0", max_age: "0", hide_duplicates: "false", sort: routeParams.get("sort") === "match_score" ? "match_score" : "priority" })
   const latest = useQuery({
     queryKey: ["discovery", "runs", 1],
     queryFn: () => discover<Run[]>("/searches?page=1"),
@@ -871,6 +880,12 @@ export function Discovery() {
             <option value="all">Any completeness</option><option value="full">Full description</option>
             <option value="incomplete">Incomplete or excerpt</option>
           </select></label>
+          <label>Minimum current match (%)<input type="number" min={0} max={100} value={filters.min_match}
+            onChange={e => filter("min_match", e.target.value || "0")} /></label>
+          <label>Maximum publication age (days; 0 for any)<input type="number" min={0} max={365} value={filters.max_age}
+            onChange={e => filter("max_age", e.target.value || "0")} /></label>
+          <label><input type="checkbox" checked={filters.hide_duplicates === "true"}
+            onChange={e => filter("hide_duplicates", String(e.target.checked))} /> Hide confirmed duplicate discoveries</label>
           <label>Analysis<select value={filters.analysis_state} onChange={event => filter("analysis_state", event.target.value)}>
             <option value="all">Any analysis state</option><option value="current">Current</option>
             <option value="stale">Needs refresh</option><option value="pending">Pending</option>

@@ -63,6 +63,7 @@ def brief(job):
         "employer_url": job.employer_url,
         "requisition": job.requisition,
         "duration_months": job.duration_months,
+        "contract_kind": job.contract_kind,
         "discovered_at": job.discovered_at.replace(tzinfo=UTC) if job.discovered_at else None,
         "enriched_at": job.enriched_at.replace(tzinfo=UTC) if job.enriched_at else None,
         "description_source": job.description_source or ("excerpt" if job.description_is_snippet else job.source),
@@ -266,7 +267,7 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
                 job.company_source = "owner"
             job.title, job.company, job.location = body.title.strip() or job.title, company or job.company, location or job.location
             job.published = body.published or job.published
-            job.priority = relevance_priority(job.title, job.description)
+            job.priority = relevance_priority(job.title, job.description, junior_fulltime=job.contract_kind == "junior_fulltime")
             event(db, "Incomplete job listing supplemented")
         return {"id": job.id, "created": created}
 
@@ -441,6 +442,9 @@ def jobs(
     date_status: Literal["all", "recent", "unknown", "stale"] = "all",
     completeness: Literal["all", "full", "incomplete"] = "all",
     analysis_state: Literal["all", "current", "stale", "pending"] = "all",
+    min_match: int = Query(0, ge=0, le=100),
+    max_age: int = Query(0, ge=0, le=365),
+    hide_duplicates: bool = False,
     sort: Literal["match_score", "priority", "published", "company", "recent"] = "priority",
     page: int = Query(1, ge=1),
     size: int = Query(15, ge=1, le=50),
@@ -463,6 +467,13 @@ def jobs(
             "relevant": Job.priority >= 4, "potential": Job.priority.between(2, 3), "transition": Job.priority == 1,
             "irrelevant": Job.priority == -1, "not_internship": Job.priority == -2, "uncertain": Job.priority == 0,
         }[relevance])
+    if min_match:
+        stmt = stmt.where(Job.analysis_version == VERSION, Job.analysis_stale_reason.is_(None), Job.match_score >= min_match)
+    if max_age:
+        now = datetime.now(UTC)
+        stmt = stmt.where(Job.published >= now.date() - timedelta(days=max_age), ~Job.unavailable,
+                          or_(Job.provider_expires_at.is_(None), Job.provider_expires_at > now.replace(tzinfo=None)),
+                          or_(Job.provider_status.is_(None), Job.provider_status == "active"))
     if source:
         stmt = stmt.where(or_(Job.source == source, Job.jooble_url.is_not(None)) if source == jooble.SOURCE else Job.source == source)
     if completeness != "all":
@@ -477,6 +488,15 @@ def jobs(
         present = or_(Job.analysis_version.is_not(None), Job.match_score.is_not(None))
         current = (Job.analysis_version == VERSION) & Job.analysis_stale_reason.is_(None)
         stmt = stmt.where({"current": current, "stale": present & ~func.coalesce(current, False), "pending": ~present}[analysis_state])
+    if hide_duplicates:
+        from app.applications.models import Application
+        # Only hide a second record if the first is visible under the same filters and is active.
+        # Preserve shortlisted and applied records and never delete history.
+        primary = stmt.where(*active_opportunities()).with_only_columns(Job.id)
+        hidden = select(DuplicateReview.second_id).where(
+            DuplicateReview.same_opportunity.is_(True), DuplicateReview.first_id.in_(primary))
+        stmt = stmt.where(or_(Job.state != "discovered", Job.id.not_in(hidden),
+                              Job.id.in_(select(Application.job_id))))
     geography = case(*((func.matches_location(region, Job.location), place)
                        for place, region in enumerate(("Morocco", "France", "Remote"))), else_=3)
     order = {

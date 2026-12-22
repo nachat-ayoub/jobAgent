@@ -80,6 +80,10 @@ def test_possible_duplicates_keep_independent_records_and_can_be_reviewed(client
     client.post(detail + "/duplicate-review", json={"job_id":direct_id, "same_opportunity":True}).raise_for_status()
     assert client.get(detail).json()["duplicate_candidates"][0]["status"] == "confirmed"
     assert client.get(detail).json()["state"] == "shortlisted" and client.get(BASE + "/jobs").json()["total"] == 2
+    assert client.get(BASE + "/jobs?hide_duplicates=true").json()["total"] == 2
+    client.post(detail + "/state", json={"state":"discovered"}).raise_for_status()
+    assert client.get(BASE + "/jobs?hide_duplicates=true").json()["total"] == 1
+    assert client.get(BASE + "/jobs?hide_duplicates=true&source=jooble").json()["total"] == 1
 
     # A pasted canonical employer link opens the existing direct source record.
     response = client.post(BASE + "/jobs/manual", json={"url":direct["job_url"] + "-backend?utm_campaign=sample"})

@@ -12,7 +12,7 @@ import httpx
 from bs4 import BeautifulSoup
 from jobspy.hellowork import HelloWork
 from jobspy.model import JobPost, JobType, Location, Scraper, ScraperInput
-from app.discovery.rules import LEVER_BOARDS, SMART_TENANTS, Config, allowed
+from app.discovery.rules import LEVER_BOARDS, SMART_TENANTS, Config, allowed, fold, safe_url
 
 
 class SourceError(Exception):
@@ -72,6 +72,8 @@ class DatedInternship(JobPost):
 class Screeningpass(PublicBoard):
     def scrape(self, scraper_input):
         cfg = self.config
+        if cfg.kind == "junior_fulltime":
+            return []
         base = "https://www.screeningpass.ai/api/v1/agent/jobs/"
         params = {
             "query": cfg.keyword,
@@ -290,6 +292,53 @@ class Arbeitnow(PublicBoard):
         return jobs
 
 
+class JobicyListing(JobPost):
+    provider_expires_at: str | None = None
+    jobicy_verified: bool = True
+
+
+class Jobicy(PublicBoard):
+    """Free, attributed worldwide job feed; no authentication or paid ATS links."""
+
+    def scrape(self, scraper_input):
+        payload = self.read("https://jobicy.com/api/jobs", {
+            "count": 100, "geo": "anywhere", "industry": "engineering",
+        })
+        if payload.get("success") is not True or not isinstance(payload.get("jobs"), list):
+            raise SourceError("Invalid Jobicy response", cooldown=3600)
+        self.limited = bool(payload.get("hasMore"))
+        self.statuses = {}
+        if self.config._status_ids:
+            status = self.read("https://jobicy.com/api/jobs/status", {
+                "ids": ",".join(self.config._status_ids[:100]),
+            })
+            if status.get("success") is not True:
+                raise SourceError("Invalid Jobicy status response", cooldown=3600)
+            self.statuses = {str(row["id"]): row["status"] for row in status.get("jobs", [])
+                             if str(row.get("id")) in self.config._status_ids and row.get("status") in {"active", "closed", "unknown"}}
+        jobs = []
+        for row in payload["jobs"][:100]:
+            if fold(row.get("jobGeo")) not in {"anywhere", "worldwide"}:
+                continue
+            url = safe_url(row.get("url"))
+            from urllib.parse import urlsplit
+            if not url or urlsplit(url).hostname not in {"jobicy.com", "www.jobicy.com"}:
+                continue
+            if row.get("id") is None or not str(row["id"]).isdigit():
+                continue
+            if self.statuses.get(str(row["id"])) in {"closed", "unknown"}:
+                continue
+            jobs.append(JobicyListing(
+                id=str(row["id"]), title=row["jobTitle"], company=row["companyName"],
+                job_url=url, location=Location(city="Worldwide remote"), is_remote=True,
+                description=str(row.get("jobDescription") or row.get("jobExcerpt") or "")[:30000],
+                date_posted=str(row.get("pubDate") or "")[:10] or None,
+                listing_type=" ".join([*row.get("jobType", []), str(row.get("jobLevel") or "")]),
+                provider_expires_at=row.get("expiryDate"),
+            ))
+        return jobs
+
+
 class LicensedHelloWork(PublicBoard):
     def scrape(self, scraper_input):
         # Use upstream's query and card parser with a fixed, non-rotating HTTP transport.
@@ -322,6 +371,7 @@ def fetch_page(source, cfg, client):
             "nuitee": Nuitee,
             "screeningpass": Screeningpass,
             "arbeitnow": Arbeitnow,
+            "jobicy": Jobicy,
             "hellowork": LicensedHelloWork,
         }[source](client, cfg)
     inputs = ScraperInput(
@@ -329,7 +379,7 @@ def fetch_page(source, cfg, client):
         location=cfg.location,
         results_wanted=cfg.limit,
         hours_old=cfg.days * 24 or None,
-        job_type="internship" if cfg.kind != "apprenticeship" else None,
+        job_type="fulltime" if cfg.kind == "junior_fulltime" else "internship" if cfg.kind != "apprenticeship" else None,
     )
     result = []
     for job in board.scrape(inputs):
@@ -344,6 +394,9 @@ def fetch_page(source, cfg, client):
             row.update(min_months=low or high or 0, max_months=high or low or -1)
         result.append(row)
     response = {"rows": result}
+    if isinstance(board, Jobicy):
+        response["cooldown"] = 3600
+        response["provider_statuses"] = board.statuses
     if board.next_offset is not None:
         response["next_offset"] = board.next_offset
     if board.unavailable_details:
@@ -367,6 +420,8 @@ def main():
         ) as client:
             config = Config(**request["config"])
             config._page_offset = request.get("offset", 0)
+            config._status_ids = [str(value) for value in request.get("status_ids", [])[:100]
+                                  if str(value).isdigit()]
             response = fetch_page(request["source"], config, client)
     except SourceError as exc:
         response = {

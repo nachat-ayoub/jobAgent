@@ -6,6 +6,8 @@ export type Filters = {
   keyword: string
   location: string
   kind: string
+  minimum_months?: number
+  allow_unknown_duration?: boolean
   days: number
   months: number
   skill: string
@@ -39,6 +41,7 @@ export type Listing = {
   employer_url?: string | null
   requisition?: string | null
   duration_months?: number | null
+  contract_kind?: string | null
   description_source?: string
   original_description?: string
   previous_analysis?: Analysis | null

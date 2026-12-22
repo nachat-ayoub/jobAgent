@@ -32,8 +32,10 @@ def cutoff(days, now):
 
 def availability(job, now=None):
     now = now or datetime.now(UTC)
-    if job.unavailable:
+    if job.unavailable or (getattr(job, "provider_expires_at", None) and job.provider_expires_at <= now.replace(tzinfo=None)):
         return "closed"
+    if getattr(job, "provider_status", None) == "unknown":
+        return "potentially_stale"
     if job.availability_verified_at and job.availability_verified_at >= cutoff(OPEN_EVIDENCE_DAYS, now):
         return "open"
     age = default_age()
@@ -55,7 +57,9 @@ def active_opportunities(now=None):
     )
     if age:
         reviewable &= or_(Job.published.is_(None), Job.published >= cutoff(age, now).date())
-    return (Job.priority > 0, Job.state != "dismissed", ~Job.unavailable, or_(
+    return (Job.priority > 0, Job.state != "dismissed", ~Job.unavailable,
+            or_(Job.provider_status.is_(None), Job.provider_status == "active"),
+            or_(Job.provider_expires_at.is_(None), Job.provider_expires_at > now.replace(tzinfo=None)), or_(
         Job.availability_verified_at >= cutoff(OPEN_EVIDENCE_DAYS, now), reviewable,
     ))
 

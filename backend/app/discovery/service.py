@@ -64,7 +64,7 @@ async def fetch_source(source, cfg):
     try:
         async with asyncio.timeout(20 if source == jooble.SOURCE else 55):
             output, _ = await proc.communicate(
-                json.dumps({"source": source, "config": cfg.model_dump(), "offset": cfg._page_offset}).encode()
+                json.dumps({"source": source, "config": cfg.model_dump(), "offset": cfg._page_offset, "status_ids": cfg._status_ids}).encode()
             )
         if proc.returncode:
             raise RuntimeError("Worker stopped")
@@ -108,9 +108,12 @@ def store_job(db, source, fields):
     old = db.scalar(select(Job).where(or_(*keys)).order_by(Job.id).limit(1))
     closed = explicit_closure(fields["description"])
     if old:
+        if source == "jobicy" and old.source == source:
+            old.provider_status = fields.get("provider_status")
+            old.provider_expires_at = fields.get("provider_expires_at")
         if closed:
             record_evidence(old, closed=True, source=source, observed=observed)
-        elif source in TRUSTED_SOURCES and not old.unavailable:
+        elif (source in TRUSTED_SOURCES or source == "jobicy" and old.source == source) and not old.unavailable:
             record_evidence(old, closed=False, source=source, observed=observed)
         if source in TRUSTED_SOURCES and fields["company"] and old.company_source != "owner" and (
                 not old.company or old.description_is_snippet):
@@ -126,6 +129,7 @@ def store_job(db, source, fields):
         if automated:
             old.last_seen = observed
         if automated and old.source == source:
+            old.contract_kind = fields.get('contract_kind') or old.contract_kind
             if old.description_source != "owner" and (source != jooble.SOURCE or old.description_is_snippet):
                 old.skills, old.priority = fields["skills"], fields["priority"]
                 if fields["description"]:
@@ -145,7 +149,7 @@ def store_job(db, source, fields):
             old.priority, old.skills = fields["priority"], fields["skills"]
         return old, False
     job = Job(source=source, last_seen=observed, discovered_at=datetime.now(UTC).replace(tzinfo=None), **fields)
-    if closed or source in TRUSTED_SOURCES:
+    if closed or source in TRUSTED_SOURCES or source == "jobicy":
         record_evidence(job, closed=closed, source=source, observed=observed)
     db.add(job)
     db.flush()
@@ -422,7 +426,7 @@ class Discovery:
                         source, keyword, place = unit
                         run.current = f"{source} · {keyword} · {place}"
                         if source != jooble.SOURCE:
-                            db.merge(SourceLimit(source=source, available=now + 60))
+                            db.merge(SourceLimit(source=source, available=now + (3600 if source == "jobicy" else 60)))
                 if unit is None:
                     await asyncio.sleep(min(delay, 60))
                     continue
@@ -436,6 +440,13 @@ class Discovery:
                 cursor = saved.get(unit, {}).get("next_offset", 0)
                 provider_query = query.model_copy(update={"keyword": effective})
                 provider_query._page_offset = cursor
+                if source == "jobicy":
+                    with Session(self.engine) as db:
+                        provider_query._status_ids = [
+                            value for value in db.scalars(select(Job.external_id).where(
+                                Job.source == "jobicy", Job.external_id.is_not(None), ~Job.unavailable
+                            ).order_by(Job.availability_verified_at.asc(), Job.id).limit(100))
+                            if value and value.isdigit()]
                 self.logs.write("request_started", source=source, run=key, offset=cursor)
                 started = monotonic()
                 if source == jooble.SOURCE:
@@ -453,8 +464,18 @@ class Discovery:
                         gate.checked = time.time()
                         gate.last_error = response.get("error")
                         gate.available = gate.checked + max(
-                            60, response.get("cooldown", 60)
+                            3600 if source == "jobicy" else 60, response.get("cooldown", 60)
                         )
+                        if source == "jobicy":
+                            statuses = response.get("provider_statuses", {})
+                            for job in db.scalars(select(Job).where(Job.source == "jobicy",
+                                                                   Job.external_id.in_(statuses))):
+                                status = statuses[job.external_id]
+                                job.provider_status = status
+                                if status in {"closed", "active"} and job.availability_source != "owner":
+                                    record_evidence(job, closed=status == "closed", source=source)
+                                elif status == "unknown":
+                                    job.availability_verified_at = datetime.now(UTC).replace(tzinfo=None)
                         event(
                             db,
                             f"Discovery source {source} "

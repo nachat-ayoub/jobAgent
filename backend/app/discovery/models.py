@@ -31,6 +31,9 @@ class Job(Base):
     employer_canonical: Mapped[str | None] = mapped_column(index=True)
     requisition: Mapped[str | None] = mapped_column(index=True)
     duration_months: Mapped[int | None]
+    contract_kind: Mapped[str | None]
+    provider_status: Mapped[str | None]
+    provider_expires_at: Mapped[datetime | None]
     discovered_at: Mapped[datetime | None]
     enriched_at: Mapped[datetime | None]
     description_source: Mapped[str | None]
