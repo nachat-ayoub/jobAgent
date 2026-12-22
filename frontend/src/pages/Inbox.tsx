@@ -261,7 +261,7 @@ function Details({ mail, onReply }: { mail: Mail; onReply: (m: Mail, reply?: str
           Confirm classification and association
         </button>
         {!mail.suggested_broadcast_category && !["job_alert", "alert_confirmation", "newsletter", "promotion"].includes(mail.category) && <button disabled={suggest.isPending} onClick={() => suggest.mutate()}>
-          Suggest with local model
+          Suggest with local rules
         </button>}
         {!mail.suggested_broadcast_category && !["job_alert", "alert_confirmation", "newsletter", "promotion"].includes(mail.category) && <button onClick={() => onReply(mail)}>Prepare reply</button>}
         {mail.application_id && (

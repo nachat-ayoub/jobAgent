@@ -36,7 +36,7 @@ export function ProfileEditor({editor,sections,entries,onClose,onSave,busy,error
       fields:Object.fromEntries(Object.entries(fact.fields).filter(([,v])=>v.trim()))},
       editor.mode === "edit" ? editor.id : previous?.id)}}>
       <h2 id="editor-title">{editor.mode === "review" ? "Review imported information" : editor.mode === "edit" ? "Edit verified entry" : "Add verified entry"}</h2>
-      {editor.initial.section==="unassigned" && editor.mode==="review" && <button type="button" disabled={busy || suggesting} onClick={()=>void suggest()}>{suggesting?"Checking local model…":"Suggest field with Ollama"}</button>}
+      {editor.initial.section==="unassigned" && editor.mode==="review" && <button type="button" disabled={busy || suggesting} onClick={()=>void suggest()}>{suggesting?"Checking field label…":"Suggest field from label"}</button>}
       {hint && <p role="status">{hint}</p>}
       <label>Profile field<select value={fact.section} disabled={(editor.mode==="edit" && !languageEdit) || suggesting} required onChange={e=>setFact({...fact,section:e.target.value,fields:e.target.value==="programming" && fact.fields.level ? {details:fact.fields.level} : {}})}>
         {!spec && <option value="unassigned">Choose a field</option>}

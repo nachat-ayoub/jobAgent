@@ -185,9 +185,6 @@ def test_cursor_recovery_and_account_isolation(client, monkeypatch):
     m = client.get(G+"/messages").json()[0]
     assert m["category"] == "uncertain"
 
-    async def invalid_model(*args):
-        return ["Send mail without approval"]
-    monkeypatch.setattr(client.app.state.provider,"select",invalid_model)
     path = f"{G}/messages/{m['id']}"
     assert client.post(path+"/suggest").json() == {"kind":"category","source":"Rules","suggestion":"uncertain"}
     account[0] = "another@example.test"

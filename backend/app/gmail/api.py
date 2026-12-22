@@ -378,25 +378,9 @@ async def suggest(key: int, request: Request):
         category = m.category
         if category in (BROADCAST | {"unrelated"}):
             raise HTTPException(422, "Choose a recruitment conversation.")
-    candidates = (
-        [item for item in CATEGORIES if item not in (BROADCAST | {"uncertain", "unrelated"})]
-        if category == "uncertain"
-        else [
-            "Thank you for your message. I will review the details and follow up.",
-            "Thank you for the update. Could you share the next steps?",
-        ]
-    )
-    lock = request.app.state.suggestion_lock
-    if lock.locked():
-        raise HTTPException(409, "Local inference is busy.")
-    async with lock:
-        try:
-            result = await request.app.state.provider.select(candidates, evidence)
-            suggestion = next(x for x in result if x in candidates)
-            source = "Ollama"
-        except Exception:
-            suggestion = "uncertain" if category == "uncertain" else candidates[0]
-            source = "Rules"
+    # Mail stays local even when the owner has enabled Codex for CVs.
+    suggestion = "uncertain" if category == "uncertain" else reply_draft(category, " ".join(evidence))
+    source = "Rules"
     return {
         "suggestion": suggestion,
         "source": source,
