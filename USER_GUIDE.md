@@ -29,30 +29,34 @@ Open **My profile** in the sidebar. To unlock it, read the owner-only access key
 - **Review proposals.** Choose **Review**, check the field, edit the text or repository metadata and select **Save as verified**. A singleton field with an existing value shows that value and requires **Confirm replacement**. Filter the queue by category or review status and search proposed and verified values. Select proposals to preview and confirm a bulk rejection. Suggested cleanup previews equivalent verified facts and clearly invalid fragments. Unreviewed items survive restarts and contribute nothing to completeness. Repository evidence stays in Projects. Record skills and personal contributions separately.
 - **Remove data.** Removing a source PDF preserves its existing entries and proposals. **Delete entire profile** clears verified entries, pending proposals and stored PDFs together. Existing backups are independent copies.
 
-### Maintain a PROFILE.md file
+### Recommended: prepare your profile with JSON
 
-1. Open **My profile → Import & review → Import Markdown → Download PROFILE.md template**. Save your working copy outside the repository or in the ignored `data/` directory. The template has a heading for every profile field. Fill in the values you know and leave other fields blank. Repeat the Value field and its details for each additional entry.
-2. Choose a UTF-8 `.md` or `.txt` file up to 2 MiB. The parser accepts section headings, entry subheadings, numbered or bulleted lists and labeled fields. It supports up to 6000 characters per field and 500 pending entries. The upload stages proposals and retains their source filename. The original Markdown file stays on your device.
-3. Review entries individually or choose **Approve all ready proposals** and confirm the count. This operates across the entire pending queue. Equivalent facts against verified or pending entries and repetitions within the upload are skipped. Common bilingual labels and technology aliases are recognized. Partial evidence, competing proposals, changed verified values and incomplete entries need individual review. Review the previous value and its details before confirming a replacement.
-4. For unclassified excerpts, **Suggest field from label** checks known field headings locally. Confirm the destination yourself.
-5. Choose **Verified profile → Export profile as Markdown** to download current verified facts. Exported field values use indented literal text so nested lists, README headings and multiline answers survive reimport. Edit your copy and import it again to review changes. Removing a line from the file leaves the stored entry intact. Use the dashboard's delete action for removals.
+1. Open **My profile → Import & review → Import a JSON profile**. Click **Copy ChatGPT prompt** and paste it into ChatGPT with your master CV. Answer its questions about missing dates, experience, personal contributions, preferences and other information; omit anything you cannot confirm. The prompt contains the profile field catalog, not your personal data. The **Download JSON schema** button provides the same format for validation or manual editing.
+2. Download the resulting `PROFILE.json` file. Keep it outside the public source repository and do not include credentials. The UTF-8 JSON file uses version `1`, at most 500 facts and at most 2 MiB. Every fact contains the section key, string value, and an object of optional nonempty string fields. Unknown section/field keys, malformed types, duplicate object keys, and unsupported versions are rejected before any records change.
+3. Choose **Choose JSON profile file**. JobAgent validates the complete file locally and previews its new facts and exact matches to pending facts from earlier imports. Verified duplicates and repeated facts in the same file are skipped. No verified facts are changed yet.
+4. After checking the preview, click **Confirm and save ... ready facts** to verify all ready facts in this file (including exact pending matches shown in the preview) in one step. The button does not affect unrelated pending proposals or overwrite verified facts. Conflicts, partial evidence and incomplete entries remain in the review queue for individual review. If the profile changes between preview and confirmation, upload the file again to refresh the preview.
+5. Continue reviewing conflicts and any missing fields. You can update and import the JSON again as your profile evolves. Omitting a fact from the file does not delete it from the workspace.
 
-A structured project entry can use this layout:
+Example structure (fictional example, not a candidate fact):
 
-```markdown
-## Projects
-### Example project
-- Description: A synthetic project for demonstrating the file format.
-- Academic or personal: Academic
-#### Implemented features
-- CSV import
-- Search and filtering
-#### Responsibilities
-- Implemented input validation
-#### Technologies
-- Python
-- SQLite
+```json
+{
+  "version": 1,
+  "facts": [
+    {
+      "section": "project",
+      "value": "Example project",
+      "fields": {
+        "kind": "Academic",
+        "responsibilities": "Implemented input validation",
+        "technologies": "Python, SQLite"
+      }
+    }
+  ]
+}
 ```
+
+The previous Markdown import is still supported by the protected `/api/profile/imports/markdown` API for compatibility, and **Verified profile → Export profile as Markdown** remains available. Markdown exports use literal blocks for values. The API's `/markdown/template` path provides its original template. The dashboard now recommends JSON for new structured imports. PDF and public GitHub imports remain unchanged. For unclassified excerpts from any import, **Suggest field from label** checks local heading aliases.
 
 ### Profile API and local storage
 

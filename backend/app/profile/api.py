@@ -1,4 +1,5 @@
 import asyncio
+import json
 from hmac import compare_digest, digest
 import secrets
 from pathlib import Path
@@ -14,6 +15,7 @@ from app.profile import localization as wording, store
 from app.profile.reference import Comparison, compare
 from app.profile.imports import PDF_LIMIT, github_candidates, pdf_candidates
 from app.profile.markdown import MARKDOWN_LIMIT, markdown_document, parse_markdown
+from app.profile.json_profile import JSON_LIMIT, parse_profile_json, profile_json_schema
 from app.profile.suggestion import Suggestion, suggest_section
 from app.profile.models import CV, Master
 from app.profile.schema import Approve, CATALOG, GithubInput, Reject, RejectionPreview, Save, Snapshot
@@ -199,6 +201,38 @@ async def import_markdown(request: Request):
             raise HTTPException(422, "Fill in at least one profile entry")
         with store.change(request.app.state.engine, "Markdown import reviewed for duplicates") as db:
             return store.stage_unique(db, proposals)
+
+
+@router.get("/json/schema")
+def json_schema():
+    return Response(json.dumps(profile_json_schema(), indent=2), media_type="application/schema+json",
+                    headers={"Content-Disposition": 'attachment; filename="profile.schema.json"',
+                             "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/imports/json", status_code=201)
+async def import_json(request: Request):
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(415, "Upload a JSON profile using application/json")
+    name = unquote(request.headers.get("x-profile-name", "PROFILE.json"))
+    if (not name.isprintable() or len(name) > 150 or "/" in name or "\\" in name
+            or Path(name).suffix.lower() != ".json"):
+        raise HTTPException(422, "Choose a .json file")
+    lock = request.app.state.import_lock
+    if lock.locked():
+        raise HTTPException(409, "Another import is running")
+    async with lock:
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > JSON_LIMIT:
+                raise HTTPException(413, "Maximum JSON size is 2 MiB")
+            data.extend(chunk)
+        try:
+            rows = await asyncio.to_thread(parse_profile_json, bytes(data), name)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        with store.change(request.app.state.engine, "JSON profile import ready for review") as db:
+            return store.stage_json(db, rows)
 
 
 @router.post("/proposals/approve", status_code=204)

@@ -46,7 +46,10 @@ it("requests approval for only the ready proposals at the reviewed revision",asy
   try {
     mount()
     fireEvent.click(await screen.findByRole("button",{name:/Import & review/}))
-    expect(screen.getByLabelText("Choose Markdown or text file")).toBeTruthy()
+    expect(screen.getByLabelText("Choose JSON profile file")).toBeTruthy()
+    expect(screen.getByLabelText("Choose PDF")).toBeTruthy()
+    expect(screen.getByLabelText("GitHub username or repository")).toBeTruthy()
+    expect(screen.queryByLabelText("Choose Markdown or text file")).toBeNull()
     fireEvent.click(screen.getByRole("button",{name:"Approve all ready proposals (1)"}))
     expect(await screen.findByText("Ready proposals approved")).toBeTruthy()
     expect(posts).toEqual([{ids:[1],revision:8}])

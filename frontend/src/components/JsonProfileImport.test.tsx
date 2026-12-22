@@ -1,0 +1,78 @@
+import { afterEach, expect, it, vi } from "vitest"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { useState } from "react"
+import { JsonProfileImport } from "./JsonProfileImport"
+import type { Section } from "@/lib/profile"
+
+const sections: Section[] = [
+  {key: "skill", label: "Technical skill", group: "Skills", multiple: true, fields: {details: "Context"}},
+  {key: "name", label: "Full name", group: "Identity", multiple: false, fields: {}},
+  {key: "answer", label: "Screening question", group: "Screening", multiple: true, fields: {answer: "Verified answer"}},
+]
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+it("copies the visible prompt without calling any network endpoint", async () => {
+  const copied = vi.fn().mockResolvedValue(undefined)
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: copied}})
+  const perform = vi.fn()
+  try {
+    render(<JsonProfileImport busy={false} revision={0} sections={sections} perform={perform}/>)
+    fireEvent.click(screen.getByRole("button", {name: "Copy ChatGPT prompt"}))
+    await waitFor(() => expect(copied).toHaveBeenCalledWith(
+      (screen.getByLabelText("ChatGPT profile prompt") as HTMLTextAreaElement).value
+    ))
+    expect(await screen.findByText(/Prompt copied/)).toBeTruthy()
+    expect(perform).not.toHaveBeenCalled()
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original)
+    else Reflect.deleteProperty(navigator, "clipboard")
+  }
+})
+
+it("uploads first, previews matched pending facts, and confirms only ready IDs from the file", async () => {
+  const posts: {path: string; body: unknown}[] = []
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    if (url.endsWith("/imports/json")) {
+      posts.push({path: url, body: opts.body})
+      expect(opts.headers).toHaveProperty("Content-Type", "application/json")
+      return Response.json({revision: 8, duplicates: 1, matched_pending: [23], proposals: [
+        {id: 23, section: "skill", value: "Python", fields: {}, source: "prior.pdf", status: "ready"},
+        {id: 41, section: "skill", value: "Git", fields: {}, source: "PROFILE.json", status: "ready"},
+        {id: 42, section: "name", value: "Conflicting Name", fields: {}, source: "PROFILE.json", status: "conflict"},
+      ]}, {status: 201})
+    }
+    posts.push({path: url, body: JSON.parse(String(opts.body))})
+    return new Response(null, {status: 204})
+  })
+  function Wrapper() {
+    const [revision, setRevision] = useState(7)
+    const [notice, setNotice] = useState("")
+    return <><JsonProfileImport busy={false} revision={revision} sections={sections}
+      perform={async (work) => {setNotice(await work() ?? ""); setRevision(prev => prev + 1)}}/>
+      <p>{notice}</p></>
+  }
+  render(<Wrapper/>)
+  const file = new File(['{"version":1,"facts":[]}'], "PROFILE.json", {type: "application/json"})
+  fireEvent.change(screen.getByLabelText("Choose JSON profile file"), {target: {files: [file]}})
+  expect(await screen.findByText("2 ready")).toBeTruthy()
+  expect(screen.getByText("1 existing pending matches")).toBeTruthy()
+  expect(screen.getByText("Existing pending match")).toBeTruthy()
+  expect(screen.getByText("Conflicting Name")).toBeTruthy()
+  expect(posts).toEqual([{path: "/api/profile/imports/json", body: file}])
+  fireEvent.click(screen.getByRole("button", {name: "Confirm and save 2 ready facts"}))
+  expect(await screen.findByText("2 facts verified. 1 still need review in the queue.")).toBeTruthy()
+  expect(posts[1]).toEqual({path: "/api/profile/proposals/approve", body: {revision: 8, ids: [23, 41]}})
+})
+
+it("does not approve a stale import preview", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({revision: 4, duplicates: 0, matched_pending: [], proposals: [
+    {id: 1, section: "skill", value: "Git", fields: {}, source: "PROFILE.json", status: "ready"},
+  ]}, {status: 201}))
+  render(<JsonProfileImport busy={false} revision={5} sections={sections} perform={async work => { await work() }}/>)
+  fireEvent.change(screen.getByLabelText("Choose JSON profile file"), {target: {files: [new File(["{}"], "PROFILE.json")]}})
+  const button = await screen.findByRole("button", {name: "Confirm and save 1 ready fact"}) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  expect(screen.getByRole("alert").textContent).toContain("profile changed")
+})

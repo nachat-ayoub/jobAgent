@@ -86,7 +86,7 @@ Open **My profile**. To unlock it, read the access key locally from `data/profil
 - Projects, technologies and your individual contributions
 - Languages, preferences and internship availability
 
-Review imported facts before approving them. For team projects, identify your personal work and the functionality built by the team. Mark coursework and AI-assisted development accurately. Use **Localization** to review and approve the French and English wording used in application documents. [Profile imports, Markdown and source CVs](USER_GUIDE.md#professional-profile) · [Localization review](USER_GUIDE.md#review-proposed-french-and-english-wording)
+Review imported facts before approving them. For team projects, identify your personal work and the functionality built by the team. Mark coursework and AI-assisted development accurately. Use **Localization** to review and approve the French and English wording used in application documents. [Guided JSON profile import and source CVs](USER_GUIDE.md#professional-profile) · [Localization review](USER_GUIDE.md#review-proposed-french-and-english-wording)
 
 ### 2. Set up internship discovery
 

@@ -7,7 +7,7 @@ import { CheckCheck, FileText, Github, LockKeyhole, Plus } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Badge, Skeleton } from "@/components/ui/workspace"
 import { LocalizationReview } from "@/components/LocalizationReview"
-import { MarkdownImport } from "@/components/MarkdownImport"
+import { JsonProfileImport } from "@/components/JsonProfileImport"
 import { ProfileReviewQueue } from "@/components/ProfileReviewQueue"
 import { ProfileEditor, type Editing } from "@/components/ProfileEditor"
 import { downloadProfileFile, loadProfile, profileRequest, ProfileError, type ProfileItem } from "@/lib/profile"
@@ -144,6 +144,7 @@ export function Profile() {
         focusId={Number(location.hash.match(/^#localization-(\d+)$/)?.[1]) || undefined} onSaved={() => {
         void client.invalidateQueries({queryKey:["profile"]})
       }} /> : <>
+      <JsonProfileImport busy={busy} revision={revision} sections={sections} perform={perform}/>
       <ProfileReviewQueue data={data} sections={sections} busy={busy} perform={perform} edit={item=>open(item,"review")}/>
       <Card className="panel"><h2>Reference CVs</h2>
         <p>Compare the French and English PDFs in the private reference-cvs folder with verified entries.</p>
@@ -180,7 +181,7 @@ export function Profile() {
           await profileRequest("/imports/github",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target})})
           setTarget("")
         },"GitHub import ready for review")}}><label>GitHub username or repository<Input required maxLength={180} value={target} onChange={e=>setTarget(e.target.value)}/></label><Button disabled={busy}>Import for review</Button></form>
-      </Card><MarkdownImport busy={busy} perform={perform}/></div>
+      </Card></div>
       <Card className="panel"><h2>Local project suggestion</h2>
         <p>Stage JobAgent’s project scope and technologies. Record your own responsibilities during review.</p>
         <Button disabled={busy} onClick={()=>void perform(async()=>{
