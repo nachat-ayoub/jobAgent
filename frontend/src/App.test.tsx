@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import App from "./App"
 
-afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme; vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme; delete document.documentElement.dataset.preset; vi.unstubAllGlobals() })
 function mount(ready: boolean) {
   vi.stubGlobal("WebSocket", class {close() {}})
   vi.stubGlobal("fetch", async (url:string) => (url.includes("/profile")) ? Response.json({detail:"Locked"},{status:401}) : Response.json(url.includes("health")

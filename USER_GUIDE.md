@@ -19,6 +19,18 @@ Setup installs the locked dependencies. Development startup applies pending migr
 
 SQLite lives in data/ by default. Copy .env.example to .env to set a private data location. Treat .env as a trusted local shell file. Keep backups of the data directory with the services stopped. The development launcher is intended for a single local user.
 
+## Appearance
+
+Open **Settings & integrations → Appearance**. Choose Catppuccin (the default),
+Graphite, Twitter, or Amethyst Haze from the illustrated theme cards, then
+choose **Light** or **Dark**. The header sun/moon button changes the same color
+mode without changing your selected palette. Changes apply immediately, require
+no profile unlock or network request, and are remembered in the current
+browser. They do not affect your private data, generated CVs or backend settings.
+
+Developers can add or replace a local TweakCN palette by following the
+[preset instructions](frontend/src/themes/README.md).
+
 ## Professional profile
 
 Open **My profile** in the sidebar. To unlock it, read the owner-only access key locally with `cat data/profile.key` from the project root. When using JOBAGENT_DATA_DIR, read profile.key there instead. Paste it into the password field. The browser keeps an HTTP-only session cookie. Use **Lock profile** when finished. This revokes the dashboard session across tabs and clears cached data in the locking tab. Close other tabs that still display private information. Restarting the backend requires unlocking again.
