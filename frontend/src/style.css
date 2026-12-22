@@ -6,7 +6,7 @@
 /* Semantic layout mappings are independent of the selected TweakCN palette. */
 :root {
   --space: 16px;
-  --scroll-track: var(--muted); --scroll-thumb: var(--muted-foreground);
+  --scroll-thumb: var(--muted-foreground);
   --warning: #815110;
   --warning-bg: color-mix(in srgb,var(--warning) 10%,var(--card));
   --success: #28751e;
@@ -66,15 +66,20 @@
   --radius-xl: calc(var(--radius) + 5px);
 }
 
-/* Native scrolling remains keyboard-accessible in both themes. Apply to
-   every scroll container, including overlays, tables, sidebar, and dialogs. */
-html, * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 8px; }
-::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 2px solid var(--scroll-track); border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: var(--primary); }
-::-webkit-scrollbar-corner { background: var(--scroll-track); }
-@media (forced-colors: active) { html, * { scrollbar-color: auto; } }
+/* Native scrolling stays keyboard-accessible in every scroll container.
+   Chromium ignores scrollbar pseudo styles when the standard properties
+   are non-auto, so use them only as the Firefox/other-browser fallback.
+   Preserve OS defaults in forced-colors accessibility mode. */
+@media (forced-colors: none) {
+  html, * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+  @supports selector(::-webkit-scrollbar) {
+    html, * { scrollbar-width: auto; scrollbar-color: auto; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--primary); }
+  }
+}
 
 * {box-sizing:border-box} body {margin:0} @layer base { a { color: inherit; text-decoration:none; } } button,a {touch-action:manipulation} button {cursor:pointer}
 :focus-visible {outline:3px solid var(--focus);outline-offset:3px}
