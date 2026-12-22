@@ -84,3 +84,58 @@ it.each(["codex", "ollama"])("requests one %s selection and waits for review", a
   expect(await screen.findByText("Edit CV content")).toBeDefined()
   expect(posts).toEqual([`/api/profile/documents/${provider}-draft`])
 })
+
+it("copies only the exact saved tailored CV version on explicit click, with a manual fallback", async () => {
+  const docs = [
+    { id: 7, version: 2, kind: "cv", language: "en", job_id: 9 },
+    { id: 6, version: 1, kind: "cv", language: "en", job_id: 9 },
+    { id: 5, version: 1, kind: "cv", language: "en", job_id: null },
+  ]
+  const calls: string[] = []
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL")
+  const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL")
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: {writeText} })
+  Object.defineProperty(URL, "createObjectURL", {configurable: true, value: vi.fn(() => "blob:synthetic")})
+  Object.defineProperty(URL, "revokeObjectURL", {configurable: true, value: vi.fn()})
+  try {
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("review-prompt")) {
+        calls.push(url)
+        return Response.json({prompt: "Review prompt for saved version " + (url.includes("/6/") ? "1" : "2")})
+      }
+      if (url.endsWith("/file")) return new Response("PDF")
+      if (url.includes("/discovery/jobs")) return Response.json({items: []})
+      return Response.json(url.endsWith("/documents") ? docs : {})
+    })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter><CVStudio /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const previews = await screen.findAllByRole("button", {name: "Preview"})
+    fireEvent.click(previews[0])
+    const copy = await screen.findByRole("button", {name: "Copy CV review prompt"})
+    expect(calls).toEqual([])
+    fireEvent.click(copy)
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Review prompt for saved version 2"))
+    expect(calls).toEqual(["/api/profile/documents/7/review-prompt"])
+    fireEvent.click(previews[1])
+    writeText.mockRejectedValueOnce(new Error("denied"))
+    fireEvent.click(await screen.findByRole("button", {name: "Copy CV review prompt"}))
+    const manual = await screen.findByLabelText("CV review prompt") as HTMLTextAreaElement
+    expect(manual.value).toBe("Review prompt for saved version 1")
+    expect(calls).toEqual(["/api/profile/documents/7/review-prompt", "/api/profile/documents/6/review-prompt"])
+    fireEvent.click(previews[2])
+    expect(screen.queryByRole("button", {name: "Copy CV review prompt"})).toBeNull()
+  } finally {
+    cleanup()
+    if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard)
+    else Reflect.deleteProperty(navigator, "clipboard")
+    if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate)
+    else Reflect.deleteProperty(URL, "createObjectURL")
+    if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke)
+    else Reflect.deleteProperty(URL, "revokeObjectURL")
+  }
+})

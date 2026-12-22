@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { Copy } from "lucide-react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
@@ -44,6 +45,51 @@ function ErrorMessage({ error }: { error: Error }) {
       )}
     </p>
   )
+}
+
+function CopyCVReview({doc}: {doc: Document}) {
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState("")
+  const [error, fail] = useState<Error>()
+  const [manual, setManual] = useState("")
+  const promptRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (manual) {
+      promptRef.current?.focus()
+      promptRef.current?.select()
+    }
+  }, [manual])
+
+  async function copy() {
+    setBusy(true)
+    setStatus("")
+    fail(undefined)
+    setManual("")
+    try {
+      const response = await profileRequest("/documents/" + doc.id + "/review-prompt")
+      const {prompt} = await response.json() as {prompt: string}
+      if (!prompt?.trim()) throw new Error("Review prompt unavailable.")
+      try {
+        await navigator.clipboard.writeText(prompt)
+        setStatus("Copied. Review the text before pasting it into ChatGPT.")
+      } catch {
+        setManual(prompt)
+        setStatus("Clipboard unavailable. The prompt is selected; copy it manually.")
+      }
+    } catch (e) {
+      fail(e instanceof Error ? e : new Error("Could not prepare the review prompt."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="cv-review-prompt space-y-2">
+    <p>Evaluate this saved CV against its job in ChatGPT. Copies the extracted CV body, saved posting and relevant verified professional facts. The contact header is omitted and common contact details and credentials are redacted. Review the copied text before sharing. Nothing is sent automatically.</p>
+    <Button type="button" disabled={busy} onClick={() => void copy()}><Copy size={16} aria-hidden="true"/>{busy ? "Preparing review prompt…" : "Copy CV review prompt"}</Button>
+    {status && <p role="status">{status}</p>}
+    {error && <ErrorMessage error={error}/>}
+    {manual && <label>CV review prompt<Textarea ref={promptRef} readOnly rows={8} value={manual}/></label>}
+  </section>
 }
 
 function Preview({ doc, pdf = doc.kind === "cv" }: { doc: Document; pdf?: boolean }) {
@@ -88,6 +134,7 @@ function Preview({ doc, pdf = doc.kind === "cv" }: { doc: Document; pdf?: boolea
       <h3>
         {doc.kind.toUpperCase()} · {doc.language.toUpperCase()} · Version {doc.version}
       </h3>
+      {doc.kind === "cv" && doc.job_id !== null && <CopyCVReview key={doc.id} doc={doc}/>}
       {error ? (
         <ErrorMessage error={error} />
       ) : !preview ? (
