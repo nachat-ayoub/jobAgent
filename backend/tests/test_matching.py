@@ -57,10 +57,12 @@ def test_matching_lifecycle(client):
         client.get(BASE + "/jobs?sort=match_score").json()["items"][0]["match_score"]
         == a["score"]
     )
+    assert client.get(BASE + "/agent").json()["connection"] == "Ready"
+    client.post(BASE + "/agent/provider", json={"provider": "codex"}).raise_for_status()
     assert client.get(BASE + "/agent").json()["connection"] == "Connected"
     save(client, "skill", "Docker")
     assert client.get(path).json()["analysis"] is None
-    assert analyze()["score"] > a["score"]
+    assert analyze()["score"] > a["score"] and provider.calls == 0
 
 
 def test_strict_model_selection():
