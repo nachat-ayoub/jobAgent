@@ -41,6 +41,8 @@ Jooble uses a dedicated short-lived HTTPS worker with a 20-second wall deadline.
 
 Owner enrichment stores the supplied public HTTPS link without requesting it. Confirmed employer text updates effective evidence while keeping the provider original. Separate nullable timestamps store publication, discovery, Jooble update and last observation. No automatic Workday retrieval or Jooble redirect following is configured.
 
+Source modes are persisted in the migrated SQLite workspace and checked by the discovery runner before dispatch. Disabled and paused sources are skipped while saved presets and completed records remain unchanged. Detailed diagnostics use owner-only, five-segment rotating files outside SQLite and Git; the default aggregate file cap is 50 MB. Events record identifiers, fixed failure classes, timing and counts rather than untrusted or identifying request content. Diagnostic storage failures do not stop discovery.
+
 ## Matching
 
 The matching API uses the protected discovery namespace. It reads only matching-related sections through verified_entries and evaluates normalized posting text locally. Matching uses deterministic structured parsing and scoped evidence comparison. Manual and scheduled assessments never invoke a model. The protected provider preference selects Codex, Ollama or deterministic templates. CV Studio serializes explicit selection requests, enforces the active provider and validates returned IDs against the submitted verified subset. Codex caches validated IDs in private workspace storage and limits attempts per UTC day. See [provider design](CODEX_CV.md).

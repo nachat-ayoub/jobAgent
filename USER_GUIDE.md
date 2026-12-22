@@ -78,6 +78,12 @@ Unlock **My profile**, then open **Internship discovery**. Enter one keyword and
 | Jooble Morocco | Optional official API with a country-specific key. [Setup and connection test](#jooble-morocco) |
 | HelloWork | Optional JobSpy parser. Enable `JOBAGENT_HELLOWORK_LICENSED` only with permission covering automated access. Cards may omit descriptions. |
 
+### Source controls and discovery logs
+
+Each automatic source in **Configure search** has an independent **Source status**. Active sources are eligible for searches; paused and disabled sources are skipped in both manual and scheduled searches without deleting existing jobs or saved presets. Paused is intended for temporary withholding, disabled for opting out. Changing either to active resumes eligibility. A request dispatched before the mode changed can finish; no subsequent request is started for that source while it remains paused or disabled. Existing provider authorization, cooldowns, and configured request limits still apply.
+
+Open **Discovery logs → View logs** to inspect recent search start/finish, request duration, retry, failure category, row counts, filtering and source-control events. Logs intentionally contain event metadata rather than job descriptions, query text, credentials or raw provider diagnostics. The local workspace stores a maximum of five rotating JSONL files, 10 MB each by default. Set `JOBAGENT_DISCOVERY_LOG_MB` in the ignored `.env` to a total cap from 5 to 100 MB; the default is 50 MB. Old segments are deleted on rotation. Log cleanup doesn't delete jobs, application records or CVs. Logs are excluded from the backup snapshot and Git.
+
 ### Jooble Morocco
 
 Jooble is optional and stays out of default searches. Check the grant accompanying your Morocco API key before installation. The public guide describes search, display and field extraction. It does not specify a retention period or grant for local analysis, scheduled storage and private Telegram delivery. Enable the provider only if your grant covers the uses you plan to enable and the workspace’s local retention. JobAgent currently keeps saved excerpts alongside the opportunity record. [Morocco API portal](https://ma.jooble.org/api/about) · [Connection guide and API terms notice](https://help.jooble.org/en/support/solutions/articles/60000922689-how-to-connect-to-the-jooble-rest-api)

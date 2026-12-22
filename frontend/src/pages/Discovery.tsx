@@ -291,6 +291,7 @@ function SearchForm({
     refetchInterval: running ? 2000 : 15000,
   })
   const client = useQueryClient()
+  const mode = useAction()
   const probe = useMutation({
     mutationFn: () => discover<{ok: boolean; error: string | null}>("/sources/jooble/test", {}),
     onSettled: () => client.invalidateQueries({ queryKey: ["discovery", "sources"] }),
@@ -404,7 +405,7 @@ function SearchForm({
                 <label className="source-check">
                   <input
                     type="checkbox"
-                    disabled={!form.sources.includes(k) && (wait > 0 || state?.configured === false)}
+                    disabled={!form.sources.includes(k) && (wait > 0 || state?.configured === false || state?.mode === "disabled" || state?.mode === "paused")}
                     checked={form.sources.includes(k)}
                     onChange={(e) =>
                       update(
@@ -422,18 +423,27 @@ function SearchForm({
                           : state
                             ? "No requests recorded"
                             : "Status unavailable")}
+                      {state?.checked ? ` · Last checked ${new Date(state.checked * 1000).toLocaleString()}` : ""}
                       {wait > 0 && ` · Available in ${Math.floor(wait / 60)}m ${wait % 60}s`}
                     </small>
                   </span>
                 </label>
+                <label>Source status
+                  <select aria-label={name + " status"} disabled={!state || mode.isPending}
+                    value={state?.mode ?? "active"} onChange={e => mode.mutate({ path: "/sources/" + k + "/mode", body: { mode: e.target.value } })}>
+                    <option value="active">Active</option>
+                    <option value="paused">Paused</option>
+                    <option value="disabled">Disabled</option>
+                  </select>
+                </label>
                 {k === "jooble" && <div className="toolbar">
                   {state?.budget !== undefined && <small>{state.used ?? 0}/{state.budget} requests used · Resets at midnight UTC</small>}
-                  <button type="button" disabled={!state?.configured || running || probe.isPending || wait > 0 || (state.used ?? 0) >= (state.budget ?? 0)}
+                  <button type="button" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || probe.isPending || wait > 0 || (state.used ?? 0) >= (state.budget ?? 0)}
                     onClick={() => probe.mutate()}>{probe.isPending ? "Testing…" : "Test Jooble connection"}</button>
                   {probe.data && <small role="status">{probe.data.ok ? "Jooble responded. No listings saved by this test." : probe.data.error}</small>}
                   {probe.error && <Failure error={probe.error} />}
                 </div>}
-                {wait > 0 && state?.configured !== false && !form.sources.includes(k) && (
+                {wait > 0 && state?.configured !== false && state?.mode !== "paused" && state?.mode !== "disabled" && !form.sources.includes(k) && (
                   <button type="button" onClick={() => update("sources", [...form.sources, k])}>
                     Queue {name} when available
                   </button>
@@ -443,6 +453,8 @@ function SearchForm({
           })}
         </fieldset>
         {states.error && <Failure error={states.error} />}
+        {mode.error && <Failure error={mode.error} />}
+        <p className="empty-copy">Paused and disabled sources are skipped in manual and scheduled searches. An already dispatched request may finish. Saved search selections are retained.</p>
         <p>
           {terms.length * places.length * form.sources.length} possible query combinations. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
         </p>
@@ -690,6 +702,45 @@ function ListingActions({ job, action, disabled }: { job: Listing; action: Retur
   </div>
 }
 
+type DiscoveryLog = {
+  time: string; event: string; source?: string | null; run?: number | null;
+  status?: string; duration_ms?: number; rows?: number; added?: number; seen?: number;
+  existing?: number; filtered?: number; planned?: number; offset?: number;
+}
+function DiscoveryLogs({ sources }: { sources: Record<string, string> }) {
+  const [open, setOpen] = useState(false)
+  const [source, setSource] = useState("")
+  const logs = useQuery({
+    queryKey: ["discovery", "logs", source],
+    queryFn: () => discover<{ entries: DiscoveryLog[]; cap_bytes: number; available: boolean }>(
+      "/logs?" + new URLSearchParams({ ...(source ? { source } : {}), limit: "100" })),
+    enabled: open, refetchInterval: open ? 5000 : false, retry: false,
+  })
+  return <Card className="panel">
+    <SectionHeader title="Discovery logs" description="Detailed request events and errors, stored locally with automatic rotation."
+      action={<button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide logs" : "View logs"}</button>} />
+    {open && <>
+      <div className="toolbar"><label>Log source <select value={source} onChange={e => setSource(e.target.value)}>
+        <option value="">All sources</option>{Object.entries(sources).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </select></label><button onClick={() => logs.refetch()}>Refresh logs</button></div>
+      {logs.error && <Failure error={logs.error} />}
+      {!logs.data && !logs.error && <Skeleton label="Loading discovery logs" />}
+      {logs.data && <><p>Storage cap: {Math.round(logs.data.cap_bytes / 1000000)} MB across five rotating files.</p>
+        {!logs.data.available ? <p role="alert">Discovery logs are unavailable.</p> : logs.data.entries.length === 0 ? <p>No events recorded yet.</p> :
+          <div className="table-scroll"><table><thead><tr><th>Time</th><th>Source</th><th>Run</th><th>Event</th><th>Details</th></tr></thead>
+            <tbody>{logs.data.entries.map((entry, index) => <tr key={entry.time + index}>
+              <td>{new Date(entry.time).toLocaleString()}</td><td>{entry.source ? sourceName(entry.source) : "All"}</td>
+              <td>{entry.run ?? "—"}</td><td>{entry.event.replaceAll("_", " ")}</td>
+              <td>{[entry.status?.replaceAll("_", " "), entry.duration_ms != null ? entry.duration_ms + " ms" : null,
+                entry.rows != null ? entry.rows + " rows" : null, entry.seen != null ? entry.seen + " seen" : null,
+                entry.added != null ? entry.added + " added" : null, entry.existing != null ? entry.existing + " existing" : null,
+                entry.filtered != null ? entry.filtered + " filtered" : null, entry.planned != null ? entry.planned + " planned" : null,
+                entry.offset != null ? "offset " + entry.offset : null].filter(Boolean).join(" · ")}</td>
+            </tr>)}</tbody></table></div>}</>}
+    </>}
+  </Card>
+}
+
 export function Discovery() {
   const [routeParams] = useSearchParams()
   const importFromAlert = routeParams.get("import") === "alert"
@@ -754,6 +805,7 @@ export function Discovery() {
     <div className="profile discovery">
       {importFromAlert && <ManualImport key="alert" expanded />}
       <SearchForm settings={settings.data} running={!!active} onStart={() => setHistory(1)} />
+      <DiscoveryLogs sources={settings.data.sources} />
       <OtherSources />
       {!importFromAlert && <ManualImport />}
       {active && <Card className="panel search-progress">

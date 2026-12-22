@@ -199,3 +199,36 @@ it("switches the CV provider in Settings without starting inference", async () =
   expect(await screen.findByText(/Uses local rules and templates/)).toBeDefined()
   expect(posts).toEqual(Array(2).fill("/api/profile/discovery/agent/provider"))
 })
+
+it("persists a source mode and displays bounded discovery logs", async () => {
+  let mode = "active"
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (url.endsWith("/sources/alten/mode") && options.method === "POST") {
+      mode = JSON.parse(String(options.body)).mode
+      return Response.json({ source: "alten", mode })
+    }
+    if (url.endsWith("/config")) return Response.json({
+      defaults: { keyword: "stage", location: "Morocco", sources: ["alten"], days: 7, months: 0,
+        limit: 2, kind: "internship", skill: "" },
+      previous: null, sources: { alten: "ALTEN" }, locations: [], keywords: [], skills: [],
+    })
+    if (url.endsWith("/sources")) return Response.json({
+      alten: { mode, available: 0, checked: null, error: null },
+    })
+    if (url.includes("/logs?")) return Response.json({
+      cap_bytes: 50000000, available: true,
+      entries: [{ time: "2026-12-22T10:00:00Z", event: "request_finished", source: "alten", run: 7, status: "rate_limit", rows: 0 }],
+    })
+    if (url.includes("/jobs?")) return Response.json({ items: [], total: 0 })
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+  const select = await screen.findByLabelText("ALTEN status")
+  await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false))
+  fireEvent.change(select, { target: { value: "paused" } })
+  await waitFor(() => expect((select as HTMLSelectElement).value).toBe("paused"))
+  expect(mode).toBe("paused")
+  fireEvent.click(screen.getByRole("button", { name: "View logs" }))
+  expect(await screen.findByText(/Storage cap: 50 MB/)).toBeTruthy()
+  expect(await screen.findByText(/rate limit · 0 rows/)).toBeTruthy()
+})
