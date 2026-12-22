@@ -78,9 +78,10 @@ export function Applications() {
   })
   const rows = list.data?.items ?? []
   return (
-    <Card className="panel profile discovery">
+    <Card className="panel profile discovery application-workspace">
       <SectionHeader title="Application pipeline" description="Follow each opportunity from preparation to your last update." />
-      <div className="toolbar segmented">
+      {!!rows.length && <div className="application-summary" aria-label="Application status on this page">{Object.entries(stages).map(([key,label]) => <Button variant="ghost" key={key} type="button" onClick={()=>{filter(status===key ? "" : key);next(undefined)}} aria-pressed={status===key}><span>{label}</span><b>{rows.filter(row=>row.status===key).length}</b></Button>)}</div>}
+      <div className="application-toolbar"><div className="toolbar segmented">
         <Button aria-pressed={mode === "table"} onClick={() => setMode("table")}>
           Table
         </Button>
@@ -118,6 +119,7 @@ export function Applications() {
           </NativeSelect>
         </label>
       </div>
+</div>
       {list.error ? (
         <Failure error={list.error} />
       ) : list.isPending ? (
