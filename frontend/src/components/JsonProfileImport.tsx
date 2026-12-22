@@ -124,8 +124,10 @@ export function JsonProfileImport({busy, revision, sections, perform}: Props) {
               </article>
             })}
           </div> : <p>No new or matching pending facts. Everything in this file is already verified.</p>}
-          {stale && <p role="alert">The profile changed since this preview. Upload the file again to refresh the review.</p>}
-          {ready.length > 0 && <Button className="primary" type="button" disabled={busy || stale} onClick={approve}>Confirm and save {ready.length} ready {ready.length === 1 ? "fact" : "facts"}</Button>}
+          {(stale || ready.length > 0) && <div className="mt-3 grid justify-items-start gap-3">
+            {stale && <p role="alert" className="m-0 w-full">The profile changed since this preview. Upload the file again to refresh the review.</p>}
+            {ready.length > 0 && <Button className="primary" type="button" disabled={busy || stale} onClick={approve}>Confirm and save {ready.length} ready {ready.length === 1 ? "fact" : "facts"}</Button>}
+          </div>}
         </section>}
       </li>
     </ol>
