@@ -33,6 +33,8 @@ Matching uses structured candidate evidence and deterministic rules. Only an exp
 
 ## Getting started
 
+For a step-by-step local installation, profile setup and optional account connections, see [LOCAL_SETUP.md](LOCAL_SETUP.md).
+
 ### 1. Prerequisites
 
 The production service was developed for Fedora Linux. Other operating systems may require changes to the setup and service scripts.
