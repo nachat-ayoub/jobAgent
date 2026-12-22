@@ -1,6 +1,6 @@
 # Local TweakCN theme presets
 
-Graphite, Twitter and Amethyst Haze are adapted from the corresponding
+Elegant Luxury, Twitter, Supabase, Amber Minimal and Tangerine are adapted from the corresponding
 presets in [TweakCN's theme-presets.ts](https://github.com/jnsahaj/tweakcn/blob/a3b47b37cba97dd637de517aab52c45ec0f83456/utils/theme-presets.ts)
 (blob `f5112cf34322c21976ff6ddf3597fa01dbd0395b`). The source provides
 these palettes under Apache-2.0; the full license is in
@@ -22,7 +22,7 @@ theme assets are downloaded at runtime.
    in theme CSS.
 2. Add an entry to `../lib/theme-presets.ts` using the same ID, display name,
    and the light/dark preview colors from the CSS file. This makes it
-   available under **Settings & integrations → Appearance**.
+   available under **Settings → Appearance**.
 3. Ensure each foreground/background pair has at least 4.5:1 contrast,
    including the primary hover/highlight and destructive alert mixes. Run
    `npm test`, `npm run lint` and `npm run build` in `frontend`. All current
@@ -30,3 +30,6 @@ theme assets are downloaded at runtime.
 
 Palette selection and light/dark mode are separate local browser preferences.
 A missing or unknown preset falls back to Catppuccin.
+
+Retired saved selections are migrated automatically: Graphite → Elegant Luxury;
+Amethyst Haze → Supabase. The separate light/dark preference is retained.

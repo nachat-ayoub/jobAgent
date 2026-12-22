@@ -8,9 +8,9 @@ export const themePresets = [
     dark: {"background":"#181825","card":"#1e1e2e","primary":"#cba6f7","foreground":"#cdd6f4"},
   },
   {
-    id: "graphite", name: "Graphite", description: "Focused grayscale with a restrained accent",
-    light: {"background":"#f0f0f0","card":"#f5f5f5","primary":"#585858","foreground":"#333333"},
-    dark: {"background":"#1a1a1a","card":"#202020","primary":"#a0a0a0","foreground":"#d9d9d9"},
+    id: "elegant-luxury", name: "Elegant Luxury", description: "Crimson and warm gold on charcoal",
+    light: {"background":"#faf7f5","card":"#faf7f5","primary":"#9b2c2c","foreground":"#1a1a1a"},
+    dark: {"background":"#1c1917","card":"#292524","primary":"#f87171","foreground":"#f5f5f4"},
   },
   {
     id: "twitter", name: "Twitter", description: "Crisp blue with clean, high-contrast surfaces",
@@ -18,9 +18,19 @@ export const themePresets = [
     dark: {"background":"#000000","card":"#17181c","primary":"#1c9cf0","foreground":"#e7e9ea"},
   },
   {
-    id: "amethyst-haze", name: "Amethyst Haze", description: "Subtle violet and rose with warm undertones",
-    light: {"background":"#f8f7fa","card":"#ffffff","primary":"#6c558d","foreground":"#3d3c4f"},
-    dark: {"background":"#1a1823","card":"#232030","primary":"#a995c9","foreground":"#e0ddef"},
+    id: "supabase", name: "Supabase", description: "Emerald green and clean neutral surfaces",
+    light: {"background":"#fcfcfc","card":"#fcfcfc","primary":"#006239","foreground":"#171717"},
+    dark: {"background":"#121212","card":"#171717","primary":"#4ade80","foreground":"#e2e8f0"},
+  },
+  {
+    id: "amber-minimal", name: "Amber Minimal", description: "Golden amber on minimal neutrals",
+    light: {"background":"#ffffff","card":"#ffffff","primary":"#875a00","foreground":"#262626"},
+    dark: {"background":"#171717","card":"#262626","primary":"#fbbf24","foreground":"#e5e5e5"},
+  },
+  {
+    id: "tangerine", name: "Tangerine", description: "Burnt orange with slate-blue surfaces",
+    light: {"background":"#e8ebed","card":"#ffffff","primary":"#aa3515","foreground":"#333333"},
+    dark: {"background":"#1c2433","card":"#2a3040","primary":"#ff9876","foreground":"#e5e5e5"},
   },
 ] as const
 
@@ -30,6 +40,9 @@ export const defaultThemePreset: ThemePresetId = "catppuccin"
 export const themePresetStorageKey = "jobagent-theme-preset"
 
 export function normalizeThemePreset(value: unknown): ThemePresetId {
+  // Migrate the retired preset, preserving the separate light/dark preference.
+  if (value === "graphite") return "elegant-luxury"
+  if (value === "amethyst-haze") return "supabase"
   return themePresets.find(preset => preset.id === value)?.id ?? defaultThemePreset
 }
 

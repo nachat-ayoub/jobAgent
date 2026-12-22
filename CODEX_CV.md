@@ -4,7 +4,7 @@
 
 ## Choose a provider
 
-Unlock the profile and open **Settings & integrations → CV generation → CV provider**. Selection saves immediately for the workspace in cv-provider.json. New workspaces default to Template only for routine preparation; existing saved preferences are preserved. Selecting Codex alone does not send any evidence. Reopen CV Studio after changing settings in another tab. Requests that name the wrong provider are refused.
+Unlock the profile and open **Settings → CV generation → CV provider**. Selection saves immediately for the workspace in cv-provider.json. New workspaces default to Template only for routine preparation; existing saved preferences are preserved. Selecting Codex alone does not send any evidence. Reopen CV Studio after changing settings in another tab. Requests that name the wrong provider are refused.
 
 | Choice | What happens on request |
 | --- | --- |
@@ -52,7 +52,7 @@ JOBAGENT_CODEX_EFFORT=low
 JOBAGENT_CODEX_DAILY_CAP=3
 ```
 
-Restart the existing JobAgent service. The service user needs Node 24 on PATH as well. If the user service cannot find Node, set JOBAGENT_CODEX_BIN to the absolute path of the matching installed native Codex executable. **Settings & integrations** shows the requested model, effort and cap. Connected checks the version and stored login locally, cached for up to a minute. It cannot establish entitlement, remaining credits or remote availability.
+Restart the existing JobAgent service. The service user needs Node 24 on PATH as well. If the user service cannot find Node, set JOBAGENT_CODEX_BIN to the absolute path of the matching installed native Codex executable. **Settings** shows the requested model, effort and cap. Connected checks the version and stored login locally, cached for up to a minute. It cannot establish entitlement, remaining credits or remote availability.
 
 The initial choice is [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) at low reasoning and Standard speed. Effort accepts low, medium or high if supported by the chosen model. Use an exact model ID available to your signed-in CLI. An unavailable model stops selection. There is no fallback model, API key mode or automatic purchase by JobAgent. The CLI performs remote inference using your ChatGPT account. Check [plan and usage terms](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) and account credit settings before use. The workspace cap is independent of billing and other projects. It cannot prevent use of already enabled paid credits.
 
