@@ -1,6 +1,6 @@
 # Local TweakCN theme presets
 
-Elegant Luxury, Twitter, Supabase, Amber Minimal and Tangerine are adapted from the corresponding
+Elegant Luxury, Twitter, Supabase, Amber Minimal and Solar Dusk are adapted from the corresponding
 presets in [TweakCN's theme-presets.ts](https://github.com/jnsahaj/tweakcn/blob/a3b47b37cba97dd637de517aab52c45ec0f83456/utils/theme-presets.ts)
 (blob `f5112cf34322c21976ff6ddf3597fa01dbd0395b`). The source provides
 these palettes under Apache-2.0; the full license is in
@@ -32,4 +32,4 @@ Palette selection and light/dark mode are separate local browser preferences.
 A missing or unknown preset falls back to Catppuccin.
 
 Retired saved selections are migrated automatically: Graphite → Elegant Luxury;
-Amethyst Haze → Supabase. The separate light/dark preference is retained.
+Amethyst Haze → Supabase; Tangerine → Solar Dusk. The separate light/dark preference is retained.

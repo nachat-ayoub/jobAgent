@@ -28,9 +28,9 @@ export const themePresets = [
     dark: {"background":"#171717","card":"#262626","primary":"#fbbf24","foreground":"#e5e5e5"},
   },
   {
-    id: "tangerine", name: "Tangerine", description: "Burnt orange with slate-blue surfaces",
-    light: {"background":"#e8ebed","card":"#ffffff","primary":"#aa3515","foreground":"#333333"},
-    dark: {"background":"#1c2433","card":"#2a3040","primary":"#ff9876","foreground":"#e5e5e5"},
+    id: "solar-dusk", name: "Solar Dusk", description: "Warm orange on earthy neutral surfaces",
+    light: {"background":"#fdfbf7","card":"#f8f4ee","primary":"#a34205","foreground":"#4a3b33"},
+    dark: {"background":"#1c1917","card":"#292524","primary":"#fb923c","foreground":"#f5f5f4"},
   },
 ] as const
 
@@ -43,6 +43,7 @@ export function normalizeThemePreset(value: unknown): ThemePresetId {
   // Migrate the retired preset, preserving the separate light/dark preference.
   if (value === "graphite") return "elegant-luxury"
   if (value === "amethyst-haze") return "supabase"
+  if (value === "tangerine") return "solar-dusk"
   return themePresets.find(preset => preset.id === value)?.id ?? defaultThemePreset
 }
 

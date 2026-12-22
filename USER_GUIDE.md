@@ -22,7 +22,7 @@ SQLite lives in data/ by default. Copy .env.example to .env to set a private dat
 ## Appearance
 
 Open **Settings → Appearance**. Choose Catppuccin (the default),
-Elegant Luxury, Twitter, Supabase, Amber Minimal, or Tangerine from the illustrated theme cards, then
+Elegant Luxury, Twitter, Supabase, Amber Minimal, or Solar Dusk from the illustrated theme cards, then
 choose **Light** or **Dark**. The header sun/moon button changes the same color
 mode without changing your selected palette. Changes apply immediately, require
 no profile unlock or network request, and are remembered in the current
