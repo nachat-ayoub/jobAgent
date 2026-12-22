@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button"
+import { BrandLockup } from "@/components/BrandLockup"
 import { TelegramSettingsCard } from "@/pages/TelegramSettings"
 import { CalendarSettingsCard, Interviews } from "@/pages/Interviews"
 import { Inbox, GmailSettings } from "@/pages/Inbox"
@@ -6,7 +7,7 @@ import { Applications, ApplicationDetails } from "@/pages/Applications"
 import { CVStudio } from "@/pages/CVStudio"
 import { useEffect, useRef, useState } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom"
-import { ChevronRight, PanelLeft, Moon, Sun, Laptop, Server, ChevronsUp, Menu, X, CircleHelp } from "lucide-react"
+import { ChevronRight, PanelLeft, Moon, Sun, Laptop, Server, Menu, X, CircleHelp } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { modules } from "@/lib/modules"
 import { useWorkspace } from "@/lib/workspace"
@@ -69,7 +70,7 @@ export default function App() {
     {mobile && <button className="overlay" tabIndex={-1} aria-label="Close navigation" onClick={() => {setMobile(false); menu.current?.focus()}}/>}
     <aside ref={sidebar} id="workspace-navigation" className="workspace-sidebar">
       <Link to="/" className="brand" aria-label="JobAgent overview" onClick={() => setMobile(false)}>
-        <span className="logo"><ChevronsUp size={27} aria-hidden="true"/></span><span className="brand-copy"><b>JobAgent</b><small>Career workspace</small></span>
+        <BrandLockup/>
       </Link>
       <nav aria-label="Main navigation">{["Workspace","Communications","System"].map(group =>
         <section key={group}><h2>{group}</h2>{modules.filter(m => m.group === group).map(m =>

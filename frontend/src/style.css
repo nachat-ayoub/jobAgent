@@ -80,8 +80,7 @@ html, * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scro
 .shell {display:grid;grid-template-columns:208px minmax(0,1fr);min-height:100vh}
 aside {position:sticky;top:0;height:100dvh;overflow:auto;background:var(--rail);color:var(--rail-ink);border-right:1px solid var(--sidebar-border);display:flex;flex-direction:column;padding:18px 10px 14px}
 .brand {display:flex;align-items:center;gap:9px;margin:0 6px 24px;color:var(--rail-ink)}
-.brand-copy {display:grid;gap:0;min-width:0;line-height:1.25}.brand-copy b {font-size:1.07rem;letter-spacing:-.035em}.brand-copy small {font-size:.69rem}
-.logo {display:grid;place-items:center;border-radius:10px;background:var(--primary);color:var(--primary-foreground);width:34px;height:34px;flex:none}
+.brand-copy {display:grid;gap:0;min-width:0;line-height:1.25}.brand-copy small {font-size:.69rem}
 .shell aside nav section {margin-bottom:17px} .shell aside nav h2 {font-size:10px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted-foreground);font-weight:650;margin:0 9px 5px}
 .shell aside nav a {display:flex;align-items:center;gap:9px;border-radius:7px;padding:8px 9px;font-size:13px;margin:2px 0}
 .shell aside nav a:hover {background:var(--muted);color:var(--rail-ink)}

@@ -44,6 +44,10 @@ it("persists the Catppuccin light and dark theme and renders shared shadcn contr
 it("prioritizes the opportunity queue and renders a compact summary", async () => {
   mount(true)
   expect(await screen.findByRole("heading", {name:"Overview"})).toBeTruthy()
+  const brand = screen.getByRole("link", {name:"JobAgent overview"})
+  expect(brand.querySelector(".brand-mark")).toBeTruthy()
+  expect(brand.querySelector(".brand-wordmark")).toBeTruthy()
+  expect(brand.querySelector(".logo")).toBeNull()
   const action = screen.getByRole("link", {name:"Explore internships"})
   expect(action.getAttribute("data-variant")).toBe("default")
   expect(action.getAttribute("data-slot")).toBe("button")
