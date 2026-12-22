@@ -181,16 +181,22 @@ async def select_evidence(provider, options, request):
     # Only rank verified evidence, never contact details, imported proposals or notes.
     candidates = {"project", "experience", "skill", "framework", "programming", "certification"}
     rows = [r for r in result["entries"] if r.section in candidates and public_text(r.value)]
-    rows.sort(key=lambda r: r.id not in result["selected"])
     facts = []
     local = provider == "ollama"
     if local:
+        # Small models rank a deterministic shortlist, never the whole profile.
+        # Keep the baseline facts even if the model omits IDs in its ranking.
+        baseline_order = {fact_id: rank for rank, fact_id in enumerate(result["selected"])}
+        rows = sorted((r for r in rows if r.id in baseline_order), key=lambda r: baseline_order[r.id])
         role[1] = role[1][:600]
+    else:
+        rows.sort(key=lambda r: r.id not in result["selected"])
     for row in rows[:12 if local else 32]:
         detail = row.fields.get("responsibilities", "") or row.fields.get("technologies", "")
         facts.append([row.id, row.section, row.value[:80], detail[:70 if local else 140] if public_text(detail) else ""])
     if not facts:
-        raise HTTPException(422, "Add verified skills, projects or experience first.")
+        raise HTTPException(422, "No relevant verified evidence to rank. Use Prepare draft and review your profile."
+                            if local else "Add verified skills, projects or experience first.")
     payload = dict(role=role, language=options.language, facts=facts)
     try:
         if local:
@@ -211,9 +217,19 @@ async def select_evidence(provider, options, request):
         if inputs(db, options)[2] != revision:
             raise HTTPException(409, "Profile or job changed. Prepare again.")
     keep = {r.id for r in result["entries"] if r.section not in candidates}
-    result["selected"] = [i for i in result["selected"] if i in keep] + ids
-    result["reasons"] = {i: text for i, text in result["reasons"].items() if i in keep}
-    result["reasons"].update({i: f"{provider.title()} selection · verify relevance" for i in ids})
+    if local:
+        eligible = {fact[0] for fact in facts}
+        if len(ids) != len(set(ids)) or not set(ids) <= eligible:
+            raise HTTPException(503, "Local selection failed. Use Prepare draft.")
+        original = result["selected"]
+        result["selected"] = [i for i in original if i in keep] + ids + [
+            i for i in original if i not in keep and i not in ids
+        ]
+        result["reasons"].update({i: "Ollama ranked verified shortlist · review relevance" for i in ids})
+    else:
+        result["selected"] = [i for i in result["selected"] if i in keep] + ids
+        result["reasons"] = {i: text for i, text in result["reasons"].items() if i in keep}
+        result["reasons"].update({i: f"{provider.title()} selection · verify relevance" for i in ids})
     chosen = {r.id: r for r in result["entries"]}
     plan = build_plan(options, [chosen[i] for i in result["selected"]], job)
     result["evidence_references"] = plan.references("cv")

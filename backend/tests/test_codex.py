@@ -53,6 +53,8 @@ else:
     monkeypatch.setenv("JOBAGENT_CODEX_BIN", str(script))
     provider = client.app.state.provider = Codex()
     provider.home = home
+    assert client.get("/api/profile/discovery/agent/provider").json()["provider"] == "template"
+    client.post("/api/profile/discovery/agent/provider", json={"provider": "codex"}).raise_for_status()
     for section, value in [("name", "Fictional Tester"), ("email", "demo@example.org"),
                            ("skill", "Python")]:
         assert save(client, section, value).is_success

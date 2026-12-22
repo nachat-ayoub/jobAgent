@@ -296,7 +296,7 @@ export function CVStudio() {
             <button type="button" onClick={() => prepared.mutate("/codex-draft")}>Tailor CV with Codex</button>
           </>}
           {options.kind === "cv" && options.job_id !== null && provider === "ollama" && <>
-            <p>Ollama ranks verified evidence locally. Review the selection before saving.</p>
+            <p>Ollama ranks the locally filtered shortlist. Verified draft facts are kept for review before saving.</p>
             <button type="button" onClick={() => prepared.mutate("/ollama-draft")}>Tailor CV with Ollama</button>
           </>}
           {options.kind === "cv" && <p><Link to="/settings">CV provider settings</Link> · Prepare draft always uses local rules.</p>}
