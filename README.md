@@ -50,11 +50,11 @@ uv python install 3.12
 ### 2. Clone the repository
 
 ```bash
-git clone https://github.com/kassimiayoub/jobAgent.git
+git clone https://github.com/nachat-ayoub/jobAgent.git
 cd jobAgent
 ```
 
-If your GitHub SSH access is configured, you can clone with `git@github.com:kassimiayoub/jobAgent.git`.
+If your GitHub SSH access is configured, you can clone with `git@github.com:nachat-ayoub/jobAgent.git`.
 
 ### 3. Set up and start JobAgent
 
