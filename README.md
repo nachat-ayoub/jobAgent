@@ -72,7 +72,7 @@ Setup installs locked dependencies, builds the frontend, prepares the local work
 
 ### 4. Choose a CV provider
 
-Open **Settings & integrations → CV generation** to choose template only (recommended for routine drafts), local Ollama or opt-in Codex CLI. See [provider setup, privacy, usage limits and local LaTeX](CODEX_CV.md). **Prepare draft** works without any model. **Tailor CV with Codex** uses your ChatGPT allowance to choose verified facts for a saved opportunity. Review the selection and PDF before use.
+Open **Settings → CV generation** to choose template only (recommended for routine drafts), local Ollama or opt-in Codex CLI. See [provider setup, privacy, usage limits and local LaTeX](CODEX_CV.md). **Prepare draft** works without any model. **Tailor CV with Codex** uses your ChatGPT allowance to choose verified facts for a saved opportunity. Review the selection and PDF before use.
 
 ## First-time configuration
 
@@ -146,7 +146,7 @@ These integrations use your own accounts and credentials. Internship discovery a
    install -m 600 "$HOME/Downloads/YOUR-GMAIL-CLIENT.json" data/gmail/client.json
    ```
 
-4. Unlock **My profile**, open **Settings & integrations → Gmail**, select **Connect read access** and complete authorization.
+4. Unlock **My profile**, open **Settings → Gmail**, select **Connect read access** and complete authorization.
 5. Open **Inbox** and synchronize.
 
 Review message classifications and consult original messages when confirming interview times or requirements. [Gmail setup and recruiter communication](USER_GUIDE.md#gmail-setup-and-recruiter-communication)
@@ -160,7 +160,7 @@ install -d -m 700 data/calendar
 install -m 600 "$HOME/Downloads/YOUR-CALENDAR-CLIENT.json" data/calendar/client.json
 ```
 
-Open **Settings & integrations → Google Calendar**, connect your account and select an owned calendar. Set your timezone and review interview plans under **Interviews**. Confirm events explicitly before publishing. Events created outside JobAgent appear as read-only agenda entries. [Calendar setup and confirmation workflow](USER_GUIDE.md#google-calendar-setup)
+Open **Settings → Google Calendar**, connect your account and select an owned calendar. Set your timezone and review interview plans under **Interviews**. Confirm events explicitly before publishing. Events created outside JobAgent appear as read-only agenda entries. [Calendar setup and confirmation workflow](USER_GUIDE.md#google-calendar-setup)
 
 ### Telegram
 
@@ -173,7 +173,7 @@ Open **Settings & integrations → Google Calendar**, connect your account and s
    ```
 
 3. Open the bot’s private chat and send `/start`. Obtain your numeric private chat ID using the Telegram Bot API’s `getUpdates` method before enabling polling. [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)
-4. In **Settings & integrations → Telegram bot**, save the ID and select **Send test notification**.
+4. In **Settings → Telegram bot**, save the ID and select **Send test notification**.
 5. Choose notification categories, enable polling and save.
 
 | Command | Purpose |

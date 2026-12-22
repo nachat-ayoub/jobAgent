@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import App from "./App"
@@ -45,13 +45,13 @@ it("allows appearance changes before unlocking and retains both preferences acro
   fireEvent.click(screen.getByRole("button", { name: "Use light theme" }))
   expect(screen.getByRole("radio", { name: "Light" })).toHaveProperty("checked", true)
   expect(document.documentElement.dataset.preset).toBe("twitter")
-  fireEvent.click(screen.getByRole("radio", { name: "Amethyst Haze" }))
+  fireEvent.click(screen.getByRole("radio", { name: "Supabase" }))
   fireEvent.click(screen.getByRole("link", { name: "Overview" }))
-  expect(document.documentElement.dataset.preset).toBe("amethyst-haze")
-  fireEvent.click(screen.getByRole("link", { name: "Settings & integrations" }))
-  expect(screen.getByRole("radio", { name: "Amethyst Haze" })).toHaveProperty("checked", true)
+  expect(document.documentElement.dataset.preset).toBe("supabase")
+  fireEvent.click(within(screen.getByRole("navigation", {name: "Main navigation"})).getByRole("link", { name: "Settings" }))
+  expect(screen.getByRole("radio", { name: "Supabase" })).toHaveProperty("checked", true)
   mounted.unmount()
   mount()
-  expect(screen.getByRole("radio", { name: "Amethyst Haze" })).toHaveProperty("checked", true)
+  expect(screen.getByRole("radio", { name: "Supabase" })).toHaveProperty("checked", true)
   expect(screen.getByRole("radio", { name: "Light" })).toHaveProperty("checked", true)
 })

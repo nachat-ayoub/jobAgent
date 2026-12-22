@@ -137,7 +137,7 @@ When the manual test succeeds, save the search and enable its schedule in **AI A
 
 ## 7. Choose a CV generation mode
 
-In **Settings & integrations → CV generation**:
+In **Settings → CV generation**:
 
 - **Template only**: free and deterministic. Best starting point for an older laptop and bulk discovery.
 - **Ollama**: ranks the deterministic verified shortlist locally, using your CPU/RAM; no need to run it for every CV. Install Ollama from its [official Linux instructions](https://docs.ollama.com/linux); start with `ollama pull qwen3:0.6b`. Try `qwen3:1.7b` only after freeing sufficient RAM and confirming performance. Set `JOBAGENT_OLLAMA_MODEL` in the ignored .env and restart. Avoid downloading large models unnecessarily.
@@ -162,7 +162,7 @@ install -d -m 700 "$HOME/.local/share/jobagent/private/gmail"
 install -m 600 /path/to/downloaded-client.json "$HOME/.local/share/jobagent/private/gmail/client.json"
 ```
 
-Unlock the dashboard, visit **Settings & integrations → Gmail**, choose **Connect read access**, and complete Google authorization. JobAgent reads recruitment messages and prepares local drafts; it does not send them for you.
+Unlock the dashboard, visit **Settings → Gmail**, choose **Connect read access**, and complete Google authorization. JobAgent reads recruitment messages and prepares local drafts; it does not send them for you.
 
 ### Google Calendar
 
@@ -173,7 +173,7 @@ install -d -m 700 "$HOME/.local/share/jobagent/private/calendar"
 install -m 600 /path/to/downloaded-calendar-client.json "$HOME/.local/share/jobagent/private/calendar/client.json"
 ```
 
-Visit **Settings & integrations → Google Calendar**, connect your own account, select a calendar you own and set your timezone. Review and confirm any calendar writes.
+Visit **Settings → Google Calendar**, connect your own account, select a calendar you own and set your timezone. Review and confirm any calendar writes.
 
 ### Telegram
 
@@ -184,7 +184,7 @@ install -d -m 700 "$HOME/.local/share/jobagent/private/telegram"
 install -m 600 /path/to/private-token-file "$HOME/.local/share/jobagent/private/telegram/token"
 ```
 
-Open the bot's private conversation, send /start, obtain your numeric private chat ID using the official Bot API, and enter it in **Settings & integrations → Telegram bot**. Test notification and enable polling only when it is correctly restricted to your own chat. See the [detailed optional integration instructions](README.md#optional-integrations).
+Open the bot's private conversation, send /start, obtain your numeric private chat ID using the official Bot API, and enter it in **Settings → Telegram bot**. Test notification and enable polling only when it is correctly restricted to your own chat. See the [detailed optional integration instructions](README.md#optional-integrations).
 
 ## 9. Verify and maintain
 
