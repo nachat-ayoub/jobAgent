@@ -234,3 +234,38 @@ it("persists a source mode and displays bounded discovery logs", async () => {
   expect(await screen.findByText(/Storage cap: 50 MB/)).toBeTruthy()
   expect(await screen.findByText(/rate limit · 0 rows/)).toBeTruthy()
 })
+
+it("keeps source selection, modes, and Jooble details independently accessible", async () => {
+  const posts: [string, unknown][] = []
+  let sourceMode = "active"
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    if (opts.method === "POST") {
+      posts.push([url, JSON.parse(String(opts.body))])
+      if (url.endsWith("/mode")) sourceMode = JSON.parse(String(opts.body)).mode
+      if (url.endsWith("/test")) return Response.json({ok: true, error: null})
+      return Response.json({})
+    }
+    if (url.endsWith("/config")) return Response.json({
+      defaults: {keyword: "stage", location: "Morocco", kind: "internship", days: 7, months: 0, skill: "", limit: 5, sources: ["jooble"]},
+      previous: null, locations: [], keywords: [], skills: [],
+      sources: {jooble: "Jooble Morocco", employer: "A long employer source with a descriptive feed name"},
+    })
+    if (url.endsWith("/sources")) return Response.json({
+      jooble: {mode: sourceMode, configured: true, budget: 25, used: 2, checked: 1},
+      employer: {mode: "active", configured: true, error: "A provider request failed with a lengthy diagnostic message"},
+    })
+    if (url.includes("/jobs?")) return Response.json({items: [], total: 0})
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole("button", {name: "Configure search"}))
+  expect(await screen.findByText("2/25 requests used · Resets at midnight UTC")).toBeDefined()
+  expect((screen.getByRole("checkbox", {name: "Jooble Morocco"}) as HTMLInputElement).checked).toBe(true)
+  expect(screen.getByText(/lengthy diagnostic message/)).toBeDefined()
+  fireEvent.click(screen.getByRole("button", {name: "Test Jooble connection"}))
+  expect(await screen.findByText("Jooble responded. No listings saved by this test.")).toBeDefined()
+  fireEvent.change(screen.getByRole("combobox", {name: "Jooble Morocco status"}), {target: {value: "paused"}})
+  await waitFor(() => expect(posts.some(([url, body]) => url.endsWith("/jooble/mode") && (body as {mode: string}).mode === "paused")).toBe(true))
+  await waitFor(() => expect((screen.getByRole("button", {name: "Test Jooble connection"}) as HTMLButtonElement).disabled).toBe(true))
+  expect((screen.getByRole("checkbox", {name: "Jooble Morocco"}) as HTMLInputElement).checked).toBe(true)
+})
