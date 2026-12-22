@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button"
 import { agentStatus } from "./AgentControl"
 import { calendar, interviewTime, type Interview } from "@/pages/Interviews"
 import { application, type ApplicationStats } from "@/lib/applications"
@@ -104,8 +105,8 @@ export function Dashboard({ entries, loading, error, connected }: {entries:Entry
         <h1 id="welcome-title">{summary?.first_name ? `Welcome back, ${summary.first_name}` : "Your search, in focus"}</h1>
         <p>{run?.step || "Review internship discoveries, evaluate your fit, and track applications."}</p>
         <div className="toolbar">
-          <Link className="button primary" to="/discovery">Explore internships <ArrowRight size={16} aria-hidden="true" /></Link>
-          <Link className="button welcome-secondary" to={stats.isError ? "/profile" : "/agent"}>{stats.isError ? "Unlock workspace" : "View AI agent"}</Link>
+          <Button asChild variant="default"><Link to="/discovery">Explore internships <ArrowRight size={16} aria-hidden="true" /></Link></Button>
+          <Button asChild variant="outline"><Link to={stats.isError ? "/profile" : "/agent"}>{stats.isError ? "Unlock workspace" : "View AI agent"}</Link></Button>
         </div>
       </div>
       <div className="welcome-schedule"><span className="welcome-clock"><Clock3 size={19} aria-hidden="true" /></span>

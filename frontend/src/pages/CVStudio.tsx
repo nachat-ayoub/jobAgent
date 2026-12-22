@@ -1,3 +1,7 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -122,12 +126,12 @@ function WritingPreferences() {
   return <Card className="panel">
     <h2>Writing preferences</h2>
     <label>Motivation letter detail
-      <select value={style ?? settings.data.style} onChange={(event) => setStyle(event.target.value === "concise" ? "concise" : "standard")}>
-        <option value="standard">Standard · up to two evidence examples</option>
-        <option value="concise">Concise · one evidence example</option>
-      </select>
+      <NativeSelect value={style ?? settings.data.style} onChange={(event) => setStyle(event.target.value === "concise" ? "concise" : "standard")}>
+        <NativeSelectOption value="standard">Standard · up to two evidence examples</NativeSelectOption>
+        <NativeSelectOption value="concise">Concise · one evidence example</NativeSelectOption>
+      </NativeSelect>
     </label>
-    <button disabled={!style || save.isPending} onClick={() => save.mutate()}>Save writing preference</button>
+    <Button disabled={!style || save.isPending} onClick={() => save.mutate()}>Save writing preference</Button>
     <p>Use Standard to reset the preference. Edit reviewed English and French wording for individual facts in <Link to="/profile">My profile</Link>.</p>
     {save.error && <ErrorMessage error={save.error} />}
   </Card>
@@ -231,48 +235,48 @@ export function CVStudio() {
           <div className="discovery-fields">
             <label>
               Find an internship
-              <input maxLength={150} value={search} onChange={(e) => searchJobs(e.target.value)} />
+              <Input maxLength={150} value={search} onChange={(e) => searchJobs(e.target.value)} />
             </label>
             <label>
               Internship
-              <select
+              <NativeSelect
                 value={options.job_id ?? ""}
                 onChange={(e) => update("job_id", Number(e.target.value) || null)}
               >
-                <option value="">Master document</option>
+                <NativeSelectOption value="">Master document</NativeSelectOption>
                 {options.job_id && !jobs.data?.items.some((j) => j.id === options.job_id) && (
-                  <option value={options.job_id}>Internship #{options.job_id}</option>
+                  <NativeSelectOption value={options.job_id}>Internship #{options.job_id}</NativeSelectOption>
                 )}
                 {jobs.data?.items.map((j) => (
-                  <option key={j.id} value={j.id}>
+                  <NativeSelectOption key={j.id} value={j.id}>
                     {j.title} · {j.company}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label>
               Document
-              <select value={options.kind} onChange={(e) => update("kind", e.target.value)}>
-                <option value="cv">CV</option>
-                <option value="letter">Motivation letter</option>
-                <option value="email">Application email</option>
-              </select>
+              <NativeSelect value={options.kind} onChange={(e) => update("kind", e.target.value)}>
+                <NativeSelectOption value="cv">CV</NativeSelectOption>
+                <NativeSelectOption value="letter">Motivation letter</NativeSelectOption>
+                <NativeSelectOption value="email">Application email</NativeSelectOption>
+              </NativeSelect>
             </label>
             <label>
               Language
-              <select value={options.language} onChange={(e) => update("language", e.target.value)}>
-                <option value="en">English</option>
-                <option value="fr">Français</option>
-              </select>
+              <NativeSelect value={options.language} onChange={(e) => update("language", e.target.value)}>
+                <NativeSelectOption value="en">English</NativeSelectOption>
+                <NativeSelectOption value="fr">Français</NativeSelectOption>
+              </NativeSelect>
             </label>
             {options.kind === "cv" && (
               <label>
                 Template
-                <select value={options.template} onChange={(e) => update("template", e.target.value)}>
-                  <option value="latex-ats">LaTeX · ATS single column</option>
-                  <option value="engineeringresumes">Engineering Resumes</option>
-                  <option value="engineeringresumes-compact">Engineering Resumes · Compact</option>
-                </select>
+                <NativeSelect value={options.template} onChange={(e) => update("template", e.target.value)}>
+                  <NativeSelectOption value="latex-ats">LaTeX · ATS single column</NativeSelectOption>
+                  <NativeSelectOption value="engineeringresumes">Engineering Resumes</NativeSelectOption>
+                  <NativeSelectOption value="engineeringresumes-compact">Engineering Resumes · Compact</NativeSelectOption>
+                </NativeSelect>
               </label>
             )}
           </div>
@@ -290,14 +294,14 @@ export function CVStudio() {
               ))}
             </fieldset>
           )}
-          <button onClick={() => prepared.mutate("/draft")}>Prepare draft</button>
+          <Button onClick={() => prepared.mutate("/draft")}>Prepare draft</Button>
           {options.kind === "cv" && options.job_id !== null && provider === "codex" && <>
             <p>Codex sends the job title, a description excerpt and verified skills and work evidence to OpenAI. Uses ChatGPT allowance on a cache miss. Review the proposed facts before saving.</p>
-            <button type="button" onClick={() => prepared.mutate("/codex-draft")}>Tailor CV with Codex</button>
+            <Button type="button" onClick={() => prepared.mutate("/codex-draft")}>Tailor CV with Codex</Button>
           </>}
           {options.kind === "cv" && options.job_id !== null && provider === "ollama" && <>
             <p>Ollama ranks the locally filtered shortlist. Verified draft facts are kept for review before saving.</p>
-            <button type="button" onClick={() => prepared.mutate("/ollama-draft")}>Tailor CV with Ollama</button>
+            <Button type="button" onClick={() => prepared.mutate("/ollama-draft")}>Tailor CV with Ollama</Button>
           </>}
           {options.kind === "cv" && <p><Link to="/settings">CV provider settings</Link> · Prepare draft always uses local rules.</p>}
           {preference.error && <ErrorMessage error={preference.error} />}
@@ -342,8 +346,8 @@ export function CVStudio() {
                               <small><Link to={`/profile?wording=${options.language}#localization-${row.id}`}>Review wording for this entry</Link></small>}</span>
                         </label>
                         {index >= 0 && <div className="cv-order">
-                          <button disabled={position === 0} onClick={() => move(row.id, siblings[position - 1])} aria-label={"Move up " + row.value}>↑</button>
-                          <button disabled={position === siblings.length - 1} onClick={() => move(row.id, siblings[position + 1])} aria-label={"Move down " + row.value}>↓</button>
+                          <Button disabled={position === 0} onClick={() => move(row.id, siblings[position - 1])} aria-label={"Move up " + row.value}>↑</Button>
+                          <Button disabled={position === siblings.length - 1} onClick={() => move(row.id, siblings[position + 1])} aria-label={"Move down " + row.value}>↓</Button>
                         </div>}
                       </div>
                     }
@@ -366,7 +370,7 @@ export function CVStudio() {
                 </div>}
                 <label>
                 Edit draft
-                <textarea
+                <Textarea
                   rows={14}
                   value={draft}
                   maxLength={10000}
@@ -375,7 +379,7 @@ export function CVStudio() {
                 </label>
               </>
             )}
-            <button
+            <Button
               className="primary"
               disabled={save.isPending || prepared.isPending || (options.kind !== "cv" && !draft.trim())}
               onClick={() => save.mutate()}
@@ -387,7 +391,7 @@ export function CVStudio() {
                     ? "Generate tailored CV"
                     : "Generate master CV"
                   : "Save draft version"}
-            </button>
+            </Button>
           </section>
         )}
         {save.error && <ErrorMessage error={save.error} />}
@@ -404,7 +408,7 @@ export function CVStudio() {
               {doc.job_id ? <Link to={"/jobs/" + doc.job_id}>Internship #{doc.job_id}</Link> : "Master"}
             </b>
             <div className="profile-actions">
-              <button
+              <Button
                 onClick={() => {
                   showLetterPdf(false)
                   show(doc)
@@ -412,11 +416,11 @@ export function CVStudio() {
                 }}
               >
                 Preview
-              </button>
-              <button disabled={!preview || preview.id === doc.id} onClick={() => showCompare(doc)}>
+              </Button>
+              <Button disabled={!preview || preview.id === doc.id} onClick={() => showCompare(doc)}>
                 Compare
-              </button>
-              <button
+              </Button>
+              <Button
                 onClick={() => {
                   setDownloadError(undefined)
                   void downloadProfileFile(
@@ -431,34 +435,34 @@ export function CVStudio() {
                 }}
               >
                 Download
-              </button>
+              </Button>
               {doc.kind === "letter" && <>
-                <button onClick={() => {showLetterPdf(true); show(doc); showCompare(undefined)}}>Preview letter PDF</button>
-                <button onClick={() => {
+                <Button onClick={() => {showLetterPdf(true); show(doc); showCompare(undefined)}}>Preview letter PDF</Button>
+                <Button onClick={() => {
                   setDownloadError(undefined)
                   void downloadProfileFile(
                     "/documents/" + doc.id + "/file?format=pdf&download=true",
                     "letter-" + doc.language + "-v" + doc.version + ".pdf",
                   ).catch(setDownloadError)
-                }}>Download letter PDF</button>
+                }}>Download letter PDF</Button>
               </>}
-              <button
+              <Button
                 disabled={remove.isPending}
                 onClick={() => {
                   if (window.confirm("Delete this document version?")) remove.mutate(doc)
                 }}
               >
                 Delete
-              </button>
+              </Button>
             </div>
           </article>
         ))}
         {downloadError && <ErrorMessage error={downloadError} />}
         {remove.error && <ErrorMessage error={remove.error} />}
         <div className="profile-actions">
-          {before && <button onClick={() => setBefore(undefined)}>Latest versions</button>}
+          {before && <Button onClick={() => setBefore(undefined)}>Latest versions</Button>}
           {history.data?.length === 20 && (
-            <button onClick={() => setBefore(history.data?.at(-1)?.id)}>Older versions</button>
+            <Button onClick={() => setBefore(history.data?.at(-1)?.id)}>Older versions</Button>
           )}
         </div>
       </Card>

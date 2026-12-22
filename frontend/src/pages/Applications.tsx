@@ -1,3 +1,7 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -34,9 +38,9 @@ export function TrackApplication({ job }: { job: string }) {
   })
   return (
     <>
-      <button disabled={start.isPending} onClick={() => start.mutate()}>
+      <Button disabled={start.isPending} onClick={() => start.mutate()}>
         Track application
-      </button>
+      </Button>
       {start.error && <Failure error={start.error} />}
     </>
   )
@@ -77,17 +81,17 @@ export function Applications() {
     <Card className="panel profile discovery">
       <SectionHeader title="Application pipeline" description="Follow each opportunity from preparation to your last update." />
       <div className="toolbar segmented">
-        <button aria-pressed={mode === "table"} onClick={() => setMode("table")}>
+        <Button aria-pressed={mode === "table"} onClick={() => setMode("table")}>
           Table
-        </button>
-        <button aria-pressed={mode === "board"} onClick={() => setMode("board")}>
+        </Button>
+        <Button aria-pressed={mode === "board"} onClick={() => setMode("board")}>
           Kanban
-        </button>
+        </Button>
       </div>
       <div className="discovery-fields">
         <label>
           Search applications
-          <input
+          <Input
             maxLength={120}
             value={q}
             onChange={(e) => {
@@ -98,20 +102,20 @@ export function Applications() {
         </label>
         <label>
           Status
-          <select
+          <NativeSelect
             value={status}
             onChange={(e) => {
               filter(e.target.value)
               next(undefined)
             }}
           >
-            <option value="">All statuses</option>
+            <NativeSelectOption value="">All statuses</NativeSelectOption>
             {Object.entries(stages).map(([key, label]) => (
-              <option key={key} value={key}>
+              <NativeSelectOption key={key} value={key}>
                 {label}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       {list.error ? (
@@ -168,8 +172,8 @@ export function Applications() {
         </div>
       )}
       <div className="profile-actions">
-        {before && <button onClick={() => next(undefined)}>Latest applications</button>}
-        {list.data?.more && <button onClick={() => next(rows.at(-1)?.id)}>More applications</button>}
+        {before && <Button onClick={() => next(undefined)}>Latest applications</Button>}
+        {list.data?.more && <Button onClick={() => next(rows.at(-1)?.id)}>More applications</Button>}
       </div>
     </Card>
   )
@@ -210,7 +214,7 @@ function PackageEditor({
       <div className="discovery-fields">
         <label>
           Applicant name
-          <input
+          <Input
             value={contents.name}
             maxLength={300}
             readOnly={!editable}
@@ -219,7 +223,7 @@ function PackageEditor({
         </label>
         <label>
           Contact email
-          <input
+          <Input
             value={contents.email}
             maxLength={300}
             readOnly={!editable}
@@ -228,7 +232,7 @@ function PackageEditor({
         </label>
         <label>
           Contact phone
-          <input
+          <Input
             value={contents.phone}
             maxLength={300}
             readOnly={!editable}
@@ -244,30 +248,30 @@ function PackageEditor({
             <div key={key}>
               <label>
                 {fields[key][0]}
-                <select
+                <NativeSelect
                   disabled={!editable}
                   value={docs[key] ?? ""}
                   onChange={(e) => setDocs({ ...docs, [key]: Number(e.target.value) || null })}
                 >
-                  <option value="">No version selected</option>
+                  <NativeSelectOption value="">No version selected</NativeSelectOption>
                   {versions.map((d) => (
-                    <option value={d.id} key={d.id}>
+                    <NativeSelectOption value={d.id} key={d.id}>
                       {d.language.toUpperCase()} · Version {d.version}{d.suggested ? " · Suggested" : ""}{d.freshness === "outdated" ? " · Outdated inputs" : ""}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               {active && <>
                 {active.freshness === "untracked" && <small>Original source revision unavailable</small>}
                 {active.kind === "letter" && !active.pdf_available && <small>Legacy text version</small>}
                 {active.kind !== "email" && (
-                  <button onClick={() => action("preview", { id: active.id, kind: active.kind, version: active.version })}>
+                  <Button onClick={() => action("preview", { id: active.id, kind: active.kind, version: active.version })}>
                     Preview {fields[key][0]}
-                  </button>
+                  </Button>
                 )}
-                <button onClick={() =>
+                <Button onClick={() =>
                   action("document", { id: active.id, kind: active.kind, version: active.version, pdf: active.pdf_available })
-                }>Download {fields[key][0]}</button>
+                }>Download {fields[key][0]}</Button>
               </>}
             </div>
           )
@@ -278,24 +282,24 @@ function PackageEditor({
           <Link to={"/cv-studio?job=" + row.job_id + "&language=" + contents.language}>
             {row.cv_id ? "Regenerate CV in CV Studio" : "Open CV Studio"}
           </Link>
-          <button onClick={() => setDocs((current) => ({
+          <Button onClick={() => setDocs((current) => ({
             ...current,
             cv_id: row.documents.find((doc) => doc.kind === "cv" && doc.suggested)?.id ?? current.cv_id,
             letter_id: row.documents.find((doc) => doc.kind === "letter" && doc.suggested)?.id ?? current.letter_id,
-          }))}>Select suggested versions</button>
-          <button disabled={dirty || !row.contents.letter.trim()} onClick={() => action("/generate-letter", {})}>
+          }))}>Select suggested versions</Button>
+          <Button disabled={dirty || !row.contents.letter.trim()} onClick={() => action("/generate-letter", {})}>
             {row.letter_id ? "Generate new letter PDF version" : "Generate letter PDF"}
-          </button>
+          </Button>
           {!row.cv_id && (
-            <button disabled={dirty} onClick={() => action("/generate-cv", {})}>
+            <Button disabled={dirty} onClick={() => action("/generate-cv", {})}>
               Generate tailored CV
-            </button>
+            </Button>
           )}
         </div>
       )}
       <label>
         Motivation letter draft
-        <textarea
+        <Textarea
           rows={8}
           readOnly={!editable}
           maxLength={10000}
@@ -303,10 +307,10 @@ function PackageEditor({
           onChange={(e) => setContents({ ...contents, letter: e.target.value })}
         />
       </label>
-      <button onClick={() => action("copy", { text: contents.letter })}>Copy motivation letter</button>
+      <Button onClick={() => action("copy", { text: contents.letter })}>Copy motivation letter</Button>
       <label>
         Application email draft
-        <textarea
+        <Textarea
           rows={8}
           readOnly={!editable}
           maxLength={10000}
@@ -314,14 +318,14 @@ function PackageEditor({
           onChange={(e) => setContents({ ...contents, message: e.target.value })}
         />
       </label>
-      <button onClick={() => action("copy", { text: contents.message })}>Copy application email</button>
+      <Button onClick={() => action("copy", { text: contents.message })}>Copy application email</Button>
       <h3>Screening answers</h3>
       {contents.answers.length === 0 && <p>No screening questions in this package.</p>}
       {contents.answers.map((answer, index) => (
         <article key={index}>
           <label>
             Question
-            <input
+            <Input
               readOnly={!editable}
               maxLength={1000}
               value={answer.question}
@@ -337,7 +341,7 @@ function PackageEditor({
           </label>
           <label>
             Answer
-            <textarea
+            <Textarea
               readOnly={!editable}
               rows={2}
               maxLength={2000}
@@ -353,40 +357,40 @@ function PackageEditor({
             />
           </label>
           {editable && (
-            <button
+            <Button
               onClick={() =>
                 setContents({ ...contents, answers: contents.answers.filter((_, i) => i !== index) })
               }
             >
               Remove question
-            </button>
+            </Button>
           )}
         </article>
       ))}
       {editable && (
         <>
-          <button
+          <Button
             disabled={contents.answers.length >= 20}
             onClick={() =>
               setContents({ ...contents, answers: [...contents.answers, { question: "", answer: "" }] })
             }
           >
             Add screening question
-          </button>
+          </Button>
           {row.verified_answers.length > 0 && (
             <div className="profile-actions">
               <label>
                 Verified answers
-                <select value={verified} onChange={(e) => pick(e.target.value)}>
-                  <option value="">Select a verified answer</option>
+                <NativeSelect value={verified} onChange={(e) => pick(e.target.value)}>
+                  <NativeSelectOption value="">Select a verified answer</NativeSelectOption>
                   {row.verified_answers.map((a, i) => (
-                    <option key={i} value={i}>
+                    <NativeSelectOption key={i} value={i}>
                       {a.question}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
-              <button
+              <Button
                 disabled={!verified || contents.answers.length >= 20}
                 onClick={() => {
                   const answer = row.verified_answers[Number(verified)]
@@ -398,12 +402,12 @@ function PackageEditor({
                 }}
               >
                 Use verified answer
-              </button>
+              </Button>
             </div>
           )}
-          <button className="primary" onClick={() => action("/edit", { ...docs, contents })}>
+          <Button className="primary" onClick={() => action("/edit", { ...docs, contents })}>
             Save package changes
-          </button>
+          </Button>
         </>
       )}
     </Card>
@@ -417,9 +421,9 @@ function Notes({ value, save }: { value: string; save: (notes: string) => void }
       <h2>Notes</h2>
       <label>
         Tracking notes
-        <textarea rows={4} maxLength={5000} value={notes} onChange={(e) => edit(e.target.value)} />
+        <Textarea rows={4} maxLength={5000} value={notes} onChange={(e) => edit(e.target.value)} />
       </label>
-      <button onClick={() => save(notes)}>Save notes</button>
+      <Button onClick={() => save(notes)}>Save notes</Button>
     </Card>
   )
 }
@@ -535,13 +539,13 @@ export function ApplicationDetails({ id }: { id: string }) {
           <a href={row.url} target="_blank" rel="noopener noreferrer">
             Original application link ↗
           </a>
-          <button disabled={change.isPending} onClick={() => action("bundle", {})}>
+          <Button disabled={change.isPending} onClick={() => action("bundle", {})}>
             Download private package
-          </button>
-          <button disabled={!!change.isPending || (!row.cv_id && !row.documents.some((doc) => doc.id === row.letter_id && doc.pdf_available))}
+          </Button>
+          <Button disabled={!!change.isPending || (!row.cv_id && !row.documents.some((doc) => doc.id === row.letter_id && doc.pdf_available))}
                   onClick={() => action("bundle", { scope: "recruiter" })}>
             Download recruiter PDFs
-          </button>
+          </Button>
         </div>
         {row.status === "preparing" && row.missing.length > 0 && (
           <ul>
@@ -556,56 +560,56 @@ export function ApplicationDetails({ id }: { id: string }) {
             <div className="discovery-fields">
               {stageUpdates.length > 0 && <label>
                 Status update
-                <select value={next} onChange={(e) => setNext(e.target.value as Stage | "")}>
-                  <option value="">Select next status</option>
+                <NativeSelect value={next} onChange={(e) => setNext(e.target.value as Stage | "")}>
+                  <NativeSelectOption value="">Select next status</NativeSelectOption>
                   {stageUpdates.map((s) => (
-                    <option key={s} value={s}>
+                    <NativeSelectOption key={s} value={s}>
                       {stages[s]}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </label>}
               <label>
                 History note (optional)
-                <input value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+                <Input value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
               </label>
             </div>
-            {stageUpdates.length > 0 && <button
+            {stageUpdates.length > 0 && <Button
               disabled={!next}
               onClick={() => {
                 if (next) transition(next)
               }}
             >
               Update status
-            </button>}
+            </Button>}
             {(row.status === "shortlisted" || row.status === "preparing") && (
-              <button onClick={() => {
+              <Button onClick={() => {
                 if (window.confirm("Confirm that you already submitted this application outside JobAgent.")) {
                   action("/external-submission", { confirmed: true })
                 }
-              }}>Record external submission</button>
+              }}>Record external submission</Button>
             )}
             {row.status === "shortlisted" && (
-              <button onClick={() => transition("preparing")}>Prepare package</button>
+              <Button onClick={() => transition("preparing")}>Prepare package</Button>
             )}
             {row.status === "preparing" && (
-              <button
+              <Button
                 disabled={dirty || row.missing.length > 0}
                 onClick={() => transition("awaiting_approval")}
               >
                 Request approval
-              </button>
+              </Button>
             )}
             {row.status === "awaiting_approval" && (
               <>
-                <button onClick={() => transition("approved")}>Approve package</button>
-                <button onClick={() => transition("preparing")}>Request changes</button>
+                <Button onClick={() => transition("approved")}>Approve package</Button>
+                <Button onClick={() => transition("preparing")}>Request changes</Button>
               </>
             )}
             {row.status === "approved" && (
               <>
-                <button onClick={() => transition("applied")}>Confirm manual submission</button>
-                <button onClick={() => transition("preparing")}>Request changes</button>
+                <Button onClick={() => transition("applied")}>Confirm manual submission</Button>
+                <Button onClick={() => transition("preparing")}>Request changes</Button>
               </>
             )}
           </fieldset>
@@ -619,7 +623,7 @@ export function ApplicationDetails({ id }: { id: string }) {
         </fieldset>
       )}
       {preview && <Card className="panel">
-        <button onClick={() => setPreview(undefined)}>Close document preview</button>
+        <Button onClick={() => setPreview(undefined)}>Close document preview</Button>
         <iframe title={preview.title} src={preview.url} style={{ width: "100%", height: "68vh", border: 0 }} />
       </Card>}
       <Notes key={row.notes} value={row.notes} save={(notes) => action("/notes", { notes })} />

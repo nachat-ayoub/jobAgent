@@ -1,3 +1,7 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -52,13 +56,13 @@ function Selection({ status }: { status: Status }) {
   })
   return <form onSubmit={(event) => {event.preventDefault(); save.mutate()}}>
     <div className="discovery-fields">
-      {status.account && <label>Owned calendar<select value={id} onChange={(e) => setId(e.target.value)}>
-        <option value="">Select a calendar</option>
-        {choices.data?.map((choice) => <option key={choice.id} value={choice.id}>{choice.summary || choice.id}</option>)}
-      </select></label>}
-      <label>Default interview timezone<input maxLength={75} required value={timezone} onChange={(e) => setTimezone(e.target.value)} /></label>
+      {status.account && <label>Owned calendar<NativeSelect value={id} onChange={(e) => setId(e.target.value)}>
+        <NativeSelectOption value="">Select a calendar</NativeSelectOption>
+        {choices.data?.map((choice) => <NativeSelectOption key={choice.id} value={choice.id}>{choice.summary || choice.id}</NativeSelectOption>)}
+      </NativeSelect></label>}
+      <label>Default interview timezone<Input maxLength={75} required value={timezone} onChange={(e) => setTimezone(e.target.value)} /></label>
     </div>
-    <button disabled={save.isPending}>Save Calendar settings</button>
+    <Button disabled={save.isPending}>Save Calendar settings</Button>
     {save.isSuccess && <p>Calendar settings saved.</p>}
     {choices.error && <Failure error={choices.error} />}
     {save.error && <Failure error={save.error} />}
@@ -81,8 +85,8 @@ export function CalendarSettingsCard() {
       {!info.configured && <p>Place the Desktop OAuth client JSON in the private workspace file <code>calendar/client.json</code> with permissions 0600.</p>}
       {info.pending && action.data?.url && <a href={action.data.url} target="_blank" rel="noreferrer">Continue to Google authorization ↗</a>}
       <div className="profile-actions">
-        <button disabled={!info.configured || action.isPending} onClick={() => action.mutate("/connect")}>Connect Calendar</button>
-        <button disabled={!(info.account || info.pending) || action.isPending} onClick={() => action.mutate("/disconnect")}>Disconnect Calendar locally</button>
+        <Button disabled={!info.configured || action.isPending} onClick={() => action.mutate("/connect")}>Connect Calendar</Button>
+        <Button disabled={!(info.account || info.pending) || action.isPending} onClick={() => action.mutate("/disconnect")}>Disconnect Calendar locally</Button>
       </div>
       {info.error && <p role="alert">{info.error}</p>}
       <Selection key={info.account || "local"} status={info} />
@@ -128,26 +132,26 @@ function InterviewEditor({ edit, close }: { edit: Edit; close: () => void }) {
           {([
             ["company", "Company", 160], ["position", "Position", 180], ["timezone", "IANA timezone", 75],
             ["location", "Location", 300], ["meeting_url", "HTTPS meeting link", 1280],
-          ] as const).map(([key, label, length]) => <label key={key}>{label}<input value={details[key]} maxLength={length}
+          ] as const).map(([key, label, length]) => <label key={key}>{label}<Input value={details[key]} maxLength={length}
             required={key === "company" || key === "position" || key === "timezone"}
             onChange={(e) => update({...details, [key]: e.target.value})} /></label>)}
-          <label>Type<select value={details.kind} onChange={(e) => update({...details, kind: e.target.value as Details["kind"]})}>
-            <option value="interview">Interview</option><option value="technical_test">Technical test deadline</option>
-          </select></label>
-          <label>{details.kind === "interview" ? "Start" : "Deadline"}<input required maxLength={35} placeholder="2027-01-15T10:30"
+          <label>Type<NativeSelect value={details.kind} onChange={(e) => update({...details, kind: e.target.value as Details["kind"]})}>
+            <NativeSelectOption value="interview">Interview</NativeSelectOption><NativeSelectOption value="technical_test">Technical test deadline</NativeSelectOption>
+          </NativeSelect></label>
+          <label>{details.kind === "interview" ? "Start" : "Deadline"}<Input required maxLength={35} placeholder="2027-01-15T10:30"
             value={details.start} onChange={(e) => update({...details, start:e.target.value})} /></label>
-          <label>End<input required={details.kind === "interview"} maxLength={35} placeholder="2027-01-15T11:00"
+          <label>End<Input required={details.kind === "interview"} maxLength={35} placeholder="2027-01-15T11:00"
             value={details.end ?? ""} onChange={(e) => update({...details, end:e.target.value || null})} /></label>
-          <label>Find application<input maxLength={120} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-          <label>Application<select value={details.application_id ?? ""} onChange={(e) => update({...details, application_id: Number(e.target.value) || null})}>
-            <option value="">Unassigned</option>
-            {details.application_id && !apps.data?.items.some((row)=>row.id===details.application_id) && <option value={details.application_id}>Application #{details.application_id}</option>}
-            {apps.data?.items.map((row) => <option key={row.id} value={row.id}>{row.company} · {row.title}</option>)}
-          </select></label>
+          <label>Find application<Input maxLength={120} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+          <label>Application<NativeSelect value={details.application_id ?? ""} onChange={(e) => update({...details, application_id: Number(e.target.value) || null})}>
+            <NativeSelectOption value="">Unassigned</NativeSelectOption>
+            {details.application_id && !apps.data?.items.some((row)=>row.id===details.application_id) && <NativeSelectOption value={details.application_id}>Application #{details.application_id}</NativeSelectOption>}
+            {apps.data?.items.map((row) => <NativeSelectOption key={row.id} value={row.id}>{row.company} · {row.title}</NativeSelectOption>)}
+          </NativeSelect></label>
         </div>
         <p>Use YYYY-MM-DDTHH:MM in the selected timezone. Include an offset for an ambiguous clock time.</p>
-        <label>Private preparation notes<textarea rows={4} maxLength={5000} value={details.notes} onChange={(e) => update({...details, notes: e.target.value})} /></label>
-        <div className="profile-actions"><button>Save local plan</button><button type="button" onClick={close}>Close</button></div>
+        <label>Private preparation notes<Textarea rows={4} maxLength={5000} value={details.notes} onChange={(e) => update({...details, notes: e.target.value})} /></label>
+        <div className="profile-actions"><Button>Save local plan</Button><Button type="button" onClick={close}>Close</Button></div>
       </fieldset>
     </form>
     {apps.error && <Failure error={apps.error} />}
@@ -191,8 +195,8 @@ export function Interviews() {
       <h2>Interview agenda</h2>
       <p>{status.data?.account && status.data.calendar_id ? "Calendar selected" : "Local workspace · Calendar unavailable"} · <Link to="/settings">Integration settings</Link></p>
       <div className="profile-actions">
-        <button onClick={() => setEditing({ details: blank(timezone) })}>New interview</button>
-        <button disabled={!status.data?.calendar_id || action.isPending} onClick={() => action.mutate({ path: "/sync", body: {} })}>Synchronize Calendar</button>
+        <Button onClick={() => setEditing({ details: blank(timezone) })}>New interview</Button>
+        <Button disabled={!status.data?.calendar_id || action.isPending} onClick={() => action.mutate({ path: "/sync", body: {} })}>Synchronize Calendar</Button>
       </div>
       {action.error && <Failure error={action.error} />}
       {action.data?.updated != null && <p>{action.data.updated} Calendar records updated.{action.data.partial && " The synchronization window exceeded the scan limit."}</p>}
@@ -208,9 +212,9 @@ export function Interviews() {
           {row.application_id && <Link to={"/applications/" + row.application_id}>Application</Link>}
           {row.meeting_url && <a href={row.meeting_url} target="_blank" rel="noreferrer">Open meeting link ↗</a>}
           {!["cancelled", "external"].includes(row.state) && <>
-            <button onClick={() => setEditing({ row, details: editDetails(row) })}>Edit plan</button>
-            <button disabled={!status.data?.account || action.isPending} onClick={() => confirm(row, "publish")}>Confirm Calendar event</button>
-            <button disabled={action.isPending} onClick={() => confirm(row, "cancel")}>Cancel event</button>
+            <Button onClick={() => setEditing({ row, details: editDetails(row) })}>Edit plan</Button>
+            <Button disabled={!status.data?.account || action.isPending} onClick={() => confirm(row, "publish")}>Confirm Calendar event</Button>
+            <Button disabled={action.isPending} onClick={() => confirm(row, "cancel")}>Cancel event</Button>
           </>}
         </div>
       </article>)}
@@ -218,8 +222,8 @@ export function Interviews() {
         const last = action.variables
         if (last && "revision" in last.body) acceptConflicts(e.target.checked ? last.path + "/" + last.body.revision : null)
       }} /> Confirm despite the calendar conflict on the next attempt</label>}
-      {after > 0 && <button onClick={() => page(0)}>First page</button>}
-      {rows.length === 100 && <button onClick={() => page(list.data?.at(-1)?.id ?? 0)}>More records</button>}
+      {after > 0 && <Button onClick={() => page(0)}>First page</Button>}
+      {rows.length === 100 && <Button onClick={() => page(list.data?.at(-1)?.id ?? 0)}>More records</Button>}
     </Card>
     {editing && <InterviewEditor key={editing.row?.id ?? editing.invitation?.id ?? "new"} edit={editing} close={() => setEditing(undefined)} />}
     <Card className="panel">
@@ -234,12 +238,12 @@ export function Interviews() {
           <p>{proposal.indication} · {[...proposal.dates, ...proposal.times, ...proposal.timezones].join(" · ") || "Timing unavailable"}</p>
           {proposal.warnings.map((warning) => <p key={warning}>{warning}</p>)}
           <div className="profile-actions">
-            <button disabled={more.isPending} onClick={() => more.mutate(item.id)}>Extract more from Gmail</button>
-            <button onClick={() => setEditing({ invitation: proposal, details: {
+            <Button disabled={more.isPending} onClick={() => more.mutate(item.id)}>Extract more from Gmail</Button>
+            <Button onClick={() => setEditing({ invitation: proposal, details: {
               ...blank(timezone), company: proposal.company, position: proposal.position, kind: item.category,
               application_id: item.application_id, message_id: item.id,
               meeting_url: proposal.links.length === 1 ? proposal.links[0] : "",
-            } })}>Review as local plan</button>
+            } })}>Review as local plan</Button>
           </div>
         </article>
       })}

@@ -1,3 +1,7 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -137,20 +141,20 @@ export function GmailSettings() {
             <p><a href={action.data} target="_blank" rel="noreferrer">Continue to Google authorization ↗</a></p>
           )}
           <div className="profile-actions">
-            <button
+            <Button
               disabled={!status.data.configured || action.isPending}
               onClick={() => action.mutate("/connect?permission=read")}
             >
               Connect read access
-            </button>
-            <button
+            </Button>
+            <Button
               disabled={(!status.data.account && !status.data.pending) || action.isPending}
               onClick={() => {
                 if (window.confirm("Disconnect Gmail on this computer?")) action.mutate("/disconnect")
               }}
             >
               Disconnect
-            </button>
+            </Button>
           </div>
           {status.data.error && <p role="alert">{status.data.error}</p>}
         </>
@@ -170,21 +174,21 @@ function Apps({ value, change }: { value: number | null; change: (n: number | nu
     <div className="discovery-fields">
       <label>
         Find application
-        <input maxLength={120} value={q} onChange={(e) => search(e.target.value)} />
+        <Input maxLength={120} value={q} onChange={(e) => search(e.target.value)} />
       </label>
       <label>
         Application
-        <select value={value ?? ""} onChange={(e) => change(Number(e.target.value) || null)}>
-          <option value="">Unassigned</option>
+        <NativeSelect value={value ?? ""} onChange={(e) => change(Number(e.target.value) || null)}>
+          <NativeSelectOption value="">Unassigned</NativeSelectOption>
           {value && !apps.data?.items.some((a) => a.id === value) && (
-            <option value={value}>Application #{value}</option>
+            <NativeSelectOption value={value}>Application #{value}</NativeSelectOption>
           )}
           {apps.data?.items.map((a) => (
-            <option key={a.id} value={a.id}>
+            <NativeSelectOption key={a.id} value={a.id}>
               {a.company} · {a.title}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </label>
     </div>
   )
@@ -226,14 +230,14 @@ function Details({ mail, onReply }: { mail: Mail; onReply: (m: Mail, reply?: str
       <p>{mail.excerpt}</p>
       {mail.suggested_broadcast_category && <p>
         Suggested correction · {mail.suggested_broadcast_category.replaceAll("_", " ")}{" "}
-        <button disabled={correctBroadcast.isPending} onClick={() => correctBroadcast.mutate()}>Apply classification correction</button>
+        <Button disabled={correctBroadcast.isPending} onClick={() => correctBroadcast.mutate()}>Apply classification correction</Button>
       </p>}
       {correctBroadcast.error && <ErrorLine error={correctBroadcast.error} />}
       {mail.category === "alert_confirmation" && <p>This message confirms an alert subscription. Listings arrive in separate messages.</p>}
       {mail.category === "job_alert" && !mail.suggested_broadcast_category && (
         <div className="toolbar">
           {mail.native_listing ? <>
-            <button disabled={imported.isPending} onClick={() => imported.mutate()}>Save {mail.native_listing.title} at {mail.native_listing.company}</button>
+            <Button disabled={imported.isPending} onClick={() => imported.mutate()}>Save {mail.native_listing.title} at {mail.native_listing.company}</Button>
             {imported.data && <Link to={"/jobs/" + imported.data.id}>Review saved listing</Link>}
             {imported.error && <ErrorLine error={imported.error} />}
           </> : <Link className="button" to="/discovery?import=alert">Import a job from this alert</Link>}
@@ -249,21 +253,21 @@ function Details({ mail, onReply }: { mail: Mail; onReply: (m: Mail, reply?: str
         ))}
       <label>
         Classification
-        <select value={category} onChange={(e) => choose(e.target.value)}>
+        <NativeSelect value={category} onChange={(e) => choose(e.target.value)}>
           {categories.map((c) => (
-            <option key={c}>{c}</option>
+            <NativeSelectOption key={c}>{c}</NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <Apps value={app} change={associate} />
       <div className="profile-actions">
-        <button onClick={() => review.mutate()} disabled={review.isPending}>
+        <Button onClick={() => review.mutate()} disabled={review.isPending}>
           Confirm classification and association
-        </button>
-        {!mail.suggested_broadcast_category && !["job_alert", "alert_confirmation", "newsletter", "promotion"].includes(mail.category) && <button disabled={suggest.isPending} onClick={() => suggest.mutate()}>
+        </Button>
+        {!mail.suggested_broadcast_category && !["job_alert", "alert_confirmation", "newsletter", "promotion"].includes(mail.category) && <Button disabled={suggest.isPending} onClick={() => suggest.mutate()}>
           Suggest with local rules
-        </button>}
-        {!mail.suggested_broadcast_category && !["job_alert", "alert_confirmation", "newsletter", "promotion"].includes(mail.category) && <button onClick={() => onReply(mail)}>Prepare reply</button>}
+        </Button>}
+        {!mail.suggested_broadcast_category && !["job_alert", "alert_confirmation", "newsletter", "promotion"].includes(mail.category) && <Button onClick={() => onReply(mail)}>Prepare reply</Button>}
         {mail.application_id && (
           <Link to={"/applications/" + mail.application_id}>Review application status</Link>
         )}
@@ -330,11 +334,11 @@ function Composer({
       <fieldset disabled={!!preview || action.isPending}>
         <label>
           Recipients (comma separated)
-          <input value={addresses} onChange={(e) => setAddresses(e.target.value)} />
+          <Input value={addresses} onChange={(e) => setAddresses(e.target.value)} />
         </label>
         <label>
           Subject
-          <input
+          <Input
             maxLength={300}
             value={content.subject}
             onChange={(e) => edit({ ...content, subject: e.target.value })}
@@ -342,7 +346,7 @@ function Composer({
         </label>
         <label>
           Message
-          <textarea
+          <Textarea
             rows={9}
             maxLength={16000}
             value={content.body}
@@ -375,24 +379,24 @@ function Composer({
       )}
       <div className="profile-actions">
         {!preview ? (
-          <button disabled={action.isPending} onClick={() => action.mutate()}>
+          <Button disabled={action.isPending} onClick={() => action.mutate()}>
             Save draft and preview
-          </button>
+          </Button>
         ) : (
           <>
-            <button
+            <Button
               onClick={() => {
                 setPreview(undefined)
               }}
             >
               Edit new version
-            </button>
-            <button onClick={() => clipboard.mutate()}>Copy subject and message</button>
-            {preview.preview.files.map((file) => <button key={file.id} onClick={() =>
-              download.mutate(file)}>Download {file.filename}</button>)}
+            </Button>
+            <Button onClick={() => clipboard.mutate()}>Copy subject and message</Button>
+            {preview.preview.files.map((file) => <Button key={file.id} onClick={() =>
+              download.mutate(file)}>Download {file.filename}</Button>)}
           </>
         )}
-        <button onClick={close}>Close draft</button>
+        <Button onClick={close}>Close draft</Button>
       </div>
       {clipboard.isSuccess && <p>Copied for manual sending.</p>}
       {clipboard.error && <ErrorLine error={clipboard.error} />}
@@ -420,8 +424,8 @@ function EmailVersions({ id }: { id: number }) {
       <p className="email-version-body">{version.content.body}</p>
       <p>{version.content.attachments.length} selected attachments</p>
     </details>)}
-    {before && <button onClick={() => setBefore(undefined)}>Latest versions</button>}
-    {history.data?.length === 20 && <button onClick={() => setBefore(history.data?.at(-1)?.revision)}>Older versions</button>}
+    {before && <Button onClick={() => setBefore(undefined)}>Latest versions</Button>}
+    {history.data?.length === 20 && <Button onClick={() => setBefore(history.data?.at(-1)?.revision)}>Older versions</Button>}
   </details>
 }
 
@@ -482,23 +486,23 @@ function Mailbox({ status }: { status: Status }) {
     <>
       <Card className="panel">
         <SectionHeader title="Recruiter messages" description={list.data ? `${available.length} on this page · ${available.filter(message => !message.confirmed).length} pending review` : undefined} action={
-        <button className="primary" disabled={sync.isPending} onClick={() => sync.mutate()}>
+        <Button className="primary" disabled={sync.isPending} onClick={() => sync.mutate()}>
           {sync.isPending
             ? "Synchronizing…"
             : status.more
               ? "Continue synchronization"
               : "Synchronize now"}
-        </button>} />
-        <button disabled={reclassify.isPending} onClick={() => reclassify.mutate()}>
+        </Button>} />
+        <Button disabled={reclassify.isPending} onClick={() => reclassify.mutate()}>
           {reclassifyAfter ? "Reclassify next batch" : "Reclassify unreviewed messages"}
-        </button>
+        </Button>
         {reclassify.data && <p role="status">{reclassify.data.scanned} checked · {reclassify.data.changed} changed</p>}
         {reclassify.error && <ErrorLine error={reclassify.error} />}
-        <label>Message category<select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
-          <option value="all">All categories ({available.length})</option>
+        <label>Message category<NativeSelect value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
+          <NativeSelectOption value="all">All categories ({available.length})</NativeSelectOption>
           {categories.filter(category => category !== "unrelated").map(category =>
-            <option value={category} key={category}>{categoryName(category)} ({available.filter(message => message.category === category).length})</option>)}
-        </select></label>
+            <NativeSelectOption value={category} key={category}>{categoryName(category)} ({available.filter(message => message.category === category).length})</NativeSelectOption>)}
+        </NativeSelect></label>
         {sync.data && (
           <p>
             {sync.data.scanned ?? 0} scanned · {sync.data.classified ?? sync.data.added} classified · {sync.data.relevant ?? sync.data.added} relevant · {sync.data.ignored ?? 0} ignored · {sync.data.uncertain ?? 0} uncertain
@@ -514,16 +518,16 @@ function Mailbox({ status }: { status: Status }) {
         {list.data && shown.length === 0 && <p>No messages in this category on the current page.</p>}
         {shown.map((m) => (
           <article key={m.id}>
-            <button aria-pressed={selected === m.id} onClick={() => select(m.id)}>{m.subject || "(No subject)"}</button>
+            <Button aria-pressed={selected === m.id} onClick={() => select(m.id)}>{m.subject || "(No subject)"}</Button>
             <div className="toolbar inbox-badges"><Badge tone={m.category === "interview" ? "success" : m.category === "job_alert" ? "info" : "neutral"}>{categoryName(m.category)}</Badge>
               <Badge tone={m.confirmed ? "success" : "warning"}>{m.confirmed ? "Confirmed" : "Pending review"}</Badge></div>
             <small>{m.sender} · {new Date(m.received).toLocaleDateString()}</small>
             {m.excerpt && <p className="inbox-preview">{m.excerpt}</p>}
           </article>
         ))}
-        {before && <button onClick={() => page(undefined)}>Latest</button>}
+        {before && <Button onClick={() => page(undefined)}>Latest</Button>}
         {list.data?.length === 30 && (
-          <button onClick={() => page(list.data?.at(-1)?.id)}>Older messages</button>
+          <Button onClick={() => page(list.data?.at(-1)?.id)}>Older messages</Button>
         )}
       </Card>
       {mail && (
@@ -536,17 +540,17 @@ function Mailbox({ status }: { status: Status }) {
       <Card className="panel">
         <h2>Prepare application email</h2>
         <Apps value={app} change={chooseApp} />
-        <label>Draft type<select value={mode} onChange={event => {
+        <label>Draft type<NativeSelect value={mode} onChange={event => {
           const value = event.target.value
           setMode(value === "spontaneous" || value === "follow_up" ? value : "application")
         }}>
-          <option value="application">Advertised application</option>
-          <option value="spontaneous">Spontaneous inquiry</option>
-          <option value="follow_up">Follow-up after manual submission</option>
-        </select></label>
-        <button disabled={!app || start.isPending} onClick={() => start.mutate({})}>
+          <NativeSelectOption value="application">Advertised application</NativeSelectOption>
+          <NativeSelectOption value="spontaneous">Spontaneous inquiry</NativeSelectOption>
+          <NativeSelectOption value="follow_up">Follow-up after manual submission</NativeSelectOption>
+        </NativeSelect></label>
+        <Button disabled={!app || start.isPending} onClick={() => start.mutate({})}>
           Prepare email
-        </button>
+        </Button>
         {start.error && <ErrorLine error={start.error} />}
       </Card>
       {compose && (
@@ -570,9 +574,9 @@ function Mailbox({ status }: { status: Status }) {
                 : d.state}
             </p>
             {["draft", "approved"].includes(d.state) && (
-              <button onClick={() => start.mutate({ saved: d })}>
+              <Button onClick={() => start.mutate({ saved: d })}>
                 Edit and review new version
-              </button>
+              </Button>
             )}
             {d.revision > 1 && <EmailVersions id={d.id} />}
           </article>

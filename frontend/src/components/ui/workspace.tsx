@@ -1,10 +1,13 @@
+import { Badge as ShadcnBadge } from "@/components/ui/badge"
+import { Skeleton as ShadcnSkeleton } from "@/components/ui/skeleton"
+import { Button } from "@/components/ui/button"
 import type { ReactNode } from "react"
 import { ChevronRight, type LucideIcon } from "lucide-react"
 
 export function Badge({ children, tone = "neutral", dot = false }: {
   children: ReactNode; tone?: "neutral" | "success" | "warning" | "danger" | "info"; dot?: boolean
 }) {
-  return <span className={`badge badge-${tone}`}>{dot && <span aria-hidden="true" />}{children}</span>
+  return <ShadcnBadge variant="outline" className={`badge badge-${tone}`}>{dot && <span aria-hidden="true" />}{children}</ShadcnBadge>
 }
 
 export function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
@@ -20,7 +23,7 @@ export function EmptyState({ icon: Icon, title, description, action }: {
 
 export function Skeleton({ label }: { label: string }) {
   return <div className="skeleton-state" role="status" aria-label={label}>
-    <span /><span /><span />
+    <ShadcnSkeleton /><ShadcnSkeleton /><ShadcnSkeleton />
   </div>
 }
 
@@ -34,5 +37,5 @@ export function DisclosureLabel({ children }: { children: ReactNode }) {
 }
 
 export function Toast({ children, dismiss }: { children: ReactNode; dismiss: () => void }) {
-  return <div className="toast"><p role="status">{children}</p><button onClick={dismiss} aria-label="Dismiss notification">×</button></div>
+  return <div className="toast"><p role="status">{children}</p><Button size="icon-sm" variant="ghost" onClick={dismiss} aria-label="Dismiss notification">×</Button></div>
 }
