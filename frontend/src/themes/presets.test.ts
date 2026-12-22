@@ -16,12 +16,20 @@ const mix = (a: string, b: string, amount: number) => "#" + channels(a).map((v, 
 const tokens = (block: string) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6})(?:;|\s)/gi)].map(m => [m[1], m[2].toLowerCase()]))
 
 describe("Curated TweakCN color presets", () => {
-  for (const preset of themePresets.filter(item => item.id !== "catppuccin")) {
-    const css = readFileSync(resolve(process.cwd(), "src/themes", preset.id + ".css"), "utf8")
-    for (const [mode, selector] of [["light", `:root[data-preset="${preset.id}"]`], ["dark", `:root[data-preset="${preset.id}"][data-theme=dark]`]] as const) {
+  for (const preset of themePresets) {
+    const isDefault = preset.id === "catppuccin"
+    const css = readFileSync(resolve(process.cwd(), isDefault ? "src/theme.css" : `src/themes/${preset.id}.css`), "utf8")
+    const selectorBase = isDefault ? ":root" : `:root[data-preset="${preset.id}"]`
+    for (const [mode, selector] of [["light", selectorBase], ["dark", selectorBase + "[data-theme=dark]"]] as const) {
       it(`${preset.name} ${mode} has readable tokens and exact swatches`, () => {
         expect(css).toContain(selector + " {")
+        const required = ["background", "foreground", "card", "card-foreground", "popover", "popover-foreground",
+          "primary", "primary-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground",
+          "accent", "accent-foreground", "destructive", "destructive-foreground", "border", "input", "ring",
+          "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "sidebar", "sidebar-foreground", "sidebar-primary",
+          "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground", "sidebar-border", "sidebar-ring"]
         const colors = tokens(css.split(selector + " {")[1].split("}")[0])
+        for (const key of required) expect(colors[key], key).toMatch(/^#[0-9a-f]{6}$/)
         const keys = ["background", "card", "primary", "foreground"] as const
         for (const key of keys) expect(preset[mode][key]).toBe(colors[key])
         const pairs = [
@@ -39,6 +47,8 @@ describe("Curated TweakCN color presets", () => {
         }
         expect(contrast(mix(colors.primary, colors.foreground, .9), colors["primary-foreground"]), "primary hover").toBeGreaterThanOrEqual(4.5)
         expect(contrast(mix(colors.primary, colors.card, .11), colors.primary), "primary highlight").toBeGreaterThanOrEqual(4.5)
+        expect(contrast(mix(colors.primary, colors.card, .11), colors["muted-foreground"]), "selected theme description").toBeGreaterThanOrEqual(4.5)
+        expect(contrast(mix(colors["muted-foreground"], colors.card, .75), colors.card), "theme control boundary").toBeGreaterThanOrEqual(3)
         expect(contrast(mix(colors.destructive, colors.card, .12), colors.destructive), "destructive alert").toBeGreaterThanOrEqual(4.5)
         expect(contrast(mix(colors["sidebar-primary"], colors.sidebar, .12), colors["sidebar-primary"]), "active sidebar icon").toBeGreaterThanOrEqual(3)
       })

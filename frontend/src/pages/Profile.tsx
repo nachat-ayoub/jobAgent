@@ -77,24 +77,24 @@ export function Profile() {
     ["Education", ["education"]], ["Experience", ["experience"]], ["Projects", ["project"]],
     ["Projects with responsibility notes", ["project"]], ["Technical skills", ["skill", "framework", "programming"]],
   ] as const
-  return <div className="profile"><Card className="panel completeness"><header><div><h2>Core profile completeness</h2><div className="toolbar"><Badge tone="success">{data.entries.length} verified entries</Badge><Badge tone={data.proposals.length ? "warning" : "neutral"}>{data.proposals.length} pending review</Badge></div></div><strong>{data.completeness}%</strong></header>
+  return <div className="profile profile-layout"><div className="profile-sidebar">    <nav className="profile-tabs" aria-label="Profile sections">{["Verified profile","Localization","Import & review"].map(t=><Button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setError("");setNotice("")}}>{t}{t.startsWith("Import") && !!data.proposals.length && " ("+data.proposals.length+")"}</Button>)}
+      <Button disabled={busy} onClick={()=>void perform(async()=>{await profileRequest("/lock",{method:"POST",body:""});client.clear();window.location.reload()},"")}>Lock profile</Button></nav>
+<Card className="panel completeness"><header><div><h2>Core profile completeness</h2><div className="toolbar"><Badge tone="success">{data.entries.length} verified entries</Badge><Badge tone={data.proposals.length ? "warning" : "neutral"}>{data.proposals.length} pending review</Badge></div></div><strong>{data.completeness}%</strong></header>
     <progress max={100} value={data.completeness} aria-label="Core profile completeness"/>
-    <p>{data.missing.length ? "Still needed · "+data.missing.join(", ") : "Core profile information is complete."}</p>
+    {data.missing.length ? <details className="missing-profile"><summary>{data.missing.length} fields still needed</summary><ul>{data.missing.map(field=><li key={field}>{field}</li>)}</ul></details> : <p>Core profile information is complete.</p>}
     <h3 className="profile-evidence-heading">Professional evidence coverage</h3>
-    <div className="toolbar">{evidence.map(([label, keys]) => {
+    <dl className="coverage-list">{evidence.map(([label, keys]) => {
       const values = data.entries.filter(item => keys.some(key => key === item.section) &&
         (label !== "Projects with responsibility notes" || item.fields.responsibilities?.trim()))
       const count = label === "Technical skills"
         ? (data.skill_groups?.reduce((total, group) => total + group.skills.length, 0) ?? new Set(values.map(item => item.value.trim().toLowerCase())).size) : values.length
-      return <Badge key={label} tone={count ? "neutral" : "warning"}>{label} · {count}</Badge>
-    })}</div></Card>
-    <div className="profile-tabs">{["Verified profile","Localization","Import & review"].map(t=><Button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setError("");setNotice("")}}>{t}{t.startsWith("Import") && !!data.proposals.length && " ("+data.proposals.length+")"}</Button>)}
-      <Button disabled={busy} onClick={()=>void perform(async()=>{await profileRequest("/lock",{method:"POST",body:""});client.clear();window.location.reload()},"")}>Lock profile</Button></div>
-    {!editor && error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    {tab==="Verified profile" ? <Card className="panel"><header><h2>Master profile</h2><Button disabled={busy} onClick={()=>void perform(
+      return <div key={label}><dt>{label}</dt><dd>{count}</dd></div>
+    })}</dl></Card>
+</div><section className="profile-content">    {!editor && error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {tab==="Verified profile" ? <Card className="panel master-profile"><header><h2>Master profile</h2><Button disabled={busy} onClick={()=>void perform(
           ()=>downloadProfileFile("/markdown/export","PROFILE.md"),"Verified profile exported"
         )}><CheckCheck size={16}/> Export profile as Markdown</Button></header>
-      <div className="group-picker">{groups.map(g=><Button key={g} aria-pressed={g===group} onClick={()=>setGroup(g)}>{g}</Button>)}</div>
+      <div className="group-picker" aria-label="Verified profile categories">{groups.map(g=><Button key={g} aria-pressed={g===group} onClick={()=>setGroup(g)}>{g}</Button>)}</div>
       {group === "Skills & languages" && !!data.skill_groups?.length && <section className="profile-section">
         <h3>Verified technical skills</h3>
         <p>Project technology lists and contributions are available under Projects.</p>
@@ -144,9 +144,9 @@ export function Profile() {
         focusId={Number(location.hash.match(/^#localization-(\d+)$/)?.[1]) || undefined} onSaved={() => {
         void client.invalidateQueries({queryKey:["profile"]})
       }} /> : <>
-      <JsonProfileImport busy={busy} revision={revision} sections={sections} perform={perform}/>
-      <ProfileReviewQueue data={data} sections={sections} busy={busy} perform={perform} edit={item=>open(item,"review")}/>
-      <Card className="panel"><h2>Reference CVs</h2>
+      <div className="profile-import-flow"><JsonProfileImport busy={busy} revision={revision} sections={sections} perform={perform}/>
+      <div className="profile-review-panel"><ProfileReviewQueue data={data} sections={sections} busy={busy} perform={perform} edit={item=>open(item,"review")}/></div></div>
+      <div className="workspace-section-label"><h2>Other import sources</h2><p>Optional ways to enrich the verified profile.</p></div><Card className="panel"><h2>Reference CVs</h2>
         <p>Compare the French and English PDFs in the private reference-cvs folder with verified entries.</p>
         <div className="profile-actions">{(["fr", "en"] as const).map(language => <Button key={language} disabled={busy}
           onClick={() => void perform(async () => {
@@ -195,7 +195,7 @@ export function Profile() {
         const a=document.createElement("a");a.href=url;a.download=doc.label;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
       },"Download prepared")}>Download</Button><Button disabled={busy} onClick={()=>{if(window.confirm("Remove the saved PDF? Its profile entries and proposals will remain available.")) remove("/pdfs/"+doc.id,"Source PDF removed")}}>Remove</Button></div></article>)}</Card></>}
     {busy && <p role="status">Working…</p>}
-    {(data.entries.length+data.proposals.length+data.pdfs.length)>0 && <Button disabled={busy} onClick={()=>{if(window.confirm("Delete all verified profile data, pending proposals and source PDFs? This cannot be undone.")) remove("","Profile deleted")}}>Delete entire profile</Button>}
+    {(data.entries.length+data.proposals.length+data.pdfs.length)>0 && <details className="danger-zone"><summary>Profile data controls</summary><Button variant="destructive" disabled={busy} onClick={()=>{if(window.confirm("Delete all verified profile data, pending proposals and source PDFs? This cannot be undone.")) remove("","Profile deleted")}}>Delete entire profile</Button></details>}</section>
     {editor && <ProfileEditor editor={editor} sections={sections} entries={data.entries} busy={busy} error={error} onClose={()=>{setEditor(null);setError("")}} onSave={(fact,targetId)=>void perform(async()=>{
       await profileRequest("/entries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:editor.revision,fact,entry_id:targetId,proposal_id:editor.mode==="review" ? editor.id : undefined})})
     },"Verified profile saved")}/>}

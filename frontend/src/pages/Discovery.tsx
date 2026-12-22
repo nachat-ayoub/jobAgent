@@ -282,7 +282,7 @@ function SearchForm({
   const action = useAction()
   const [keywords, setKeywords] = useState((form.keywords ?? [form.keyword]).join("\n"))
   const [locations, setLocations] = useState((form.locations ?? [form.location]).join("\n"))
-  const [configurationOpen, setConfigurationOpen] = useState(!settings.previous)
+  const [configurationOpen, setConfigurationOpen] = useState(false)
   const [name, setName] = useState("")
   const [selected, selectPreset] = useState("")
   const presets = useQuery({
@@ -331,13 +331,17 @@ function SearchForm({
     set({ ...form, [k]: v })
   }
   return (
-    <Card className="panel">
+    <Card className="panel search-config-card">
       <SectionHeader title="Search configuration" description={`${terms.length * places.length * form.sources.length} possible query combinations`} action={
-        <Button aria-expanded={configurationOpen} aria-controls="discovery-configuration" onClick={() => setConfigurationOpen(!configurationOpen)}>
-          <SlidersHorizontal size={16} aria-hidden="true" />{configurationOpen ? "Collapse filters" : "Configure search"}
-        </Button>
+        <div className="toolbar">
+          {!configurationOpen && <Button variant="default" disabled={running || action.isPending || !valid}
+            onClick={() => action.mutate({path:"/searches",body},{onSuccess:onStart})}>Search now</Button>}
+          <Button aria-expanded={configurationOpen} aria-controls="discovery-configuration" onClick={() => setConfigurationOpen(!configurationOpen)}>
+            <SlidersHorizontal size={16} aria-hidden="true" />{configurationOpen ? "Collapse filters" : "Configure search"}
+          </Button>
+        </div>
       } />
-      {!configurationOpen && <p>{terms.join(" · ")} • {places.join(" · ")} • {form.sources.length} sources</p>}
+      {!configurationOpen && <><div className="search-config-summary"><div><small>Keywords</small><strong>{terms.slice(0,3).join(" · ")}{terms.length>3 ? ` +${terms.length-3} more` : ""}</strong></div><div><small>Locations</small><strong>{places.join(" · ")}</strong></div><div><small>Sources</small><strong>{form.sources.length} selected</strong></div></div>{action.error && <Failure error={action.error} />}</>}
       {configurationOpen && settings.previous && <Button className="previous-search" onClick={() => load(settings.previous!)}>Use last search</Button>}
       <form id="discovery-configuration" hidden={!configurationOpen}
         onSubmit={(e) => {
@@ -345,7 +349,7 @@ function SearchForm({
           action.mutate({ path: "/searches", body }, { onSuccess: onStart })
         }}
       >
-        <div className="discovery-fields">
+        <div className="discovery-fields search-query-fields">
           <label>
             Keywords · one per line (up to 10)
             <Textarea rows={3} value={keywords} onChange={(e) => setKeywords(e.target.value)} />
@@ -354,6 +358,7 @@ function SearchForm({
             Locations · one per line (up to 8)
             <Textarea rows={3} value={locations} onChange={(e) => setLocations(e.target.value)} />
           </label>
+        </div><div className="discovery-fields">
           <label>
             Required skill
             <Input
@@ -408,8 +413,8 @@ function SearchForm({
           <div className="toolbar" aria-label="Selected keywords">{terms.map((term, index) => <Button key={index} type="button" className="chip" onClick={() => setKeywords(terms.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove keyword ${term}`}>{term}<X size={12} aria-hidden="true" /></Button>)}</div>
           <div className="toolbar" aria-label="Selected locations">{places.map((place, index) => <Button key={index} type="button" className="chip" onClick={() => setLocations(places.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove location ${place}`}>{place}<X size={12} aria-hidden="true" /></Button>)}</div>
         </div>
-        <fieldset className="source-grid">
-          <legend>Automatic discovery sources</legend>
+        <details className="source-selector" open><summary>Automatic discovery sources · {form.sources.length} selected</summary><fieldset className="source-grid">
+          <legend className="sr-only">Automatic discovery sources</legend>
           {Object.entries(settings.sources).map(([k, name]) => {
             const state = states.data?.[k]
             const wait = Math.max(0, Math.ceil((state?.available ?? 0) - now))
@@ -464,7 +469,7 @@ function SearchForm({
               </div>
             )
           })}
-        </fieldset>
+        </fieldset></details>
         {states.error && <Failure error={states.error} />}
         {mode.error && <Failure error={mode.error} />}
         <p className="empty-copy">Paused and disabled sources are skipped in manual and scheduled searches. An already dispatched request may finish. Saved search selections are retained.</p>
@@ -476,7 +481,7 @@ function SearchForm({
         </Button>
         {action.error && <Failure error={action.error} />}
       </form>
-      <h3>Saved searches</h3>
+      <div className="saved-searches" hidden={!configurationOpen}><h3>Saved searches</h3>
       <div className="discovery-fields">
         <label>
           Search name
@@ -526,6 +531,7 @@ function SearchForm({
         </Button>
       </div>
       {presets.error && <Failure error={presets.error} />}
+      </div>
     </Card>
   )
 }
@@ -815,19 +821,17 @@ export function Discovery() {
     setPage(1)
   }
   return (
-    <div className="profile discovery">
+    <div className="profile discovery discovery-workspace">
       {importFromAlert && <ManualImport key="alert" expanded />}
       <SearchForm settings={settings.data} running={!!active} onStart={() => setHistory(1)} />
-      <DiscoveryLogs sources={settings.data.sources} />
-      <OtherSources />
-      {!importFromAlert && <ManualImport />}
+
       {active && <Card className="panel search-progress">
         <SectionHeader title="Discovery in progress" description={active.current ?? "Preparing provider queries"}
           action={<Button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + active.id + "/cancel", body: {} })}>Cancel search</Button>} />
         <progress aria-label="Discovery queries completed" max={plannedQueries(active)} value={completedQueries(active)} />
         <p>{completedQueries(active)} of {plannedQueries(active)} queries completed</p>
       </Card>}
-      <Card className="panel">
+      <Card className="panel opportunities-panel">
         <SectionHeader title="Discovered internships" description={results.data ? `${results.data.total.toLocaleString()} results` : undefined} action={
           <div className="toolbar segmented" aria-label="Result layout">
             <Button aria-pressed={view === "table"} onClick={() => setView("table")}><List size={16} aria-hidden="true" /> Table</Button>
@@ -841,7 +845,7 @@ export function Discovery() {
         )}
         {batch.error && <Failure error={batch.error} />}
         {batch.isSuccess && <p>Analyzed {batch.data} shortlisted opportunities.</p>}
-        <div className="discovery-fields">
+        <div className="discovery-fields results-filters">
           <label>
             Title or company
             <Input value={filters.q} onChange={(e) => filter("q", e.target.value)} />
@@ -851,6 +855,15 @@ export function Discovery() {
             <Input value={filters.location} onChange={(e) => filter("location", e.target.value)} />
           </label>
           <label>
+            Sort by
+            <NativeSelect value={filters.sort} onChange={(e) => filter("sort", e.target.value)}>
+              {["priority", "match_score", "published", "company", "recent"].map((s) => (
+                <NativeSelectOption key={s}>{s}</NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </label>
+        </div>
+        <details className="advanced-filters"><summary><SlidersHorizontal size={16} aria-hidden="true"/> More filters</summary><div className="discovery-fields">          <label>
             Status
             <NativeSelect value={filters.state} onChange={(e) => filter("state", e.target.value)}>
               {["all", "discovered", "shortlisted", "dismissed"].map((s) => (
@@ -894,15 +907,9 @@ export function Discovery() {
             <NativeSelectOption value="all">Any analysis state</NativeSelectOption><NativeSelectOption value="current">Current</NativeSelectOption>
             <NativeSelectOption value="stale">Needs refresh</NativeSelectOption><NativeSelectOption value="pending">Pending</NativeSelectOption>
           </NativeSelect></label>
-          <label>
-            Sort by
-            <NativeSelect value={filters.sort} onChange={(e) => filter("sort", e.target.value)}>
-              {["priority", "match_score", "published", "company", "recent"].map((s) => (
-                <NativeSelectOption key={s}>{s}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
+
         </div>
+</details>
         {results.error ? <Failure error={results.error} /> : !results.data ? <Skeleton label="Loading search results" /> :
           !results.data.total ? <EmptyState icon={Compass} title="No internships match these filters" description="Broaden your filters or search another source." /> :
           view === "cards" ? <div className="discovery-results-grid">{results.data.items.map(job => <article className="result-card" key={job.id}>
@@ -940,7 +947,9 @@ export function Discovery() {
           </Button>
         </div>
       </Card>
-      <Card className="panel">
+      <div className="workspace-section-label"><h2>Search management</h2><p>Manage sources, inspect logs and import a specific listing.</p></div>
+      <div className="discovery-management"><div className="management-column"><DiscoveryLogs sources={settings.data.sources}/><OtherSources/>{!importFromAlert && <ManualImport/>}</div>
+      <Card className="panel search-history-panel">
         <SectionHeader title="Search history" />
         {active && historyPage > 1 && <Button onClick={() => setHistory(1)}>View active search</Button>}
         {runs.error && <Failure error={runs.error} />}
@@ -982,7 +991,7 @@ export function Discovery() {
             Older searches
           </Button>
         </div>
-      </Card>
+      </Card></div>
     </div>
   )
 }

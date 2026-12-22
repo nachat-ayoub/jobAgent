@@ -48,6 +48,7 @@ it("submits the edited query with profile defaults and lists persisted jobs", as
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
   fireEvent.change(await screen.findByLabelText(/Keywords · one per line/), {
     target: { value: "Software intern\nStage PFE" },
   })
@@ -109,6 +110,7 @@ it("loads saved locations, queues a cooling source and saves an external link lo
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
   await screen.findByText("Bilingual internships")
   fireEvent.change(screen.getByLabelText("Saved configuration"), { target: { value: "3" } })
   expect((screen.getByLabelText(/Locations · one per line/) as HTMLTextAreaElement).value).toBe(

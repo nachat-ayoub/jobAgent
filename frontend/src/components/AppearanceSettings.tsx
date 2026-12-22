@@ -19,7 +19,7 @@ function Sample({ colors, dark }: { colors: Swatches; dark: boolean }) {
         <div className="theme-sample-line" style={{ background: colors.foreground }} />
         <div className="theme-sample-button" style={{ background: colors.primary }} />
       </div>
-      <div className="theme-sample-mode">{dark ? <Moon size={11}/> : <Sun size={11}/>}</div>
+      <div className="theme-sample-mode" style={{ color: colors.foreground }}>{dark ? <Moon size={11}/> : <Sun size={11}/>}</div>
     </div>
   </div>
 }
@@ -53,13 +53,13 @@ export function AppearanceSettings({ preset, onPresetChange, dark, onDarkChange 
       <p className="appearance-hint">All themes include a light and dark palette.</p>
       <div className="appearance-preset-grid">
         {themePresets.map(option => <label key={option.id} className="appearance-preset" data-selected={preset === option.id}>
-          <input type="radio" name={group + "-preset"} aria-label={option.name} checked={preset === option.id} onChange={() => onPresetChange(option.id)} />
+          <input type="radio" name={group + "-preset"} aria-label={option.name} aria-describedby={group + "-" + option.id + "-description"} checked={preset === option.id} onChange={() => onPresetChange(option.id)} />
           <div className="theme-samples" aria-hidden="true"><Sample colors={option.light} dark={false}/><Sample colors={option.dark} dark/></div>
           <span className="appearance-preset-title">
             <span>{option.name}{option.id === defaultThemePreset && <span className="appearance-default">Default</span>}</span>
             {preset === option.id && <Check size={17} className="appearance-check" aria-hidden="true"/>}
           </span>
-          <span className="appearance-description">{option.description}</span>
+          <span className="appearance-description" id={group + "-" + option.id + "-description"}>{option.description}</span>
         </label>)}
       </div>
     </fieldset>

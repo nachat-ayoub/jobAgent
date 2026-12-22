@@ -1,0 +1,30 @@
+/* The artwork inherits the selected workspace's semantic sidebar colors.
+   Mixing primary with foreground keeps the small outlined wordmark readable;
+   the information color is already contrast-adjusted by the workspace theme. */
+.brand-lockup {
+  --brand-primary: color-mix(in srgb, var(--sidebar-primary, currentColor) 85%, currentColor);
+  --brand-wordmark: color-mix(in srgb, var(--sidebar-primary, currentColor) 65%, currentColor);
+  --brand-match: var(--info, currentColor);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--sidebar-foreground, currentColor);
+}
+
+.brand-lockup .brand-mark {
+  display: block;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.brand-lockup .brand-wordmark {
+  display: block;
+  width: 120px;
+  max-width: 100%;
+  height: auto;
+  margin-left: -2px;
+}
+
+.brand-lockup .brand-copy { min-width: 0; }
