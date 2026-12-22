@@ -15,7 +15,7 @@ external assets.
   Mocha mauve and blue. The light outlined wordmark uses a deeper mauve for
   legibility over the sidebar.
 
-The assets share geometry in `scripts/brand-assets.py`. Edit that source, run
+The five SVGs and inline React paths share geometry in `scripts/brand-assets.py`. Edit that source, run
 `python3 scripts/brand-assets.py`, and check the SVGs into Git. Run
 `python3 scripts/brand-assets.py --check` to verify they are current.
 

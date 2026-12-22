@@ -13,6 +13,7 @@ def test_brand_assets_are_deterministic_and_self_contained():
     directory = ROOT / "frontend/src/assets/brand"
     assert set(assets) == {"mark-light.svg", "mark-dark.svg", "wordmark-light.svg",
                            "wordmark-dark.svg", "favicon.svg"}
+    assert (directory / "geometry.ts").read_text() == generator["geometry"]()
     for name, expected in assets.items():
         svg = (directory / name).read_text()
         assert svg == expected
