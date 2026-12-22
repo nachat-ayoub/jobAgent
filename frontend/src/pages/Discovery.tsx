@@ -1,3 +1,7 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { ArrowUpRight, Bookmark, ChevronLeft, Compass, Grid2X2, List, ScanSearch, SlidersHorizontal, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
@@ -106,21 +110,21 @@ export function JobDetails({ id }: { id: string }) {
           </a>}
           {job.jooble_url && (job.source !== "jooble" || job.employer_url) && <a className="button" href={job.jooble_url} target="_blank" rel="noopener noreferrer">Also listed on Jooble</a>}
           {job.availability !== "closed" && <TrackApplication job={id}/>}
-          <button disabled={action.isPending || (job.availability === "closed" && job.state !== "shortlisted")} onClick={() => action.mutate({
+          <Button disabled={action.isPending || (job.availability === "closed" && job.state !== "shortlisted")} onClick={() => action.mutate({
             path: "/jobs/" + id + "/state", body: { state: job.state === "shortlisted" ? "discovered" : "shortlisted" },
-          })}><Bookmark size={15} aria-hidden="true" />{job.state === "shortlisted" ? "Remove from shortlist" : "Shortlist"}</button>
+          })}><Bookmark size={15} aria-hidden="true" />{job.state === "shortlisted" ? "Remove from shortlist" : "Shortlist"}</Button>
           <details className="job-more"><summary>More actions</summary><div className="toolbar">
-            <button disabled={action.isPending} onClick={() => action.mutate({
+            <Button disabled={action.isPending} onClick={() => action.mutate({
               path: "/jobs/" + id + "/state", body: { state: job.state === "dismissed" ? "discovered" : "dismissed" },
-            })}>{job.state === "dismissed" ? "Restore" : "Dismiss"}</button>
-            <button disabled={action.isPending} onClick={() => action.mutate({
+            })}>{job.state === "dismissed" ? "Restore" : "Dismiss"}</Button>
+            <Button disabled={action.isPending} onClick={() => action.mutate({
               path: "/jobs/" + id + "/availability", body: { unavailable: true },
-            })}>Confirm closed</button>
-            <button disabled={action.isPending} onClick={() => {
+            })}>Confirm closed</Button>
+            <Button disabled={action.isPending} onClick={() => {
               if (window.confirm("Have you checked that the original posting is currently accepting applications?")) {
                 action.mutate({ path: "/jobs/" + id + "/availability", body: { unavailable: false } })
               }
-            }}>Confirm open from original posting</button>
+            }}>Confirm open from original posting</Button>
             <Link className="button" to={"/cv-studio?job=" + id}>Open optional CV Studio</Link>
           </div></details>
         </div>
@@ -135,12 +139,12 @@ export function JobDetails({ id }: { id: string }) {
           <p>{sourceName(candidate.source)} · {candidate.location} · {candidate.reason}</p>
           <div className="toolbar"><Badge>{candidate.status === "confirmed" ? "Same opportunity" :
             candidate.status === "separate" ? "Kept separate" : "Possible duplicate"}</Badge>
-            {candidate.status !== "confirmed" && <button disabled={action.isPending} onClick={() => action.mutate({
+            {candidate.status !== "confirmed" && <Button disabled={action.isPending} onClick={() => action.mutate({
               path: "/jobs/" + id + "/duplicate-review", body: { job_id: candidate.id, same_opportunity: true },
-            })}>Confirm same opportunity</button>}
-            {candidate.status !== "separate" && <button disabled={action.isPending} onClick={() => action.mutate({
+            })}>Confirm same opportunity</Button>}
+            {candidate.status !== "separate" && <Button disabled={action.isPending} onClick={() => action.mutate({
               path: "/jobs/" + id + "/duplicate-review", body: { job_id: candidate.id, same_opportunity: false },
-            })}>Keep separate</button>}
+            })}>Keep separate</Button>}
           </div>
         </li>)}</ul>
       </Card>}
@@ -149,11 +153,11 @@ export function JobDetails({ id }: { id: string }) {
       </nav>}
       <Card className="panel" id="job-overview">
         <SectionHeader title="Opportunity analysis" description={analysis?.assessment_scope} action={
-          <button className="secondary" disabled={action.isPending} onClick={() => action.mutate({
+          <Button className="secondary" disabled={action.isPending} onClick={() => action.mutate({
             path: "/jobs/" + id + "/analyze", body: {},
           })}><ScanSearch size={16} aria-hidden="true" />
             {action.isPending ? "Working…" : "Analyze job"}
-          </button>
+          </Button>
         } />
         {job.description_is_snippet && <p className="empty-copy">Jooble supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility.</p>}
         {analysis ? <>
@@ -329,12 +333,12 @@ function SearchForm({
   return (
     <Card className="panel">
       <SectionHeader title="Search configuration" description={`${terms.length * places.length * form.sources.length} possible query combinations`} action={
-        <button aria-expanded={configurationOpen} aria-controls="discovery-configuration" onClick={() => setConfigurationOpen(!configurationOpen)}>
+        <Button aria-expanded={configurationOpen} aria-controls="discovery-configuration" onClick={() => setConfigurationOpen(!configurationOpen)}>
           <SlidersHorizontal size={16} aria-hidden="true" />{configurationOpen ? "Collapse filters" : "Configure search"}
-        </button>
+        </Button>
       } />
       {!configurationOpen && <p>{terms.join(" · ")} • {places.join(" · ")} • {form.sources.length} sources</p>}
-      {configurationOpen && settings.previous && <button className="previous-search" onClick={() => load(settings.previous!)}>Use last search</button>}
+      {configurationOpen && settings.previous && <Button className="previous-search" onClick={() => load(settings.previous!)}>Use last search</Button>}
       <form id="discovery-configuration" hidden={!configurationOpen}
         onSubmit={(e) => {
           e.preventDefault()
@@ -344,15 +348,15 @@ function SearchForm({
         <div className="discovery-fields">
           <label>
             Keywords · one per line (up to 10)
-            <textarea rows={3} value={keywords} onChange={(e) => setKeywords(e.target.value)} />
+            <Textarea rows={3} value={keywords} onChange={(e) => setKeywords(e.target.value)} />
           </label>
           <label>
             Locations · one per line (up to 8)
-            <textarea rows={3} value={locations} onChange={(e) => setLocations(e.target.value)} />
+            <Textarea rows={3} value={locations} onChange={(e) => setLocations(e.target.value)} />
           </label>
           <label>
             Required skill
-            <input
+            <Input
               maxLength={150}
               list="discovery-skills"
               value={form.skill}
@@ -360,18 +364,18 @@ function SearchForm({
             />
             <datalist id="discovery-skills">
               {settings.skills.map((skill) => (
-                <option key={skill}>{skill}</option>
+                <NativeSelectOption key={skill}>{skill}</NativeSelectOption>
               ))}
             </datalist>
           </label>
           <label>
             Contract
-            <select value={form.kind} onChange={(e) => update("kind", e.target.value)}>
-              <option value="internship">Internship</option>
-              <option value="pfe">Stage PFE</option>
-              <option value="apprenticeship">Apprenticeship</option>
-              <option value="junior_fulltime">Junior full-time</option>
-            </select>
+            <NativeSelect value={form.kind} onChange={(e) => update("kind", e.target.value)}>
+              <NativeSelectOption value="internship">Internship</NativeSelectOption>
+              <NativeSelectOption value="pfe">Stage PFE</NativeSelectOption>
+              <NativeSelectOption value="apprenticeship">Apprenticeship</NativeSelectOption>
+              <NativeSelectOption value="junior_fulltime">Junior full-time</NativeSelectOption>
+            </NativeSelect>
           </label>
           {(["days", "months", "limit"] as const).map((k, i) => (
             <label key={k}>
@@ -382,7 +386,7 @@ function SearchForm({
                   "Match limit per query and source",
                 ][i]
               }
-              <input
+              <Input
                 type="number"
                 min={i === 2 ? 1 : 0}
                 max={[365, 36, 100][i]}
@@ -394,15 +398,15 @@ function SearchForm({
         </div>
         {form.kind !== "junior_fulltime" && <div className="discovery-fields">
           <label>Minimum internship duration (months, 0 for any)
-            <input type="number" min={0} max={36} value={form.minimum_months ?? 0}
+            <Input type="number" min={0} max={36} value={form.minimum_months ?? 0}
               onChange={e => update("minimum_months", Number(e.target.value))} />
           </label>
           <label><input type="checkbox" checked={form.allow_unknown_duration ?? false}
             onChange={e => update("allow_unknown_duration", e.target.checked)} /> Allow unknown duration when minimum is set</label>
         </div>}
         <div className="query-chips">
-          <div className="toolbar" aria-label="Selected keywords">{terms.map((term, index) => <button key={index} type="button" className="chip" onClick={() => setKeywords(terms.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove keyword ${term}`}>{term}<X size={12} aria-hidden="true" /></button>)}</div>
-          <div className="toolbar" aria-label="Selected locations">{places.map((place, index) => <button key={index} type="button" className="chip" onClick={() => setLocations(places.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove location ${place}`}>{place}<X size={12} aria-hidden="true" /></button>)}</div>
+          <div className="toolbar" aria-label="Selected keywords">{terms.map((term, index) => <Button key={index} type="button" className="chip" onClick={() => setKeywords(terms.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove keyword ${term}`}>{term}<X size={12} aria-hidden="true" /></Button>)}</div>
+          <div className="toolbar" aria-label="Selected locations">{places.map((place, index) => <Button key={index} type="button" className="chip" onClick={() => setLocations(places.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove location ${place}`}>{place}<X size={12} aria-hidden="true" /></Button>)}</div>
         </div>
         <fieldset className="source-grid">
           <legend>Automatic discovery sources</legend>
@@ -438,24 +442,24 @@ function SearchForm({
                   </span>
                 </label>
                 <label>Source status
-                  <select aria-label={name + " status"} disabled={!state || mode.isPending}
+                  <NativeSelect aria-label={name + " status"} disabled={!state || mode.isPending}
                     value={state?.mode ?? "active"} onChange={e => mode.mutate({ path: "/sources/" + k + "/mode", body: { mode: e.target.value } })}>
-                    <option value="active">Active</option>
-                    <option value="paused">Paused</option>
-                    <option value="disabled">Disabled</option>
-                  </select>
+                    <NativeSelectOption value="active">Active</NativeSelectOption>
+                    <NativeSelectOption value="paused">Paused</NativeSelectOption>
+                    <NativeSelectOption value="disabled">Disabled</NativeSelectOption>
+                  </NativeSelect>
                 </label>
                 {k === "jooble" && <div className="toolbar">
                   {state?.budget !== undefined && <small>{state.used ?? 0}/{state.budget} requests used · Resets at midnight UTC</small>}
-                  <button type="button" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || probe.isPending || wait > 0 || (state.used ?? 0) >= (state.budget ?? 0)}
-                    onClick={() => probe.mutate()}>{probe.isPending ? "Testing…" : "Test Jooble connection"}</button>
+                  <Button type="button" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || probe.isPending || wait > 0 || (state.used ?? 0) >= (state.budget ?? 0)}
+                    onClick={() => probe.mutate()}>{probe.isPending ? "Testing…" : "Test Jooble connection"}</Button>
                   {probe.data && <small role="status">{probe.data.ok ? "Jooble responded. No listings saved by this test." : probe.data.error}</small>}
                   {probe.error && <Failure error={probe.error} />}
                 </div>}
                 {wait > 0 && state?.configured !== false && state?.mode !== "paused" && state?.mode !== "disabled" && !form.sources.includes(k) && (
-                  <button type="button" onClick={() => update("sources", [...form.sources, k])}>
+                  <Button type="button" onClick={() => update("sources", [...form.sources, k])}>
                     Queue {name} when available
-                  </button>
+                  </Button>
                 )}
               </div>
             )
@@ -467,20 +471,20 @@ function SearchForm({
         <p>
           {terms.length * places.length * form.sources.length} possible query combinations. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
         </p>
-        <button className="primary" disabled={running || action.isPending || !valid}>
+        <Button className="primary" disabled={running || action.isPending || !valid}>
           Search now
-        </button>
+        </Button>
         {action.error && <Failure error={action.error} />}
       </form>
       <h3>Saved searches</h3>
       <div className="discovery-fields">
         <label>
           Search name
-          <input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
           Saved configuration
-          <select
+          <NativeSelect
             value={selected}
             onChange={(e) => {
               selectPreset(e.target.value)
@@ -488,17 +492,17 @@ function SearchForm({
               if (found) load(found.config)
             }}
           >
-            <option value="">Select a saved search</option>
+            <NativeSelectOption value="">Select a saved search</NativeSelectOption>
             {presets.data?.map((p) => (
-              <option key={p.id} value={p.id}>
+              <NativeSelectOption key={p.id} value={p.id}>
                 {p.name}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <div className="profile-actions">
-        <button
+        <Button
           disabled={!valid || !name.trim() || action.isPending}
           onClick={() =>
             action.mutate(
@@ -508,8 +512,8 @@ function SearchForm({
           }
         >
           Save configuration
-        </button>
-        <button
+        </Button>
+        <Button
           disabled={!selected || action.isPending}
           onClick={() =>
             action.mutate(
@@ -519,7 +523,7 @@ function SearchForm({
           }
         >
           Remove saved configuration
-        </button>
+        </Button>
       </div>
       {presets.error && <Failure error={presets.error} />}
     </Card>
@@ -536,9 +540,9 @@ function ManualImport({ expanded = false }: { expanded?: boolean }) {
   })
   return (
     <Card className="panel">
-      <button aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
         Import a job URL
-      </button>
+      </Button>
       {open && (
         <form
           onSubmit={(e) => {
@@ -554,27 +558,27 @@ function ManualImport({ expanded = false }: { expanded?: boolean }) {
           <div className="discovery-fields">
             <label>
               Job URL
-              <input required name="url" type="url" maxLength={2048} />
+              <Input required name="url" type="url" maxLength={2048} />
             </label>
             <label>
               Position (optional)
-              <input name="title" maxLength={300} />
+              <Input name="title" maxLength={300} />
             </label>
             <label>
               Company (optional)
-              <input name="company" maxLength={200} />
+              <Input name="company" maxLength={200} />
             </label>
             <label>
               Location (optional)
-              <input name="location" maxLength={200} />
+              <Input name="location" maxLength={200} />
             </label>
-            <label>Publication date (optional)<input type="date" name="published" /></label>
+            <label>Publication date (optional)<Input type="date" name="published" /></label>
             <label>
               Description (paste the listing when available)
-              <textarea name="description" maxLength={20000} />
+              <Textarea name="description" maxLength={20000} />
             </label>
           </div>
-          <button disabled={save.isPending}>Save job link</button>
+          <Button disabled={save.isPending}>Save job link</Button>
           {save.error && <Failure error={save.error} />}
           {save.data && (
             <p role="status">
@@ -702,10 +706,10 @@ function MatchBadge({ job }: { job: Listing }) {
 function ListingActions({ job, action, disabled }: { job: Listing; action: ReturnType<typeof useAction>; disabled: boolean }) {
   const decide = (state: string) => action.mutate({ path: "/jobs/" + job.id + "/state", body: { state } })
   return <div className="toolbar listing-actions">
-    <button disabled={disabled || action.isPending} title="Analyze opportunity" onClick={() => action.mutate({ path: "/jobs/" + job.id + "/analyze", body: {} })}>Analyze</button>
+    <Button disabled={disabled || action.isPending} title="Analyze opportunity" onClick={() => action.mutate({ path: "/jobs/" + job.id + "/analyze", body: {} })}>Analyze</Button>
     <details><summary title="Opportunity actions">More</summary><div className="toolbar">
-      <button disabled={action.isPending} onClick={() => decide(job.state === "shortlisted" ? "discovered" : "shortlisted")}>{job.state === "shortlisted" ? "Unshortlist" : "Shortlist"}</button>
-      <button disabled={action.isPending} onClick={() => decide(job.state === "dismissed" ? "discovered" : "dismissed")}>{job.state === "dismissed" ? "Restore" : "Dismiss"}</button>
+      <Button disabled={action.isPending} onClick={() => decide(job.state === "shortlisted" ? "discovered" : "shortlisted")}>{job.state === "shortlisted" ? "Unshortlist" : "Shortlist"}</Button>
+      <Button disabled={action.isPending} onClick={() => decide(job.state === "dismissed" ? "discovered" : "dismissed")}>{job.state === "dismissed" ? "Restore" : "Dismiss"}</Button>
       {job.url && <a className="button" href={job.url} target="_blank" rel="noopener noreferrer">Open listing <ArrowUpRight size={14} aria-hidden="true" /></a>}
     </div></details>
   </div>
@@ -727,11 +731,11 @@ function DiscoveryLogs({ sources }: { sources: Record<string, string> }) {
   })
   return <Card className="panel">
     <SectionHeader title="Discovery logs" description="Detailed request events and errors, stored locally with automatic rotation."
-      action={<button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide logs" : "View logs"}</button>} />
+      action={<Button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide logs" : "View logs"}</Button>} />
     {open && <>
-      <div className="toolbar"><label>Log source <select value={source} onChange={e => setSource(e.target.value)}>
-        <option value="">All sources</option>{Object.entries(sources).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-      </select></label><button onClick={() => logs.refetch()}>Refresh logs</button></div>
+      <div className="toolbar"><label>Log source <NativeSelect value={source} onChange={e => setSource(e.target.value)}>
+        <NativeSelectOption value="">All sources</NativeSelectOption>{Object.entries(sources).map(([key, name]) => <NativeSelectOption key={key} value={key}>{name}</NativeSelectOption>)}
+      </NativeSelect></label><Button onClick={() => logs.refetch()}>Refresh logs</Button></div>
       {logs.error && <Failure error={logs.error} />}
       {!logs.data && !logs.error && <Skeleton label="Loading discovery logs" />}
       {logs.data && <><p>Storage cap: {Math.round(logs.data.cap_bytes / 1000000)} MB across five rotating files.</p>
@@ -819,84 +823,84 @@ export function Discovery() {
       {!importFromAlert && <ManualImport />}
       {active && <Card className="panel search-progress">
         <SectionHeader title="Discovery in progress" description={active.current ?? "Preparing provider queries"}
-          action={<button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + active.id + "/cancel", body: {} })}>Cancel search</button>} />
+          action={<Button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + active.id + "/cancel", body: {} })}>Cancel search</Button>} />
         <progress aria-label="Discovery queries completed" max={plannedQueries(active)} value={completedQueries(active)} />
         <p>{completedQueries(active)} of {plannedQueries(active)} queries completed</p>
       </Card>}
       <Card className="panel">
         <SectionHeader title="Discovered internships" description={results.data ? `${results.data.total.toLocaleString()} results` : undefined} action={
           <div className="toolbar segmented" aria-label="Result layout">
-            <button aria-pressed={view === "table"} onClick={() => setView("table")}><List size={16} aria-hidden="true" /> Table</button>
-            <button aria-pressed={view === "cards"} onClick={() => setView("cards")}><Grid2X2 size={16} aria-hidden="true" /> Cards</button>
+            <Button aria-pressed={view === "table"} onClick={() => setView("table")}><List size={16} aria-hidden="true" /> Table</Button>
+            <Button aria-pressed={view === "cards"} onClick={() => setView("cards")}><Grid2X2 size={16} aria-hidden="true" /> Cards</Button>
           </div>
         } />
         {shortlist.length > 0 && (
-          <button disabled={batch.isPending || cancel.isPending} onClick={() => batch.mutate(shortlist)}>
+          <Button disabled={batch.isPending || cancel.isPending} onClick={() => batch.mutate(shortlist)}>
             {batch.isPending ? "Analyzing shortlist…" : "Analyze shortlisted jobs on this page"}
-          </button>
+          </Button>
         )}
         {batch.error && <Failure error={batch.error} />}
         {batch.isSuccess && <p>Analyzed {batch.data} shortlisted opportunities.</p>}
         <div className="discovery-fields">
           <label>
             Title or company
-            <input value={filters.q} onChange={(e) => filter("q", e.target.value)} />
+            <Input value={filters.q} onChange={(e) => filter("q", e.target.value)} />
           </label>
           <label>
             Filter location
-            <input value={filters.location} onChange={(e) => filter("location", e.target.value)} />
+            <Input value={filters.location} onChange={(e) => filter("location", e.target.value)} />
           </label>
           <label>
             Status
-            <select value={filters.state} onChange={(e) => filter("state", e.target.value)}>
+            <NativeSelect value={filters.state} onChange={(e) => filter("state", e.target.value)}>
               {["all", "discovered", "shortlisted", "dismissed"].map((s) => (
-                <option key={s}>{s}</option>
+                <NativeSelectOption key={s}>{s}</NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label>
             Relevance
-            <select value={filters.relevance} onChange={(e) => filter("relevance", e.target.value)}>
-              <option value="useful">Active direct and related</option>
-              <option value="all">All saved opportunities</option>
-              <option value="relevant">Relevant</option>
-              <option value="potential">Related technical</option>
-              <option value="transition">Career transition</option>
-              <option value="uncertain">Needs more information</option>
-              <option value="irrelevant">Irrelevant</option>
-              <option value="not_internship">Not an internship</option>
-            </select>
+            <NativeSelect value={filters.relevance} onChange={(e) => filter("relevance", e.target.value)}>
+              <NativeSelectOption value="useful">Active direct and related</NativeSelectOption>
+              <NativeSelectOption value="all">All saved opportunities</NativeSelectOption>
+              <NativeSelectOption value="relevant">Relevant</NativeSelectOption>
+              <NativeSelectOption value="potential">Related technical</NativeSelectOption>
+              <NativeSelectOption value="transition">Career transition</NativeSelectOption>
+              <NativeSelectOption value="uncertain">Needs more information</NativeSelectOption>
+              <NativeSelectOption value="irrelevant">Irrelevant</NativeSelectOption>
+              <NativeSelectOption value="not_internship">Not an internship</NativeSelectOption>
+            </NativeSelect>
           </label>
-          <label>Source<select value={filters.source} onChange={event => filter("source", event.target.value)}>
-            <option value="">All sources</option>
+          <label>Source<NativeSelect value={filters.source} onChange={event => filter("source", event.target.value)}>
+            <NativeSelectOption value="">All sources</NativeSelectOption>
             {Object.entries({ ...settings.data?.sources, "linkedin-manual": "LinkedIn · manual",
-              "indeed-manual": "Indeed · manual", manual: "Manual import" }).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-          </select></label>
-          <label>Publication<select value={filters.date_status} onChange={event => filter("date_status", event.target.value)}>
-            <option value="all">Any publication date</option><option value="recent">Fresh</option>
-            <option value="unknown">Unknown publication date</option><option value="stale">Potentially stale</option>
-          </select></label>
-          <label>Description<select value={filters.completeness} onChange={event => filter("completeness", event.target.value)}>
-            <option value="all">Any completeness</option><option value="full">Full description</option>
-            <option value="incomplete">Incomplete or excerpt</option>
-          </select></label>
-          <label>Minimum current match (%)<input type="number" min={0} max={100} value={filters.min_match}
+              "indeed-manual": "Indeed · manual", manual: "Manual import" }).map(([key, name]) => <NativeSelectOption key={key} value={key}>{name}</NativeSelectOption>)}
+          </NativeSelect></label>
+          <label>Publication<NativeSelect value={filters.date_status} onChange={event => filter("date_status", event.target.value)}>
+            <NativeSelectOption value="all">Any publication date</NativeSelectOption><NativeSelectOption value="recent">Fresh</NativeSelectOption>
+            <NativeSelectOption value="unknown">Unknown publication date</NativeSelectOption><NativeSelectOption value="stale">Potentially stale</NativeSelectOption>
+          </NativeSelect></label>
+          <label>Description<NativeSelect value={filters.completeness} onChange={event => filter("completeness", event.target.value)}>
+            <NativeSelectOption value="all">Any completeness</NativeSelectOption><NativeSelectOption value="full">Full description</NativeSelectOption>
+            <NativeSelectOption value="incomplete">Incomplete or excerpt</NativeSelectOption>
+          </NativeSelect></label>
+          <label>Minimum current match (%)<Input type="number" min={0} max={100} value={filters.min_match}
             onChange={e => filter("min_match", e.target.value || "0")} /></label>
-          <label>Maximum publication age (days; 0 for any)<input type="number" min={0} max={365} value={filters.max_age}
+          <label>Maximum publication age (days; 0 for any)<Input type="number" min={0} max={365} value={filters.max_age}
             onChange={e => filter("max_age", e.target.value || "0")} /></label>
           <label><input type="checkbox" checked={filters.hide_duplicates === "true"}
             onChange={e => filter("hide_duplicates", String(e.target.checked))} /> Hide confirmed duplicate discoveries</label>
-          <label>Analysis<select value={filters.analysis_state} onChange={event => filter("analysis_state", event.target.value)}>
-            <option value="all">Any analysis state</option><option value="current">Current</option>
-            <option value="stale">Needs refresh</option><option value="pending">Pending</option>
-          </select></label>
+          <label>Analysis<NativeSelect value={filters.analysis_state} onChange={event => filter("analysis_state", event.target.value)}>
+            <NativeSelectOption value="all">Any analysis state</NativeSelectOption><NativeSelectOption value="current">Current</NativeSelectOption>
+            <NativeSelectOption value="stale">Needs refresh</NativeSelectOption><NativeSelectOption value="pending">Pending</NativeSelectOption>
+          </NativeSelect></label>
           <label>
             Sort by
-            <select value={filters.sort} onChange={(e) => filter("sort", e.target.value)}>
+            <NativeSelect value={filters.sort} onChange={(e) => filter("sort", e.target.value)}>
               {["priority", "match_score", "published", "company", "recent"].map((s) => (
-                <option key={s}>{s}</option>
+                <NativeSelectOption key={s}>{s}</NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         </div>
         {results.error ? <Failure error={results.error} /> : !results.data ? <Skeleton label="Loading search results" /> :
@@ -925,20 +929,20 @@ export function Discovery() {
             </table>
           </div>}
         <div className="profile-actions">
-          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+          <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
             Previous
-          </button>
+          </Button>
           <span>
             Page {page} · {results.data?.total ?? 0} results
           </span>
-          <button disabled={page * 15 >= (results.data?.total ?? 0)} onClick={() => setPage(page + 1)}>
+          <Button disabled={page * 15 >= (results.data?.total ?? 0)} onClick={() => setPage(page + 1)}>
             Next
-          </button>
+          </Button>
         </div>
       </Card>
       <Card className="panel">
         <SectionHeader title="Search history" />
-        {active && historyPage > 1 && <button onClick={() => setHistory(1)}>View active search</button>}
+        {active && historyPage > 1 && <Button onClick={() => setHistory(1)}>View active search</Button>}
         {runs.error && <Failure error={runs.error} />}
         {!runs.data?.length && <p>No searches recorded.</p>}
         {runs.data?.map((r) => (
@@ -955,28 +959,28 @@ export function Discovery() {
             </p>
             <RunSources run={r} />
             {["paused", "interrupted"].includes(r.status) &&
-              <button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + r.id + "/resume", body: {} })}>
+              <Button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + r.id + "/resume", body: {} })}>
                 Resume unfinished queries
-              </button>}
+              </Button>}
 
             {["running", "paused", "interrupted"].includes(r.status) && (
-              <button
+              <Button
                 disabled={cancel.isPending}
                 onClick={() => cancel.mutate({ path: "/searches/" + r.id + "/cancel", body: {} })}
               >
                 Cancel search
-              </button>
+              </Button>
             )}
             </div></details>
         ))}
         {cancel.error && <Failure error={cancel.error} />}
         <div className="profile-actions">
-          <button disabled={historyPage === 1} onClick={() => setHistory(historyPage - 1)}>
+          <Button disabled={historyPage === 1} onClick={() => setHistory(historyPage - 1)}>
             Newer searches
-          </button>
-          <button disabled={runs.data?.length !== 10} onClick={() => setHistory(historyPage + 1)}>
+          </Button>
+          <Button disabled={runs.data?.length !== 10} onClick={() => setHistory(historyPage + 1)}>
             Older searches
-          </button>
+          </Button>
         </div>
       </Card>
     </div>
@@ -1008,12 +1012,12 @@ export function Agent({ settings = false }: { settings?: boolean } = {}) {
       {query.error ? <Failure error={query.error} /> : a ? (
         <>
           {settings && <label>CV provider
-            <select value={a.provider} disabled={change.isPending || a.busy}
+            <NativeSelect value={a.provider} disabled={change.isPending || a.busy}
               onChange={e => change.mutate({path: "/agent/provider", body: {provider: e.target.value}})}>
-              <option value="codex">Codex CLI · ChatGPT cloud (recommended)</option>
-              <option value="ollama">Ollama · local model</option>
-              <option value="template">Template only · no model</option>
-            </select>
+              <NativeSelectOption value="codex">Codex CLI · ChatGPT cloud (recommended)</NativeSelectOption>
+              <NativeSelectOption value="ollama">Ollama · local model</NativeSelectOption>
+              <NativeSelectOption value="template">Template only · no model</NativeSelectOption>
+            </NativeSelect>
           </label>}
           {change.error && <Failure error={change.error} />}
           <p>Selected model · <strong>{a.model}</strong></p>

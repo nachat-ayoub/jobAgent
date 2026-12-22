@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useEffect, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
@@ -81,13 +84,13 @@ export function LocalizationReview({ initialLanguage = "fr", focusId, onSaved }:
   return <Card className="panel" id="localization">
     <h2>Localized wording review</h2>
     <p>Compare each draft with the original evidence. Keep personal contributions, team features and AI-assisted work clearly attributed.</p>
-    <label>Review language<select value={language} disabled={save.isPending} onChange={event => {
+    <label>Review language<NativeSelect value={language} disabled={save.isPending} onChange={event => {
       if (Object.keys(edits).length && !window.confirm("Discard unsaved wording edits? Saved drafts are kept.")) return
       setLanguage(event.target.value as Language)
       setEdits({})
       select([])
       save.reset()
-    }}><option value="fr">French</option><option value="en">English</option></select></label>
+    }}><NativeSelectOption value="fr">French</NativeSelectOption><NativeSelectOption value="en">English</NativeSelectOption></NativeSelect></label>
     {review.isPending && <p>Loading wording to review…</p>}
     {review.data && <p role="status">{items.filter(item => item.status === "pending").length} pending review · {items.filter(item => item.approved).length} approved · {items.filter(item => item.status === "missing").length} missing · {items.filter(item => item.status === "stale").length} source changes</p>}
     {Object.entries(sections).map(([key, label]) => {
@@ -104,28 +107,28 @@ export function LocalizationReview({ initialLanguage = "fr", focusId, onSaved }:
           </div>)}</dl>
           {item.other_wording && <p>Approved in the other language · {item.other_wording}</p>}
           {item.approved && <div><strong>Approved wording</strong><p>{item.approved}</p>
-            {!text(item) && <button type="button" disabled={save.isPending} onClick={() => update(item, item.approved ?? "")}>Draft a replacement</button>}
+            {!text(item) && <Button type="button" disabled={save.isPending} onClick={() => update(item, item.approved ?? "")}>Draft a replacement</Button>}
           </div>}
           {!item.draft && item.suggestion && <div><p>Suggested wording for review</p><p>{item.suggestion}</p>
-            <button type="button" disabled={save.isPending} onClick={() => update(item, item.suggestion)}>Use suggestion in editor</button></div>}
+            <Button type="button" disabled={save.isPending} onClick={() => update(item, item.suggestion)}>Use suggestion in editor</Button></div>}
           {item.status === "stale" && <p>Compare the draft with the updated evidence and save it again before approving.</p>}
           <label>{item.draft ? "Draft wording for" : "Reviewed wording for"} {item.title}
-            <textarea rows={4} value={text(item)} maxLength={4000} disabled={save.isPending}
+            <Textarea rows={4} value={text(item)} maxLength={4000} disabled={save.isPending}
               onChange={event => update(item, event.target.value)} />
           </label>
           <div className="toolbar">
             <label className="wording-select"><input type="checkbox" checked={selected.includes(item.id)} disabled={!text(item).trim() || item.status === "stale" || save.isPending}
               onChange={event => select(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} /> Include in approval</label>
-            <button disabled={!text(item).trim() || item.status === "stale" || save.isPending} onClick={() => submit("approve", [item])}>Approve this wording</button>
-            <button disabled={!text(item).trim() || save.isPending || (item.status !== "stale" && !edits[item.id])}
-              onClick={() => submit("draft", [item])}>Save as draft</button>
+            <Button disabled={!text(item).trim() || item.status === "stale" || save.isPending} onClick={() => submit("approve", [item])}>Approve this wording</Button>
+            <Button disabled={!text(item).trim() || save.isPending || (item.status !== "stale" && !edits[item.id])}
+              onClick={() => submit("draft", [item])}>Save as draft</Button>
           </div>
         </details>)}
       </details>
     })}
     <div className="toolbar">
-      <button disabled={!staged.length || staged.length > 50 || save.isPending} onClick={() => submit("draft", staged)}>Save draft edits ({staged.length})</button>
-      <button className="primary" disabled={!ready.length || ready.length > 50 || save.isPending} onClick={() => submit("approve", ready)}>Confirm and save reviewed wording ({ready.length})</button>
+      <Button disabled={!staged.length || staged.length > 50 || save.isPending} onClick={() => submit("draft", staged)}>Save draft edits ({staged.length})</Button>
+      <Button className="primary" disabled={!ready.length || ready.length > 50 || save.isPending} onClick={() => submit("approve", ready)}>Confirm and save reviewed wording ({ready.length})</Button>
     </div>
     {!!save.data && <p role="status">{save.data.ids.length} entries {save.data.mode === "draft" ? "saved as drafts" : "approved"}.</p>}
     {(review.error || save.error) && <p role="alert">{(review.error ?? save.error)?.message}</p>}

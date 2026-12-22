@@ -41,6 +41,7 @@
   --font-code: "Fira Code", ui-monospace, monospace;
   --radius: .35rem;
   --space: 16px;
+  --scroll-track: var(--muted); --scroll-thumb: var(--muted-foreground);
   --warning: #815110; --warning-bg: #fff0d7;
   --success: #28751e; --success-bg: #e4f1dc;
   --info: #1e66a7; --info-bg: #deebfb;
@@ -138,6 +139,16 @@
   --radius-xl: calc(var(--radius) + 5px);
 }
 
+/* Native scrolling remains keyboard-accessible in both themes. Apply to
+   every scroll container, including overlays, tables, sidebar, and dialogs. */
+html, * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 8px; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 2px solid var(--scroll-track); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+::-webkit-scrollbar-corner { background: var(--scroll-track); }
+@media (forced-colors: active) { html, * { scrollbar-color: auto; } }
+
 * {box-sizing:border-box} body {margin:0} a {color:inherit;text-decoration:none} button,a {touch-action:manipulation} button {cursor:pointer}
 :focus-visible {outline:3px solid var(--focus);outline-offset:3px}
 .shell {display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
@@ -149,8 +160,8 @@ aside {position:sticky;top:0;height:100dvh;overflow:auto;background:var(--rail);
 .shell aside nav a:hover,.shell aside nav a.active {background:var(--active);color:var(--rail-ink)} .shell aside nav a.active {box-shadow:inset 3px 0 var(--sidebar-primary)}
 .local {margin-top:auto;display:flex;align-items:center;gap:12px;padding:16px 9px 0;border-top:1px solid var(--sidebar-border);font-size:13px}
 .local small {display:block;color:var(--muted-foreground)}.body {min-width:0}
-.bar {background:var(--card);height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 clamp(20px,3vw,50px);font-size:13px;color:var(--muted-foreground)}
-.bar strong {color:var(--ink);font-weight:550}.bar button {padding:7px;border-radius:7px}.bar button:hover {background:var(--highlight)}.theme {margin-left:auto}
+.bar {position:sticky;top:0;z-index:1;background:var(--card);height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 clamp(20px,3vw,50px);font-size:13px;color:var(--muted-foreground)}
+.bar strong {color:var(--ink);font-weight:550}.theme {margin-left:auto}
 main {max-width:1520px;margin:auto;padding:28px clamp(16px,3vw,42px)}.heading {display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:27px}
 h1 {font-size:clamp(28px,3vw,38px);font-weight:630;letter-spacing:-.055em;line-height:1.15}.heading p {margin-top:7px}
 p,small {color:var(--muted-foreground)}.connection {display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px;font-weight:600;padding:6px 10px;border:1px solid var(--line);border-radius:30px;background:var(--card)}
@@ -160,8 +171,8 @@ p,small {color:var(--muted-foreground)}.connection {display:inline-flex;align-it
 .metric {padding:19px;height:150px;font-size:13px;font-weight:550}.metric>div {display:flex;justify-content:space-between;align-items:center;color:var(--muted-foreground)}
 .tile-icon {background:var(--highlight);color:var(--ui-accent);padding:9px;border-radius:10px}.metric strong {font-size:30px;margin-top:auto}.metric:hover {border-color:var(--ui-accent)}
 .columns {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;margin:18px 0}
-.panel {padding:22px}.panel header {display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.panel header a,.placeholder a {color:var(--ui-accent);font-weight:600;font-size:13px}
-.panel h2 {font-size:19px;font-weight:610;letter-spacing:-.035em}.panel p {font-size:13px}.panel h3 {font-size:15px;font-weight:600}
+.panel {padding:20px}.panel header {display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.panel header a,.placeholder a {color:var(--ui-accent);font-weight:600;font-size:13px}
+.panel h2 {font-size:18px;font-weight:610;letter-spacing:-.035em}.panel p {font-size:13px}.panel h3 {font-size:15px;font-weight:600}
 .empty {background:var(--paper);text-align:center;padding:22px 10px;border-radius:9px;margin-top:18px}
 .radar {display:grid;place-items:center;width:52px;height:52px;margin:0 auto 8px;border:1px solid var(--line);border-radius:50%;background:var(--highlight);color:var(--ui-accent)}
 .pipeline {margin:12px 0;font-size:14px}.pipeline li,.events li {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:10px 0}.pipeline li b,.events time {margin-left:auto}.panel small {font-size:11px}
@@ -175,12 +186,7 @@ footer {display:flex;align-items:center;gap:7px;margin-top:28px;font-size:11px;c
 
 .profile {display:grid;gap:16px}
 .profile .columns {margin:0}
-.profile button,.profile-dialog button {display:inline-flex;align-items:center;justify-content:center;gap:5px;width:fit-content;padding:6px 11px;border:1px solid var(--line);border-radius:7px;background:var(--card);font-size:13px;font-weight:550;color:var(--ink)}
-.profile button:hover,.profile-dialog button:hover {background:var(--highlight)}
-.profile button:disabled,.profile-dialog button:disabled {opacity:.55;cursor:default}
-.profile button.primary,.profile-dialog button.primary,.profile button[aria-pressed=true] {background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
 .profile label,.profile-dialog label {display:grid;gap:4px;margin:10px 0;font-size:13px;font-weight:600}
-.profile input,.profile-dialog textarea,.profile-dialog select {width:100%;background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:9px;color:var(--ink);font:inherit}
 .profile input[type=file]::file-selector-button {margin-right:10px;text-decoration:underline;cursor:pointer}
 .profile .unlock {max-width:480px}.profile .panel>svg,.unlock>svg {color:var(--ui-accent);margin-bottom:8px}
 .completeness strong {font-size:24px;color:var(--ui-accent)}.completeness progress {width:100%;height:8px;accent-color:var(--ui-accent);margin:14px 0}
@@ -191,7 +197,6 @@ footer {display:flex;align-items:center;gap:7px;margin-top:28px;font-size:11px;c
 .profile-dialog textarea {min-height:58px}.profile-dialog h2 {font-size:20px;font-weight:600}.profile [role=alert],.profile-dialog [role=alert] {color:var(--ink);padding:10px;border-left:3px solid var(--warning)}
 
 .discovery-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.discovery select {background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:8px;color:var(--ink);width:100%}
 .discovery .source-check {display:inline-flex;align-items:center;margin-right:18px;gap:6px}
 .discovery .source-check input {width:auto}.job-table {overflow-x:auto}
 .job-table table {border-collapse:collapse;width:100%;font-size:13px}.job-table th,.job-table td {text-align:left;border-bottom:1px solid var(--line);padding:9px 6px}.job-table a {color:var(--ui-accent);text-decoration:underline}
@@ -216,26 +221,11 @@ h1 { font-weight: 700; letter-spacing: -.045em; }
 .section-header a { display: inline-flex; align-items: center; gap: 5px; text-align: right; }
 .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .toolbar > * { min-width: 0; }
-main button:not([role="switch"]), .button, .profile-dialog button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 35px;
-  padding: 6px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: var(--card); color: var(--ink); font-size: .83rem; font-weight: 620; text-align: center;
-  transition: background-color .15s, color .15s, border-color .15s;
-}
-main button:hover:not(:disabled), .button:hover, .profile-dialog button:hover:not(:disabled) {
-  background: var(--highlight); border-color: var(--ui-accent);
-}
-main button:disabled, .profile-dialog button:disabled { opacity: .56; cursor: not-allowed; }
-main button.primary, .button.primary, .profile-dialog button.primary, main button[aria-pressed="true"] {
-  background: var(--primary); color: var(--primary-ink); border-color: var(--primary);
-}
-main button.primary:hover:not(:disabled), .button.primary:hover, main button[aria-pressed="true"]:hover {
-  background: color-mix(in srgb,var(--primary) 85%,var(--foreground)); color: var(--primary-foreground); border-color: var(--primary);
-}
-main :is(input, select, textarea):not([type="checkbox"], [type="radio"]), .profile-dialog :is(input, select, textarea):not([type="checkbox"], [type="radio"]) {
-  width: 100%; min-width: 0; padding: 8px 10px; min-height: 36px;
-  color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm);
-}
+/* Legacy link actions stay native anchors. Shared controls are shadcn components. */
+.button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:6px 11px; border:1px solid var(--border); border-radius:var(--radius); background:var(--card); color:var(--foreground); font-size:.85rem; font-weight:550; text-align:center; }
+.button:hover { background:var(--muted); }
+.button.primary { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); }
+.button.primary:hover { background:color-mix(in srgb,var(--primary) 85%,var(--foreground)); }
 main :is(input, textarea)::placeholder { color: var(--muted-foreground); opacity: 1; }
 .profile :is(input[type="checkbox"], input[type="radio"]), main :is(input[type="checkbox"], input[type="radio"]) {
   display: inline-block; vertical-align: middle; width: 1.05rem; height: 1.05rem; accent-color: var(--primary);
@@ -246,6 +236,9 @@ main summary { cursor: pointer; }
 main a:not(.button):not(.overview-metric):not(.opportunity-row):hover { text-decoration: underline; text-underline-offset: 3px; }
 main progress { display: block; width: 100%; height: 9px; accent-color: var(--ui-accent); margin: 8px 0; }
 main textarea { resize: vertical; }
+[data-slot=native-select] option { background:var(--card); color:var(--card-foreground); }
+[data-slot=input][type=file] { height:auto; min-height:36px; }
+[data-slot=button] { touch-action:manipulation; }
 main pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 main :where(iframe, img) { max-width: 100%; }
 main p[role="alert"], .profile-dialog [role="alert"] { border-radius: 8px; border-left: 3px solid var(--danger); background: var(--danger-bg); color: var(--danger); padding: 10px; }
@@ -261,9 +254,9 @@ main p[role="alert"], .profile-dialog [role="alert"] { border-radius: 8px; borde
 .badge-danger { color: var(--danger); background: var(--danger-bg); }
 .badge-info { color: var(--info); background: var(--info-bg); }
 .skeleton-state { display: grid; gap: 10px; padding: 16px 0; }
-.skeleton-state span { height: 12px; display: block; background: var(--highlight); border-radius: 6px; width: 85%; }
-.skeleton-state span:nth-child(2) { width: 68%; }
-.skeleton-state span:nth-child(3) { width: 48%; }
+.skeleton-state [data-slot=skeleton] { height: 12px; display: block; background: var(--highlight); border-radius: 6px; width: 85%; }
+.skeleton-state [data-slot=skeleton]:nth-child(2) { width: 68%; }
+.skeleton-state [data-slot=skeleton]:nth-child(3) { width: 48%; }
 .empty-state { display: grid; justify-items: center; text-align: center; gap: 7px; background: var(--paper); border: 1px dashed var(--line); border-radius: 11px; padding: 27px 14px; margin: 8px 0; }
 .empty-state h3 { margin: 3px 0 0; }
 .empty-copy { margin-top: 7px; color: var(--muted-foreground); }
@@ -347,7 +340,7 @@ meter::-moz-meter-bar { background: var(--primary); border-radius: 8px; }
 .section-links a { color: var(--muted-foreground); font-size: .79rem; font-weight: 620; padding: 6px 9px; border-radius: 7px; }
 .section-links a:hover { background: var(--highlight); color: var(--ui-accent); }
 .detail-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space); }
-.job-details [id^="job-"] { scroll-margin-top: 18px; }
+.job-details [id^="job-"] { scroll-margin-top: 74px; }
 .match-title { color: var(--ui-accent); }
 .compatibility-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin: 16px 0 9px; }
 .compatibility { display: grid; align-content: start; gap: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
@@ -375,7 +368,7 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .discovery-source button { margin-top: 6px; }
 .previous-search { margin-bottom: 7px; }
 .discovery-results-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,240px),1fr)); gap: 10px; margin-top: 8px; }
-.profile .result-card { display: grid; align-content: start; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 11px; padding: 13px; }
+.profile .result-card { display: grid; align-content: start; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: calc(var(--radius) + 3px); padding: 13px; }
 .result-card h3 a, .table-opportunity a { color: var(--ui-accent); font-weight: 660; }
 .table-opportunity { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .job-table { max-width: 100%; }
@@ -401,7 +394,8 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .settings-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .application-board { grid-auto-columns: minmax(175px,220px); }
 .profile .application-board article { background: var(--card); border: 1px solid var(--line); border-radius: 9px; margin-top: 8px; padding: 9px; }
-.profile-tabs { padding: 5px; border: 1px solid var(--line); border-radius: 12px; }
+.profile-tabs { padding: 5px; background:var(--muted); border: 1px solid var(--line); border-radius: calc(var(--radius) + 2px); }
+.profile-tabs [data-slot=button][aria-pressed=false] { background:transparent; box-shadow:none; border-color:transparent; }
 .journal-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .journal-filter label { flex: 1 1 150px; min-width: 0; }
 .inbox-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -448,7 +442,7 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
   .job-hero-content .company-mark { width: 39px; height: 39px; font-size: .8rem; border-radius: 10px; }
   .run-details { padding-left: 6px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 .application-board article { display: flex; align-items: flex-start; gap: 7px; }
 .application-board .company-mark { width: 27px; height: 27px; font-size: .66rem; }
 .application-timeline { position: relative; margin-top: 8px; padding-left: 15px; border-left: 2px solid var(--line); }

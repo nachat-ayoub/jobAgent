@@ -10,5 +10,9 @@ export default defineConfig({
     headers: { "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" },
     fs: { allow: [fileURLToPath(new URL(".", import.meta.url))] },
     proxy: { "/api": {target: "http://127.0.0.1:8000", ws: true} } },
+  build: { rollupOptions: { output: { manualChunks: {
+    react: ["react", "react-dom", "react-router-dom"],
+    query: ["@tanstack/react-query"],
+  } } } },
   test: { environment: "jsdom" },
 })

@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { FileText } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { downloadProfileFile, profileRequest } from "@/lib/profile"
@@ -11,7 +13,7 @@ export function MarkdownImport({busy,perform}:Props) {
   return <Card className="panel">
     <FileText/><h2>Import Markdown</h2>
     <p>Fill the template’s Value and detail fields. Repeat Value for additional entries. Upload a UTF-8 .md or .txt file up to 2 MiB.</p>
-    <label>Choose Markdown or text file<input type="file" accept=".md,.txt" disabled={busy} onChange={event=>{
+    <label>Choose Markdown or text file<Input type="file" accept=".md,.txt" disabled={busy} onChange={event=>{
       const file = event.target.files?.[0]
       event.target.value = ""
       if (!file) return
@@ -24,6 +26,6 @@ export function MarkdownImport({busy,perform}:Props) {
         return `${counts.proposals} staged for review · ${counts.duplicates} duplicates skipped`
       },"")
     }}/></label>
-    <button disabled={busy} onClick={()=>void perform(()=>downloadProfileFile("/markdown/template","PROFILE.md"),"Template downloaded")}>Download PROFILE.md template</button>
+    <Button disabled={busy} onClick={()=>void perform(()=>downloadProfileFile("/markdown/template","PROFILE.md"),"Template downloaded")}>Download PROFILE.md template</Button>
   </Card>
 }

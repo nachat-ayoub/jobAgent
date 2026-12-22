@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
@@ -57,9 +59,9 @@ function Preferences({ status }: { status: Status }) {
       save.mutate()
     }}>
       <div className="discovery-fields">
-        <label>Authorized personal chat ID<input required inputMode="numeric" pattern="[0-9]+" maxLength={16} value={chat}
+        <label>Authorized personal chat ID<Input required inputMode="numeric" pattern="[0-9]+" maxLength={16} value={chat}
           onChange={(e) => setChat(e.target.value)} /></label>
-        <label>High-match threshold<input type="number" required min={1} max={100} value={score} onChange={(e) => setScore(Number(e.target.value))} /></label>
+        <label>High-match threshold<Input type="number" required min={1} max={100} value={score} onChange={(e) => setScore(Number(e.target.value))} /></label>
       </div>
       <label><input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} /> Enable Telegram polling and notifications</label>
       <fieldset>
@@ -70,11 +72,11 @@ function Preferences({ status }: { status: Status }) {
         </label>)}
       </fieldset>
       <div className="profile-actions">
-        <button disabled={save.isPending || !chat || (enabled && !status.token_configured)}>Save Telegram settings</button>
-        <button type="button" disabled={test.isPending || draftChanged || !status.chat_id || !status.token_configured}
+        <Button disabled={save.isPending || !chat || (enabled && !status.token_configured)}>Save Telegram settings</Button>
+        <Button type="button" disabled={test.isPending || draftChanged || !status.chat_id || !status.token_configured}
           onClick={() => { if (window.confirm("Send a test notification to the configured personal chat?")) test.mutate() }}>
           Send test notification
-        </button>
+        </Button>
       </div>
     </form>
     {save.isSuccess && <p>Telegram settings saved.</p>}
