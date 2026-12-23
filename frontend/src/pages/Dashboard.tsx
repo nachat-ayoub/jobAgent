@@ -1,3 +1,5 @@
+import { DateTime } from "@/components/DateTime"
+import { formatCalendarDate } from "@/lib/dates"
 import { Button } from "@/components/ui/button"
 import { agentStatus } from "./AgentControl"
 import { calendar, interviewTime, type Interview } from "@/pages/Interviews"
@@ -14,7 +16,7 @@ import { Badge, CompanyMark, EmptyState, SectionHeader, Skeleton } from "@/compo
 import type { Entry } from "@/lib/workspace"
 
 const format = new Intl.NumberFormat()
-const dateOnly = (value: string) => new Date(value + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" })
+const dateOnly = (value: string) => formatCalendarDate(value, true, "—")
 
 export function EventList({ entries }: { entries: Entry[] }) {
   return <ul className="events">
@@ -24,9 +26,7 @@ export function EventList({ entries }: { entries: Entry[] }) {
       return <li key={entry.id}>
         <span className={`event-icon ${warning ? "event-warning" : ""}`}><Icon size={16} aria-hidden="true" /></span>
         <span>{entry.message}</span>
-        <time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString(undefined, {
-          month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-        })}</time>
+        <DateTime value={entry.created_at} relative />
       </li>
     })}
   </ul>
@@ -134,9 +134,7 @@ export function Dashboard({ entries, loading, error, connected }: {entries:Entry
           <SectionHeader title="Automation" action={<Bot size={19} aria-hidden="true" className="muted-icon"/>}/>
           <Badge tone={run ? "success" : "neutral"} dot>{agentLabel}</Badge>
           {run?.step && <p>{run.step}</p>}
-          <div className="next-run"><Clock3 size={18} aria-hidden="true"/><div><b>Next discovery</b><p>{next ? new Date(next * 1000).toLocaleString(undefined, {
-            month:"short", day:"numeric", hour:"numeric", minute:"2-digit", timeZone: agent.data?.policy?.timezone,
-          }) : agent.data ? "No discovery scheduled" : "Schedule unavailable"}</p></div></div>
+          <div className="next-run"><Clock3 size={18} aria-hidden="true"/><div><b>Next discovery</b><p>{next ? <><DateTime value={next * 1000} timezone={agent.data?.policy?.timezone} />{agent.data?.policy?.timezone && " · " + agent.data.policy.timezone}</> : agent.data ? "No discovery scheduled" : "Schedule unavailable"}</p></div></div>
           <Button asChild variant="outline"><Link to="/agent">Manage automation <ArrowRight size={15} aria-hidden="true"/></Link></Button>
         </Card>
         <Card className="panel"><SectionHeader title="Interviews and deadlines" action={<Link to="/interviews">Agenda <ArrowUpRight size={14} aria-hidden="true" /></Link>} />

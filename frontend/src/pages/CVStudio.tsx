@@ -1,3 +1,4 @@
+import { DateTime } from "@/components/DateTime"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -453,6 +454,7 @@ export function CVStudio() {
               {doc.kind.toUpperCase()} · {doc.language.toUpperCase()} · Version {doc.version} ·{" "}
               {doc.job_id ? <Link to={"/jobs/" + doc.job_id}>Internship #{doc.job_id}</Link> : "Master"}
             </b>
+            {doc.created && <p><small>Saved <DateTime value={doc.created} relative assumeUTC /></small></p>}
             <div className="profile-actions">
               <Button
                 onClick={() => {

@@ -1,3 +1,4 @@
+import { formatCalendarDate, formatEventTime } from "@/lib/dates"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -96,10 +97,8 @@ export function CalendarSettingsCard() {
 }
 
 export function interviewTime(row: Interview) {
-  if (row.all_day) return row.start.slice(0, 10) + " · All day"
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium", timeStyle: "short", timeZone: row.timezone,
-  }).format(new Date(row.start)) + " · " + row.timezone
+  if (row.all_day) return formatCalendarDate(row.start.slice(0, 10)) + " · All day"
+  return formatEventTime(row.start) + " · " + row.timezone
 }
 
 function blank(timezone: string): Details {

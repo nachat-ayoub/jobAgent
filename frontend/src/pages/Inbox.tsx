@@ -1,3 +1,4 @@
+import { DateTime } from "@/components/DateTime"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -225,7 +226,7 @@ function Details({ mail, onReply }: { mail: Mail; onReply: (m: Mail, reply?: str
     <Card className="panel">
       <h2>{mail.subject}</h2>
       <p>
-        {mail.sender} · {new Date(mail.received).toLocaleString()}
+        {mail.sender} · <DateTime value={mail.received} relative />
       </p>
       <p>{mail.excerpt}</p>
       {mail.suggested_broadcast_category && <p>
@@ -523,7 +524,7 @@ function Mailbox({ status }: { status: Status }) {
             <Button aria-pressed={selected === m.id} onClick={() => select(m.id)}>{m.subject || "(No subject)"}</Button>
             <div className="toolbar inbox-badges"><Badge tone={m.category === "interview" ? "success" : m.category === "job_alert" ? "info" : "neutral"}>{categoryName(m.category)}</Badge>
               <Badge tone={m.confirmed ? "success" : "warning"}>{m.confirmed ? "Confirmed" : "Pending review"}</Badge></div>
-            <small>{m.sender} · {new Date(m.received).toLocaleDateString()}</small>
+            <small>{m.sender} · <DateTime value={m.received} relative /></small>
             {m.excerpt && <p className="inbox-preview">{m.excerpt}</p>}
           </article>
         ))}

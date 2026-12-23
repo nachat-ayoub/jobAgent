@@ -1,3 +1,5 @@
+import { DateTime } from "@/components/DateTime"
+import { formatDateTime, formatWallTime, parseDateTime } from "@/lib/dates"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -94,14 +96,14 @@ export function JobDetails({ id }: { id: string }) {
           </div>
         </div>
         <dl className="job-facts">
-          <div><dt>Discovered</dt><dd>{job.discovered_at ? new Date(job.discovered_at).toLocaleDateString() : "Date unavailable"}</dd></div>
-          <div><dt>Published</dt><dd>{job.published ?? "Date unavailable"}</dd></div>
+          <div><dt>Discovered</dt><dd><DateTime value={job.discovered_at} relative /></dd></div>
+          <div><dt>Published</dt><dd><DateTime value={job.published} /></dd></div>
           <div><dt>Source</dt><dd>{sourceName(job.source)}</dd></div>
-          <div><dt>Last seen in source</dt><dd>{job.last_seen ? new Date(job.last_seen).toLocaleDateString() : "Unverified"}</dd></div>
-          <div><dt>Availability checked</dt><dd>{job.availability_verified_at ? new Date(job.availability_verified_at).toLocaleString() : "Date unavailable"}{job.availability_source ? ` · ${job.availability_source === "owner" ? "Owner review" : sourceName(job.availability_source)}` : ""}</dd></div>
+          <div><dt>Last seen in source</dt><dd><DateTime value={job.last_seen} relative fallback="Unverified" /></dd></div>
+          <div><dt>Availability checked</dt><dd><DateTime value={job.availability_verified_at} relative />{job.availability_source ? ` · ${job.availability_source === "owner" ? "Owner review" : sourceName(job.availability_source)}` : ""}</dd></div>
           {job.original_company && job.original_company !== job.company && <div><dt>Employer label from source</dt><dd>{job.original_company}</dd></div>}
           {job.jooble_updated && <div><dt>Updated by Jooble</dt><dd>{job.jooble_updated_local
-            ? job.jooble_updated.replace("T", " ") + " · timezone unspecified" : new Date(job.jooble_updated).toLocaleString()}</dd></div>}
+            ? <span title={job.jooble_updated}>{formatWallTime(job.jooble_updated)}</span> : <DateTime value={job.jooble_updated} relative />}</dd></div>}
           {job.jooble_origin && <div><dt>Original source reported by Jooble</dt><dd>{job.jooble_origin}</dd></div>}
           {job.requisition && <div><dt>Employer reference</dt><dd>{job.requisition}</dd></div>}
           {job.duration_months && <div><dt>Confirmed duration</dt><dd>{job.duration_months} months</dd></div>}
@@ -261,7 +263,7 @@ export function JobDetails({ id }: { id: string }) {
       </>}
       <Card className="panel" id="job-original">
         <SectionHeader title={job.description_is_snippet ? "Provider excerpt" : job.description_source === "owner" ? "Employer description supplied by you" : "Job description"}
-          description={job.enriched_at ? "Owner-reviewed information saved " + new Date(job.enriched_at).toLocaleDateString() : undefined} />
+          description={job.enriched_at ? "Owner-reviewed information saved " + formatDateTime(parseDateTime(job.enriched_at)) : undefined} />
         <p className="posting-text">{job.description || "Use Enrich opportunity to add the employer’s description."}</p>
         {job.original_description && !job.description_is_snippet && job.original_description !== job.description && job.description_source === "owner" &&
           <details className="inline-disclosure"><summary><DisclosureLabel>Original provider text</DisclosureLabel></summary>
@@ -938,7 +940,7 @@ function DiscoveryLogs({ sources }: { sources: Record<string, string> }) {
         {!logs.data.available ? <p role="alert">Discovery logs are unavailable.</p> : logs.data.entries.length === 0 ? <p>No events recorded yet.</p> :
           <div className="table-scroll"><table><thead><tr><th>Time</th><th>Source</th><th>Run</th><th>Event</th><th>Details</th></tr></thead>
             <tbody>{logs.data.entries.map((entry, index) => <tr key={entry.time + index}>
-              <td>{new Date(entry.time).toLocaleString()}</td><td>{entry.source ? sourceName(entry.source) : "All"}</td>
+              <td><DateTime value={entry.time} relative /></td><td>{entry.source ? sourceName(entry.source) : "All"}</td>
               <td>{entry.run ?? "—"}</td><td>{entry.event.replaceAll("_", " ")}</td>
               <td>{[entry.status?.replaceAll("_", " "), entry.duration_ms != null ? entry.duration_ms + " ms" : null,
                 entry.rows != null ? entry.rows + " rows" : null, entry.seen != null ? entry.seen + " seen" : null,
@@ -1109,7 +1111,7 @@ export function Discovery() {
             <CompanyMark name={job.company} />
             <h3><Link to={"/jobs/" + job.id}>{job.title}</Link></h3>
             <p>{[job.company, job.location].filter(Boolean).join(" · ")}</p>
-            <small>{job.published ?? "Date unknown"} · {sourceName(job.source)}</small>
+            <small><DateTime value={job.published} fallback="Date unknown" /> · {sourceName(job.source)}</small>
             <div className="toolbar"><ListingStatus job={job} /><MatchBadge job={job} /></div>
             <ListingActions job={job} action={cancel} disabled={batch.isPending} />
           </article>)}</div> : <div className="job-table discovery-table">
@@ -1120,8 +1122,8 @@ export function Discovery() {
                 <td data-label="Opportunity"><div className="table-opportunity"><CompanyMark name={job.company} /><div>
                   <Link to={"/jobs/" + job.id}>{job.title}</Link><small>{job.company}</small></div></div></td>
                 <td data-label="Location">{job.location || "Unspecified"}</td>
-                <td data-label="Published">{job.published ?? "Unknown"}<small>{availabilityLabels[job.availability ?? "unverified"]}</small></td>
-                <td data-label="Source">{sourceName(job.source)}{job.last_seen && <small>Seen {new Date(job.last_seen).toLocaleDateString()}</small>}</td>
+                <td data-label="Published"><DateTime value={job.published} fallback="Unknown" /><small>{availabilityLabels[job.availability ?? "unverified"]}</small></td>
+                <td data-label="Source">{sourceName(job.source)}{job.last_seen && <small>Seen <DateTime value={job.last_seen} relative /></small>}</td>
                 <td data-label="Status"><ListingStatus job={job} /></td>
                 <td data-label="Match"><MatchBadge job={job} /></td>
                 <td data-label="Actions"><ListingActions job={job} action={cancel} disabled={batch.isPending} /></td>
