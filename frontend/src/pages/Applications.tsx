@@ -1,3 +1,4 @@
+import { DateTime } from "@/components/DateTime"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -166,7 +167,7 @@ export function Applications() {
                   <td>{row.match_score == null ? "—" : row.match_score + "/100"}</td>
                   <td>{row.documents_ready?.cv ? "CV selected" : "CV missing"} · {row.documents_ready?.letter ? "Letter selected" : "No letter"}</td>
                   <td><StageBadge stage={row.status} /></td>
-                  <td>{new Date(row.updated).toLocaleDateString()}</td>
+                  <td><DateTime value={row.updated} relative /></td>
                 </tr>
               ))}
             </tbody>
@@ -523,7 +524,7 @@ export function ApplicationDetails({ id }: { id: string }) {
           {row.match_score == null ? "" : " · Match " + row.match_score + "/100"}
         </p>
         <p>Apply on the original listing. Copy drafts and attach downloaded documents in your own email client.</p>
-        {row.submitted && <p>Submission confirmed {new Date(row.submitted).toLocaleString()}</p>}
+        {row.submitted && <p>Submission confirmed <DateTime value={row.submitted} relative /></p>}
         {row.approval && <p>Package approved</p>}
         {row.analysis_state && row.analysis_state !== "current" && (
           <p>{row.analysis_state === "outdated" ? "Saved analysis is outdated." : "No current analysis."} <Link to={"/jobs/" + row.job_id}>Analyze internship</Link></p>
@@ -637,7 +638,7 @@ export function ApplicationDetails({ id }: { id: string }) {
               {h.action} <StageBadge stage={h.status} />
             </b>
             <p>
-              {new Date(h.created).toLocaleString()}
+              <DateTime value={h.created} relative />
               {h.detail ? " · " + h.detail : ""}
             </p>
           </li>

@@ -1,3 +1,5 @@
+import { DateTime } from "@/components/DateTime"
+import { formatDateTime } from "@/lib/dates"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -32,7 +34,7 @@ const labels:Record<string,string> = {
 }
 
 export function date(value:number|null, timezone:string){
-  return value ? new Date(value*1000).toLocaleString(undefined,{timeZone:timezone}) : "—"
+  return value != null ? formatDateTime(value * 1000, timezone, false, "—") : "—"
 }
 
 
@@ -74,8 +76,8 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
       } />
       <div className="agent-summary">
         <div><span className="icon-tile"><Activity size={17} aria-hidden="true" /></span><small>Execution mode</small><strong>{data.policy.mode}</strong></div>
-        <div><span className="icon-tile"><CalendarClock size={17} aria-hidden="true" /></span><small>Next scheduled task</small><strong>{next ? labels[next.task] : "None scheduled"}</strong>{next && <p>{date(next.due,policy.timezone)}</p>}</div>
-        <div><span className="icon-tile"><Zap size={17} aria-hidden="true" /></span><small>Last successful execution</small><strong>{last ? labels[last.task] : "No scheduled runs completed"}</strong>{last && <p>{date(last.success,policy.timezone)}</p>}</div>
+        <div><span className="icon-tile"><CalendarClock size={17} aria-hidden="true" /></span><small>Next scheduled task</small><strong>{next ? labels[next.task] : "None scheduled"}</strong>{next && <p><DateTime value={next.due != null ? next.due*1000 : null} timezone={policy.timezone} fallback="—" /></p>}</div>
+        <div><span className="icon-tile"><Zap size={17} aria-hidden="true" /></span><small>Last successful execution</small><strong>{last ? labels[last.task] : "No scheduled runs completed"}</strong>{last && <p><DateTime value={last.success != null ? last.success*1000 : null} relative timezone={policy.timezone} fallback="—" /></p>}</div>
       </div>
       {runningSearch && <div className="search-progress"><p>{runningSearch.current ?? "Preparing search"}</p>
         <progress aria-label="Search queries processed" max={runningSearch.config.sources.length * (runningSearch.config.keywords?.length ?? 1) * (runningSearch.config.locations?.length ?? 1)}
@@ -138,14 +140,14 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
       <h3 id="agent-schedules">Schedules</h3><p>Times use {data.policy.timezone}. Manual mode runs on request.</p>
       <div className="schedule-grid">{data.schedules.map(s=><div className="schedule-card" key={s.task}><label className="schedule-card-title"><input type="checkbox" checked={policy.enabled_tasks.includes(s.task)} onChange={()=>set("enabled_tasks",toggle(policy.enabled_tasks,s.task))}/>{labels[s.task]}</label>
         <label>Interval in minutes<Input aria-label={`Interval in minutes · ${labels[s.task]}`} type="number" min={5} max={10080} required value={policy.intervals[s.task]} onChange={e=>set("intervals",{...policy.intervals,[s.task]:Number(e.target.value)})}/></label>
-        <dl className="schedule-meta"><div><dt>Next</dt><dd>{date(s.due,data.policy.timezone)}</dd></div><div><dt>Last success</dt><dd>{date(s.success,data.policy.timezone)}</dd></div><div><dt>Retries</dt><dd>{s.retries}</dd></div></dl></div>)}</div>
+        <dl className="schedule-meta"><div><dt>Next</dt><dd><DateTime value={s.due != null ? s.due*1000 : null} timezone={data.policy.timezone} fallback="—" /></dd></div><div><dt>Last success</dt><dd><DateTime value={s.success != null ? s.success*1000 : null} relative timezone={data.policy.timezone} fallback="—" /></dd></div><div><dt>Retries</dt><dd>{s.retries}</dd></div></dl></div>)}</div>
       </section>
       <div className="agent-settings-footer"><p>{draft ? "Unsaved settings" : "Settings are up to date."}{draft && active && " Finish the current run to save."}</p>
       <Button variant="default" type="submit" disabled={!draft||pending||!!active}>Save automation settings</Button></div></form>
     </Card>
     <Card className="panel agent-execution-history"><SectionHeader title="Execution history" description="Review recent task outcomes and dry runs." />{data.history.length===0?<p>No workflow runs recorded.</p>:
       data.history.map(r=><details className="run-disclosure" key={r.id}>
-        <summary><DisclosureLabel><strong>{labels[r.task]}{r.dry?" · Dry run":""}</strong><Badge tone={r.status === "completed" ? "success" : r.status === "failed" ? "danger" : "neutral"}>{r.status}</Badge><small>{date(r.started,data.policy.timezone)}</small></DisclosureLabel></summary>
+        <summary><DisclosureLabel><strong>{labels[r.task]}{r.dry?" · Dry run":""}</strong><Badge tone={r.status === "completed" ? "success" : r.status === "failed" ? "danger" : "neutral"}>{r.status}</Badge><small><DateTime value={r.started*1000} relative timezone={data.policy.timezone} fallback="—" /></small></DisclosureLabel></summary>
         <div className="run-details"><p>{r.step} {r.detail}</p><small>{Object.entries(r.counts).map(([k,v])=>k.replaceAll("_"," ")+" "+v).join(" · ")}</small></div>
       </details>)}</Card>
   </div>

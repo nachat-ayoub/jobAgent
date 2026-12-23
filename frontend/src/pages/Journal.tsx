@@ -1,3 +1,4 @@
+import { DateTime } from "@/components/DateTime"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -38,9 +39,9 @@ export function Journal() {
         const kind = severity(entry)
         return <details key={entry.id} className="run-disclosure">
           <summary><DisclosureLabel><Badge tone={kind === "Error" ? "danger" : kind === "Warning" ? "warning" : "info"}>{kind}</Badge>
-            <strong>{entry.message}</strong><time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString()}</time>
+            <strong>{entry.message}</strong><DateTime value={entry.created_at} relative />
           </DisclosureLabel></summary>
-          <div className="run-details"><p>Event #{entry.id} · {entry.created_at}</p></div>
+          <div className="run-details"><p>Event #{entry.id} · <DateTime value={entry.created_at} /></p></div>
         </details>
       })}</div> : <EmptyState icon={Activity} title="No matching events" description="Change the filters or load older activity." />}
     {query.hasNextPage && <Button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Load older events</Button>}
