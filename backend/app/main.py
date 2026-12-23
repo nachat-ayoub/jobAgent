@@ -6,8 +6,8 @@ from app.gmail.google import Google
 from app.gmail.models import Outgoing
 from app.calendar.google import CalendarGoogle
 from app.calendar.api import router as calendar_router
-from app.telegram.api import router as telegram_router
-from app.telegram.worker import TelegramWorker
+from app.discord_bot.api import router as discord_router
+from app.discord_bot.worker import DiscordWorker
 from app.agent.scheduler import Scheduler
 from app.agent.api import router as agent_router
 from app.gmail.api import router as gmail_router
@@ -83,9 +83,9 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             app.state.browser_session = BrowserSession(workspace, app.state.profile_key)
             app.state.agent = Scheduler(app)
             app.state.discovery = Discovery(app.state.engine)
-            app.state.telegram = TelegramWorker(app.state)
+            app.state.discord = DiscordWorker(app.state)
             app.state.agent.start()
-            app.state.telegram.start()
+            app.state.discord.start()
             try:
                 with Session(app.state.engine) as session, session.begin():
                     session.execute(update(Outgoing).where(Outgoing.state == "sending").values(state="uncertain"))
@@ -93,7 +93,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
                 yield
             finally:
                 await app.state.agent.stop()
-                await app.state.telegram.stop()
+                await app.state.discord.stop()
                 await app.state.discovery.stop()
                 app.state.engine.dispose()
 
@@ -134,7 +134,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
     app.include_router(agent_router)
     app.include_router(gmail_router)
     app.include_router(calendar_router)
-    app.include_router(telegram_router)
+    app.include_router(discord_router)
     app.include_router(discovery_router)
     app.include_router(matching_router)
     app.include_router(document_router)
@@ -177,7 +177,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             with app.state.engine.connect() as connection:
                 revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
                 connection.execute(select(Activity.id).limit(1))
-                if revision == "0025_discovery_contract_kind":
+                if revision == "0026_discord":
                     return Health(status="ready", database="connected", revision=revision)
         except SQLAlchemyError:
             pass

@@ -6,17 +6,25 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.applications.workflow import write
-from app.telegram.messages import CATEGORIES
-from app.telegram.models import Delivery, TelegramSettings
-from app.telegram.transport import BotError
-from app.telegram.worker import queue
+from app.discord_bot.messages import CATEGORIES
+from app.discord_bot.models import Delivery, DiscordSettings
+from app.discord_bot.transport import BotError, valid_id
+from app.discord_bot.worker import queue
 
-router = APIRouter(prefix="/api/profile/telegram", tags=["Telegram"])
+router = APIRouter(prefix="/api/profile/discord", tags=["Discord"])
 
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    chat_id: int = Field(gt=0, lt=2**52, strict=True)
+    user_id: str = Field(strict=True)
+    guild_id: str = Field(strict=True)
+
+    @field_validator("user_id", "guild_id")
+    @classmethod
+    def snowflake(cls, value):
+        if not valid_id(value):
+            raise ValueError("Enter a valid Discord ID as text.")
+        return value
     enabled: bool = False
     minimum_score: int = Field(80, ge=1, le=100)
     notifications: list[str] = Field(default_factory=list, max_length=len(CATEGORIES))
@@ -31,7 +39,7 @@ class Settings(BaseModel):
 
 @router.get("/status")
 async def status(request: Request):
-    worker = request.app.state.telegram
+    worker = request.app.state.discord
     try:
         token_configured = bool(worker.bot.token())
         cfg = worker.config()
@@ -41,14 +49,15 @@ async def status(request: Request):
     except BotError as exc:
         token_configured, cfg, error = False, None, str(exc)
     with Session(worker.engine) as db:
-        row = db.get(TelegramSettings, 1)
+        row = db.get(DiscordSettings, 1)
         deliveries = dict(db.execute(select(Delivery.state, func.count()).where(
             Delivery.owner == cfg.owner
         ).group_by(Delivery.state)).all()) if cfg else {}
         return {
             "token_configured": token_configured,
             "connected": bool(cfg and worker.connected and worker.checked_owner == cfg.owner),
-            "chat_id": row.chat_id if row else None,
+            "user_id": row.user_id if row else None,
+            "guild_id": row.guild_id if row else None,
             "enabled": row.enabled if row else False,
             "minimum_score": row.minimum_score if row else 80,
             "notifications": row.notifications if row else list(CATEGORIES),
@@ -60,10 +69,10 @@ async def status(request: Request):
 
 @router.post("/settings")
 async def settings(body: Settings, request: Request):
-    worker = request.app.state.telegram
+    worker = request.app.state.discord
     async with worker.lock:
         try:
-            worker.update_settings(body.chat_id, body.enabled, body.minimum_score, body.notifications)
+            worker.update_settings(body.user_id, body.guild_id, body.enabled, body.minimum_score, body.notifications)
         except BotError as exc:
             raise HTTPException(422, str(exc)) from None
     return {"saved": True}
@@ -71,23 +80,21 @@ async def settings(body: Settings, request: Request):
 
 @router.post("/test")
 async def test_notification(request: Request):
-    worker = request.app.state.telegram
+    worker = request.app.state.discord
     try:
         cfg = worker.config()
         if not cfg:
-            raise BotError("Install the bot token and save the authorized personal chat ID.")
+            raise BotError("Install the bot token and save your Discord user and private server IDs.")
         if time.time() < worker.retry_at:
-            raise BotError("Wait for the Telegram retry interval before testing again.")
-        bot = await worker.bot.call(cfg.token, "getMe")
-        if not bot.get("is_bot"):
-            raise BotError("Telegram did not confirm this token as a bot.")
+            raise BotError("Wait for the Discord retry interval before testing again.")
+        await worker.bot.verify_owner(cfg)
     except BotError as exc:
         raise HTTPException(409, str(exc)) from None
     if cfg != worker.config():
-        raise HTTPException(409, "Telegram settings changed. Repeat the test.")
+        raise HTTPException(409, "Discord settings changed. Repeat the test.")
     now = int(time.time())
     key = f"test:{now // 60}"
     with write(worker.engine) as db:
-        queue(db, cfg.owner, key, "JobAgent test notification. Your private chat is connected.", now)
+        queue(db, cfg.owner, key, "JobAgent test notification. Your private Discord direct message is connected.", now)
     state = await worker.deliver(cfg, key)
     return {"state": state, "error": worker.error if state != "sent" else None}

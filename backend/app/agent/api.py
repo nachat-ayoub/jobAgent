@@ -35,7 +35,7 @@ def status(request: Request):
                 owner = account
         except (OSError, ValueError):
             integrations[name] = "Configuration error"
-    integrations["telegram"] = "Connected" if state.telegram.connected else "Offline"
+    integrations["discord"] = "Connected" if state.discord.connected else "Offline"
     with Session(state.engine) as db:
         control = db.get_one(Control, 1)
         policy = Policy.model_validate(control.policy)

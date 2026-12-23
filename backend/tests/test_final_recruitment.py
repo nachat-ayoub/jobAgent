@@ -14,15 +14,15 @@ from app.discovery import jooble
 from app.discovery.models import Job, JoobleUsage, Search, SourceLimit
 from app.discovery.rules import relevance_label, relevance_priority
 from app.gmail.models import Message
-from app.telegram.messages import command_reply
-from app.telegram.models import Delivery
+from app.discord_bot.messages import command_reply
+from app.discord_bot.models import Delivery
 from test_agent import configure, control, status, wait
 from test_applications import BASE as APPLICATIONS, DOCS
 from test_discovery import BASE, finish
 from test_gmail import G
 from test_jooble import RESULT, credential
 from test_profile import client, directory, save, snapshot
-from test_telegram import configured
+from test_discord import configured
 
 
 def test_closed_aggregator_survives_rediscovery_and_cannot_alert(client, credential, configured, monkeypatch):
@@ -209,7 +209,7 @@ def test_cancelled_queued_interview_is_skipped_before_delivery(client, configure
     async def unexpected(*_args, **_kwargs):
         raise AssertionError("Cancelled reminder reached bot transport")
 
-    monkeypatch.setattr(worker.bot, "call", unexpected)
+    monkeypatch.setattr(worker.bot, "send", unexpected)
     assert asyncio.run(worker.deliver(cfg, key)) == "skipped"
 
 

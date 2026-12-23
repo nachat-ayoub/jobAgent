@@ -143,12 +143,12 @@ def test_sync_and_scheduled_notification_boundaries(client, monkeypatch):
     from app.applications.workflow import write
     from app.calendar.models import Interview
     from app.discovery.service import event
-    from app.telegram.models import Delivery
-    from app.telegram.worker import Config
+    from app.discord_bot.models import Delivery
+    from app.discord_bot.worker import Config
 
     c = client
-    worker = c.app.state.telegram
-    cfg = Config("synthetic-token", 100, True, 80, ("errors", "reminders"))
+    worker = c.app.state.discord
+    cfg = Config("synthetic-token", "123456789012345678", "223456789012345678", True, 80, ("errors", "reminders"))
     with write(worker.engine) as db:
         worker.cursor(db, cfg.owner)
         event(db, "Agent workflow failed")
@@ -157,7 +157,10 @@ def test_sync_and_scheduled_notification_boundaries(client, monkeypatch):
     monkeypatch.setattr(worker, "config", lambda: cfg)
     async def fake_call(*args, **kwargs):
         return []
-    monkeypatch.setattr(worker.bot, "call", fake_call)
+    monkeypatch.setattr(worker.bot, "send", fake_call)
+    async def mock_gateway(_):
+        return None
+    monkeypatch.setattr(worker, "maintain_gateway", mock_gateway)
     calls = []
     for name, adapter, result in (("gmail", gmail, {"added": 2}), ("calendar", calendar, {"updated": 1})):
         monkeypatch.setattr(adapter, "status", lambda _: {"account":"synthetic","calendar_id":"test"})

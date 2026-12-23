@@ -12,27 +12,28 @@ from app.database import Activity
 from app.discovery.models import Job
 from app.gmail.models import Message
 from app.matching.rules import VERSION
-from app.telegram.models import Delivery, TelegramCursor
-from app.telegram.transport import Bot, BotError
-from app.telegram.worker import TelegramWorker
+from app.discord_bot.models import Delivery, DiscordCursor
+from app.discord_bot.transport import Bot, BotError
+from app.discord_bot.worker import DiscordWorker
 from test_applications import BASE as APPLICATIONS, job
 from test_profile import client, directory
 
-BASE = "/api/profile/telegram"
-SECRET = "123456789:abcdefghijklmnopqrstuv"
-CHAT = 123456789
+BASE = "/api/profile/discord"
+SECRET = "syntheticTokenPart012345.abcdef.syntheticSignature0123456789"
+USER = "123456789012345678"
+GUILD = "223456789012345678"
 PREFERENCES = ["jobs", "high_match", "packages", "recruiters", "invitations", "reminders", "errors"]
 
 
 @pytest.fixture
 def configured(client, directory):
-    worker = client.app.state.telegram
-    path = directory / "telegram"
+    worker = client.app.state.discord
+    path = directory / "discord"
     path.mkdir(mode=0o700)
     token = path / "token"
     token.write_text(SECRET)
     token.chmod(0o600)
-    result = client.post(BASE+"/settings", json={"chat_id":CHAT, "enabled":False,
+    result = client.post(BASE+"/settings", json={"user_id":USER,"guild_id":GUILD, "enabled":False,
                          "minimum_score":80, "notifications":PREFERENCES})
     result.raise_for_status()
     return worker, token
@@ -42,62 +43,53 @@ def test_settings_and_authorized_test_delivery(client, configured, monkeypatch):
     worker, token = configured
     token.chmod(0o644)
     assert not client.get(BASE+"/status").json()["token_configured"]
-    assert client.post(BASE+"/settings",json={"chat_id":CHAT,"enabled":True}).status_code == 422
+    assert client.post(BASE+"/settings",json={"user_id":USER,"guild_id":GUILD,"enabled":True}).status_code == 422
     token.chmod(0o600)
-    assert client.post(BASE+"/settings",json={"chat_id":-CHAT}).status_code == 422
+    assert client.post(BASE+"/settings",json={"user_id":"invalid","guild_id":GUILD}).status_code == 422
     attempts = []
 
-    async def call(secret, method, **payload):
-        assert secret == SECRET
-        if method == "sendMessage":
-            attempts.append(payload)
-        return {"is_bot":True}
+    async def verified(cfg):
+        assert cfg.user_id == USER and cfg.guild_id == GUILD
 
-    monkeypatch.setattr(worker.bot,"call",call)
+    async def send(cfg, text):
+        assert cfg.token == SECRET
+        attempts.append((cfg.user_id, text))
+
+    monkeypatch.setattr(worker.bot,"verify_owner",verified)
+    monkeypatch.setattr(worker.bot,"send",send)
     assert client.post(BASE+"/test").json()["state"] == "sent"
     assert client.post(BASE+"/test").json()["state"] == "sent"
-    assert len(attempts) == 1 and attempts[0]["chat_id"] == CHAT
+    assert len(attempts) == 1 and attempts[0][0] == USER
     assert SECRET not in client.get(BASE+"/status").text
     assert client.post(BASE+"/test",headers={"Origin":"https://foreign.example"}).status_code == 403
 
 
-def test_commands_and_persisted_retry_state(client, configured, monkeypatch):
+def test_persisted_retry_state(client, configured, monkeypatch):
     worker, _ = configured
     cfg = worker.config()
-
-    def news(update_id, text, user=CHAT, chat=CHAT, kind="private"):
-        return {"update_id":update_id,"message":{
-            "text":text,"chat":{"id":chat,"type":kind},"from":{"id":user},
-        }}
-
-    batch = [
-        news(1,"/status",user=42), news(2,"/jobs",kind="group"),
-        news(3,"/jobs",chat=-1234), news(4,"/status"),
-        news(5,"/send-email"), news(6,"/interviews"), news(7,"/jobs extra"),
-    ]
-    worker.ingest(cfg, batch)
-    replacement = TelegramWorker(client.app.state)
-    replacement.ingest(cfg, batch)
-    with Session(worker.engine) as db:
-        assert db.get(TelegramCursor, cfg.owner).offset == 8
-        assert set(db.scalars(select(Delivery.key))) == {"command:4", "command:6"}
+    from app.discord_bot.worker import queue
+    with write(worker.engine) as db:
+        queue(db,cfg.owner,"test:one","Test one",0)
+        queue(db,cfg.owner,"test:two","Test two",0)
     attempts = []
-    async def fake(*args, **kwargs):
-        attempts.append(kwargs)
+
+    async def fake(config, message):
+        attempts.append(config)
         if len(attempts) <= 2:
             raise BotError("Rate limited",retry_after=1)
         if len(attempts) == 3:
-            return {"message_id":12}
+            return {"id":"123456789012345678"}
         raise BotError("Response interrupted", uncertain=True)
-    monkeypatch.setattr(worker.bot,"call",fake)
+
+    monkeypatch.setattr(worker.bot,"send",fake)
     for state in ("queued","queued","sent"):
-        assert client.portal.call(worker.deliver,cfg,"command:4") == state
+        assert client.portal.call(worker.deliver,cfg,"test:one") == state
         with write(worker.engine) as db:
-            db.get(Delivery,(cfg.owner,"command:4")).due = 0
-    assert client.portal.call(worker.deliver,cfg,"command:4") == "sent"
-    assert client.portal.call(worker.deliver,cfg,"command:6") == "uncertain"
-    assert client.portal.call(worker.deliver,cfg,"command:6") == "uncertain"
-    assert len(attempts) == 4 and all(attempt["chat_id"] == CHAT for attempt in attempts)
+            db.get(Delivery,(cfg.owner,"test:one")).due = 0
+    assert client.portal.call(worker.deliver,cfg,"test:one") == "sent"
+    assert client.portal.call(worker.deliver,cfg,"test:two") == "uncertain"
+    assert client.portal.call(worker.deliver,cfg,"test:two") == "uncertain"
+    assert len(attempts) == 4 and all(c.user_id == USER for c in attempts)
 
 
 def test_notification_summaries_and_deduplication(client, configured, monkeypatch):
@@ -139,46 +131,70 @@ def test_notification_summaries_and_deduplication(client, configured, monkeypatc
     assert "http://127.0.0.1:5173" in messages
 
 
-def test_bot_transport_uses_fixed_api_and_sanitizes_errors(directory, monkeypatch, caplog):
+def test_bot_transport_uses_private_dm_and_checks_owner(configured, monkeypatch, caplog):
+    import asyncio
+    worker, _ = configured
+    cfg = worker.config()
     calls = []
+    channel = "323456789012345678"
+    message = "423456789012345678"
     def reply(request):
-        calls.append(request.url.host)
-        return httpx.Response(429,json={"parameters":{"retry_after":28}})
+        calls.append(request)
+        assert request.url.host == "discord.com"
+        assert request.headers["authorization"] == "Bot "+SECRET
+        if request.url.path.endswith("/guilds/"+GUILD):
+            return httpx.Response(200,json={"id":GUILD,"owner_id":USER})
+        if request.url.path.endswith("/users/@me/channels"):
+            return httpx.Response(200,json={"type":1,"id":channel,"recipients":[{"id":USER}]})
+        if request.url.path.endswith("/channels/"+channel+"/messages"):
+            import json
+            body=json.loads(request.content)
+            assert body["content"]=="Test" and body["allowed_mentions"]=={"parse":[]}
+            return httpx.Response(200,json={"id":message,"channel_id":channel})
+        raise AssertionError("Unexpected provider URL")
     transport = httpx.MockTransport(reply)
     client_class = httpx.AsyncClient
     monkeypatch.setattr(httpx,"AsyncClient",lambda **kw: client_class(transport=transport,**kw))
-    import asyncio
-    with caplog.at_level("INFO", logger="httpx"), pytest.raises(BotError) as error:
-        asyncio.run(Bot(directory).call(SECRET,"getMe"))
-    assert error.value.retry_after == 28 and SECRET not in str(error.value)
-    assert calls == ["api.telegram.org"] and SECRET not in caplog.text
+    with caplog.at_level("INFO", logger="httpx"):
+        assert asyncio.run(worker.bot.send(cfg,"Test"))["id"] == message
+    assert len(calls)==3 and SECRET not in caplog.text
+
+    def wrong_owner(request):
+        return httpx.Response(200,json={"id":GUILD,"owner_id":"999999999999999999"})
+    monkeypatch.setattr(httpx,"AsyncClient",lambda **kw: client_class(transport=httpx.MockTransport(wrong_owner),**kw))
+    with pytest.raises(BotError, match="must own"):
+        asyncio.run(worker.bot.send(cfg,"Does not leave machine"))
 
 
-def test_enabled_polling_delivers_only_to_authorized_chat(client, configured, monkeypatch):
-    worker, _ = configured
-    received = []
-
-    async def fake(token, method, **payload):
-        assert token == SECRET
-        if method == "getUpdates":
-            assert payload["allowed_updates"] == ["message"]
-            return [
-                {"update_id":11,"message":{"chat":{"id":55,"type":"private"},"from":{"id":55},"text":"/status"}},
-                {"update_id":12,"message":{"chat":{"id":CHAT,"type":"private"},"from":{"id":CHAT},"text":"/status"}},
-            ]
-        received.append(payload)
-        return {"message_id":1}
-
-    monkeypatch.setattr(worker.bot,"call",fake)
-    client.post(BASE+"/settings",json={"chat_id":CHAT,"enabled":True}).raise_for_status()
-    for _ in range(120):
-        if received:
-            break
-        time.sleep(0.02)
-    assert len(received) == 1 and received[0]["chat_id"] == CHAT
-    assert "JobAgent is running" in received[0]["text"]
-    assert client.get(BASE+"/status").json()["connected"]
-    client.post(BASE+"/settings",json={"chat_id":CHAT,"enabled":False}).raise_for_status()
+def test_gateway_owner_only_ephemeral_commands(client, configured, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.discord_bot.gateway import Gateway
+    worker,_ = configured
+    cfg = replace(worker.config(), enabled=True)
+    monkeypatch.setattr(worker,"config",lambda: cfg)
+    monkeypatch.setattr(worker.bot,"verify_owner",AsyncMock())
+    async def run():
+        gateway=Gateway(worker,cfg)
+        def interaction(user, guild, bot=False):
+            return SimpleNamespace(user=SimpleNamespace(id=int(user),bot=bot),guild_id=int(guild),
+                response=SimpleNamespace(send_message=AsyncMock(),defer=AsyncMock()),
+                followup=SimpleNamespace(send=AsyncMock()))
+        unauthorized=interaction("999999999999999999",GUILD)
+        await gateway.answer(unauthorized,"jobs")
+        unauthorized.response.send_message.assert_awaited_once()
+        unauthorized.followup.send.assert_not_awaited()
+        wrong_server=interaction(USER,"999999999999999999")
+        await gateway.answer(wrong_server,"jobs")
+        wrong_server.followup.send.assert_not_awaited()
+        ok=interaction(USER,GUILD)
+        await gateway.answer(ok,"status")
+        assert "JobAgent is running" in ok.followup.send.call_args.args[0]
+        assert ok.followup.send.call_args.kwargs["ephemeral"] is True
+        assert set(command.name for command in gateway.tree.get_commands(guild=gateway.guild_target)) == {"help","jobs","applications","interviews","status"}
+        await gateway.close()
+    client.portal.call(run)
 
 
 def test_daily_summary_and_public_application_link(client, configured):
@@ -255,3 +271,40 @@ def test_linked_duplicate_records_share_new_opportunity_notification(client, con
     with Session(worker.engine) as db:
         keys = list(db.scalars(select(Delivery.key)))
     assert keys == [f"job:{first}"]
+
+
+def test_upgrade_preserves_legacy_records_without_enabling_discord(tmp_path, monkeypatch):
+    import sqlite3
+    from alembic import command
+    from alembic.config import Config
+    from test_profile import local, authorize
+
+    monkeypatch.setenv("JOBAGENT_DATA_DIR", str(tmp_path))
+    config = Config("alembic.ini")
+    command.upgrade(config, "0025_discovery_contract_kind")
+    with sqlite3.connect(tmp_path / "workspace.sqlite3") as db:
+        db.execute("INSERT INTO telegram_settings VALUES (1,123456789,1,80,'[]')")
+        db.execute("INSERT INTO telegram_delivery VALUES ('old-owner','legacy','',1,0,'sent')")
+    command.upgrade(config, "head")
+    with sqlite3.connect(tmp_path / "workspace.sqlite3") as db:
+        assert db.execute("SELECT chat_id, enabled FROM telegram_settings").fetchone() == (123456789,0)
+        assert db.execute("SELECT state FROM telegram_delivery").fetchone() == ("sent",)
+        assert db.execute("SELECT COUNT(*) FROM discord_settings").fetchone() == (0,)
+    with local(tmp_path) as c:
+        assert c.get(BASE+"/status").status_code == 401
+        authorize(c,tmp_path)
+        state = c.get(BASE+"/status").json()
+        assert not state["enabled"] and not state["token_configured"]
+        assert c.get("/api/profile/telegram/status").status_code == 404
+
+
+def test_token_symlink_and_unsafe_user_id_rejected(client, configured, directory):
+    worker, token = configured
+    token.unlink()
+    other = directory / "other"
+    other.write_text(SECRET)
+    other.chmod(0o600)
+    token.symlink_to(other)
+    assert not client.get(BASE+"/status").json()["token_configured"]
+    assert client.post(BASE+"/settings",json={"user_id":USER,"guild_id":GUILD,"enabled":True}).status_code == 422
+    assert client.post(BASE+"/settings",json={"user_id":int(USER),"guild_id":GUILD}).status_code == 422

@@ -175,16 +175,23 @@ install -m 600 /path/to/downloaded-calendar-client.json "$HOME/.local/share/joba
 
 Visit **Settings → Google Calendar**, connect your own account, select a calendar you own and set your timezone. Review and confirm any calendar writes.
 
-### Telegram
+### Discord
 
-Create a private-use bot through [BotFather](https://t.me/BotFather). Save the token in a private input file, then install it without placing the secret directly on the command line:
+1. Create a private Discord server you own. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application and its bot.
+2. Under **Installation**, add the `bot` and `applications.commands` scopes for Guild Install. Invite it to your own server using the installation link. No Administrator permissions, message-content intent or public webhook URL are needed.
+3. Under **Bot**, generate/reset the token. Enter it privately at the hidden terminal prompt; do not paste it into a chat, URL, repository or log.
 
-```bash
-install -d -m 700 "$HOME/.local/share/jobagent/private/telegram"
-install -m 600 /path/to/private-token-file "$HOME/.local/share/jobagent/private/telegram/token"
-```
+   ```bash
+   install -d -m 700 "$HOME/.local/share/jobagent/private/discord"
+   (umask 077; read -rsp "Discord bot token: " token; printf '\n'; printf '%s\n' "$token" > "$HOME/.local/share/jobagent/private/discord/token")
+   chmod 600 "$HOME/.local/share/jobagent/private/discord/token"
+   ```
 
-Open the bot's private conversation, send /start, obtain your numeric private chat ID using the official Bot API, and enter it in **Settings → Telegram bot**. Test notification and enable polling only when it is correctly restricted to your own chat. See the [detailed optional integration instructions](README.md#optional-integrations).
+4. Enable **Developer Mode** under Discord **User Settings → Advanced**. Copy your user ID and server ID by right-clicking their icons. These are numeric strings, not your display name.
+5. Unlock My profile in JobAgent. In **Settings → Discord bot**, enter the two IDs, save while disabled, then send a test notification. Check your private direct messages (allow DMs from server members). If the test passes, choose categories, enable the bot and save.
+6. In your server, type `/jobs`, `/status`, `/applications`, `/interviews` or `/help`. Replies are private and read-only. Your laptop and running JobAgent service are required. No public server is needed.
+
+[Detailed Discord setup](README.md#discord-optional) · [Discord bot documentation](https://docs.discord.com/developers/bots/overview). A previous Telegram token is not reusable. The update leaves old Telegram records intact and retires Telegram delivery.
 
 ## 9. Verify and maintain
 

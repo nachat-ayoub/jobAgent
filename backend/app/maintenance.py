@@ -183,6 +183,8 @@ def restore(workspace, name, config):
             db.execute("UPDATE agent_run SET status='cancelled', cancel=1, ended=unixepoch() WHERE status='queued'")
             db.execute("UPDATE telegram_settings SET enabled=0")
             db.execute("UPDATE telegram_delivery SET state='skipped', message='' WHERE state='queued'")
+            db.execute("UPDATE discord_settings SET enabled=0")
+            db.execute("UPDATE discord_delivery SET state='skipped', message='' WHERE state='queued'")
         (stage / "marker").write_text(json.dumps({"source": name, "safety": safety}))
         (stage / "marker").chmod(0o600)
         sync_snapshot(stage, [DB, "marker", *(f"documents/{p.name}" for p in (stage / "documents").iterdir())])

@@ -30,7 +30,7 @@ export async function agentStatus(): Promise<AgentData> {
 const labels:Record<string,string> = {
   workflow:"Discovery workflow", discovery:"Internship discovery", analysis:"Opportunity analysis",
   preparation:"Package preparation", gmail:"Gmail synchronization", calendar:"Calendar synchronization",
-  reminders:"Interview and deadline reminders", notifications:"Telegram notifications",
+  reminders:"Interview and deadline reminders", notifications:"Discord notifications",
 }
 
 export function date(value:number|null, timezone:string){

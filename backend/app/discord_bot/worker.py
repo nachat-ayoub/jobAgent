@@ -1,4 +1,4 @@
-"""One asynchronous poller with a durable offset and local notification outbox."""
+"""One opt-in Discord gateway connection and a durable private notification outbox."""
 
 import asyncio
 from contextlib import suppress
@@ -15,31 +15,26 @@ from app.applications.workflow import write
 from app.database import Activity
 from app.discovery.models import Job
 from app.gmail.models import Message
-from app.telegram.messages import CATEGORY_BY_PREFIX, command_reply, notification_events, refresh_delivery
-from app.telegram.models import Delivery, TelegramCursor, TelegramSettings
-from app.telegram.transport import Bot, BotError
+from app.discord_bot.messages import CATEGORY_BY_PREFIX, notification_events, refresh_delivery
+from app.discord_bot.models import Delivery, DiscordCursor, DiscordSettings
+from app.discord_bot.transport import Bot, BotError
+from app.discord_bot.gateway import Gateway
 
 MAX_ATTEMPTS = 3
-COMMANDS = {"/start", "/help", "/status", "/jobs", "/applications", "/interviews"}
 
 
 @dataclass(frozen=True)
 class Config:
     token: str
-    chat_id: int
+    user_id: str
+    guild_id: str
     enabled: bool
     minimum_score: int
     notifications: tuple[str, ...]
 
     @property
     def owner(self):
-        return hashlib.sha256(f"{self.token}\n{self.chat_id}".encode()).hexdigest()
-
-
-def authorized(message, chat_id):
-    sender, chat = message.get("from", {}), message.get("chat", {})
-    return (chat.get("type") == "private" and chat.get("id") == chat_id
-            and sender.get("id") == chat_id and not sender.get("is_bot"))
+        return hashlib.sha256(f"discord\n{self.token}\n{self.user_id}\n{self.guild_id}".encode()).hexdigest()
 
 
 def queue(db, owner, key, message, due):
@@ -50,7 +45,7 @@ def queue(db, owner, key, message, due):
     return row
 
 
-class TelegramWorker:
+class DiscordWorker:
     def __init__(self, state):
         self.state = state
         self.engine = state.engine
@@ -62,54 +57,41 @@ class TelegramWorker:
         self.checked_owner = None
         self.retry_at = 0
         self.wake = asyncio.Event()
+        self.gateway = None
+        self.gateway_task = None
+        self.gateway_config = None
 
     def config(self):
         token = self.bot.token()
         if token:
             with Session(self.engine) as db:
-                row = db.get(TelegramSettings, 1)
+                row = db.get(DiscordSettings, 1)
                 if row:
-                    return Config(token, row.chat_id, row.enabled, row.minimum_score, tuple(row.notifications))
+                    return Config(token, row.user_id, row.guild_id, row.enabled, row.minimum_score, tuple(row.notifications))
         return None
 
     def cursor(self, db, owner):
-        row = db.get(TelegramCursor, owner)
+        row = db.get(DiscordCursor, owner)
         if not row:
             scans = {
                 key: db.scalar(select(func.max(model.id))) or 0
                 for key, model in (("jobs", Job), ("mail", Message), ("activity", Activity))
             }
-            row = TelegramCursor(owner=owner, offset=0, scans=scans)
+            row = DiscordCursor(owner=owner, scans=scans)
             db.add(row)
         return row
 
-    def update_settings(self, chat_id, enabled, minimum_score, notifications):
+    def update_settings(self, user_id, guild_id, enabled, minimum_score, notifications):
         token = self.bot.token() if enabled else None
         if enabled and not token:
-            raise BotError("Install a private Telegram token file before enabling polling.")
+            raise BotError("Install a private Discord token file before enabling the bot.")
         with write(self.engine) as db:
-            db.merge(TelegramSettings(id=1, chat_id=chat_id, enabled=enabled,
+            db.merge(DiscordSettings(id=1, user_id=user_id, guild_id=guild_id, enabled=enabled,
                                       minimum_score=minimum_score, notifications=notifications))
             if token:
-                cfg = Config(token, chat_id, enabled, minimum_score, tuple(notifications))
+                cfg = Config(token, user_id, guild_id, enabled, minimum_score, tuple(notifications))
                 self.cursor(db, cfg.owner)
         self.wake.set()
-
-    def ingest(self, cfg, updates):
-        now = int(time.time())
-        with write(self.engine) as db:
-            cursor = self.cursor(db, cfg.owner)
-            floor = cursor.offset
-            for update in sorted(updates, key=lambda item: item["update_id"]):
-                key = update["update_id"]
-                if key < floor:
-                    continue
-                message = update.get("message", {})
-                text = message.get("text", "").strip()
-                if authorized(message, cfg.chat_id) and text in COMMANDS:
-                    queue(db, cfg.owner, f"command:{key}", command_reply(db, text, now), now)
-                floor = key + 1
-            cursor.offset = floor
 
     def collect(self, cfg, scope=None):
         now = int(time.time())
@@ -126,6 +108,8 @@ class TelegramWorker:
 
     async def deliver(self, cfg, key):
         async with self.lock:
+            if self.config() != cfg:
+                return "unavailable"
             now = int(time.time())
             with write(self.engine) as db:
                 row = db.get(Delivery, (cfg.owner, key))
@@ -143,8 +127,7 @@ class TelegramWorker:
                 row.attempts += 1
                 attempts = row.attempts
             try:
-                await self.bot.call(cfg.token, "sendMessage", chat_id=cfg.chat_id, text=text,
-                                    link_preview_options={"is_disabled": True})
+                await self.bot.send(cfg, text)
             except BotError as exc:
                 self.error, self.connected = str(exc), False
                 if exc.retry_after is not None:
@@ -158,7 +141,7 @@ class TelegramWorker:
                 raise
             else:
                 status, due = "sent", now
-                self.connected, self.error, self.checked_owner = True, None, cfg.owner
+                self.error = None
             with write(self.engine) as db:
                 row = db.get(Delivery, (cfg.owner, key))
                 row.state, row.due = status, due
@@ -186,20 +169,39 @@ class TelegramWorker:
         if not scheduled:
             self.collect(cfg)
         await self.flush(cfg)
-        if time.time() < self.retry_at:
+
+    async def stop_gateway(self):
+        if self.gateway is not None:
+            await self.gateway.close()
+        if self.gateway_task is not None:
+            self.gateway_task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await self.gateway_task
+        self.gateway = self.gateway_task = self.gateway_config = None
+        self.connected = False
+        self.checked_owner = None
+
+    async def maintain_gateway(self, cfg):
+        if cfg != self.gateway_config or self.gateway_task is not None and self.gateway_task.done():
+            await self.stop_gateway()
+        if not cfg or not cfg.enabled or self.gateway is not None:
             return
-        with Session(self.engine) as db:
-            cursor = db.get(TelegramCursor, cfg.owner)
-            offset = cursor.offset
-        updates = await self.bot.call(
-            cfg.token, "getUpdates", offset=offset, timeout=12, limit=20, allowed_updates=["message"],
-        )
-        # A settings change during a long poll cannot authorize replies to the previous chat.
-        if cfg != self.config():
-            return
-        self.checked_owner, self.connected = cfg.owner, True
-        self.ingest(cfg, updates)
-        await self.flush(cfg)
+        self.gateway = Gateway(self, cfg)
+        self.gateway_config = cfg
+
+        async def connect():
+            try:
+                await self.gateway.start(cfg.token, reconnect=True)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # Do not serialize provider exceptions or credentials into local logs.
+                self.error = "Discord gateway connection failed. Check the bot token and setup."
+                self.retry_at = max(self.retry_at, time.time() + 15)
+            finally:
+                self.connected = False
+
+        self.gateway_task = asyncio.create_task(connect())
 
     async def run(self):
         try:
@@ -213,23 +215,26 @@ class TelegramWorker:
                 try:
                     cfg = self.config()
                     if cfg and cfg.enabled:
-                        await self.cycle(cfg)
+                        if time.time() >= self.retry_at:
+                            await self.maintain_gateway(cfg)
+                            await self.cycle(cfg)
                         delay = 2
                     else:
-                        self.connected = False
+                        await self.stop_gateway()
                         delay = None
                 except BotError as exc:
                     self.error, self.connected = str(exc), False
+                    await self.stop_gateway()
                     self.retry_at = max(self.retry_at, time.time() + (exc.retry_after or 15))
                 except Exception:
-                    self.error, self.connected = "Telegram polling paused after a local or API error.", False
+                    self.error, self.connected = "Discord paused after a local or API error.", False
                     self.retry_at = max(self.retry_at, time.time() + 15)
                 if delay is not None and self.retry_at > time.time():
                     delay = max(delay, min(30, self.retry_at - time.time()))
                 with suppress(TimeoutError):
                     await asyncio.wait_for(self.wake.wait(), timeout=delay)
         finally:
-            self.connected = False
+            await self.stop_gateway()
 
     def start(self):
         self.task = asyncio.create_task(self.run())

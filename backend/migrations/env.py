@@ -13,7 +13,8 @@ from app.applications import models as application_models
 
 from app.gmail import models as gmail_models
 from app.calendar import models as calendar_models
-from app.telegram import models as telegram_models
+from app.telegram import models as legacy_telegram_models
+from app.discord_bot import models as discord_models
 from app.agent import models as agent_models
 
 engine = make_engine()
