@@ -1,33 +1,19 @@
 import { Button } from "@/components/ui/button"
-import { AppearanceSettings } from "@/components/AppearanceSettings"
-import { StartupSettings } from "@/components/StartupSettings"
-import { OllamaSetup } from "@/components/OllamaSetup"
-import { CodexSetup } from "@/components/CodexSetup"
 import { themePresets, useThemePreset } from "@/lib/theme-presets"
 import { BrandLockup } from "@/components/BrandLockup"
-import { DiscordSettingsCard } from "@/pages/DiscordSettings"
-import { CalendarSettingsCard, Interviews } from "@/pages/Interviews"
-import { Inbox, GmailSettings } from "@/pages/Inbox"
-import { Applications, ApplicationDetails } from "@/pages/Applications"
-import { CVStudio } from "@/pages/CVStudio"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom"
-import { ChevronRight, PanelLeft, Moon, Sun, Laptop, Server, Menu, X, CircleHelp } from "lucide-react"
-import { Card } from "@/components/ui/card"
+import { ChevronRight, PanelLeft, Moon, Sun, Laptop, Server, Menu, X } from "lucide-react"
 import { modules } from "@/lib/modules"
 import { useWorkspace } from "@/lib/workspace"
 import { LiveNotices } from "@/components/LiveNotices"
-import { Dashboard } from "@/pages/Dashboard"
-import { AgentControl } from "@/pages/AgentControl"
-import { Agent, Discovery, JobDetails } from "@/pages/Discovery"
-import { Profile } from "@/pages/Profile"
-import { Journal } from "@/pages/Journal"
+import { WorkspaceRoutes } from "@/components/WorkspaceRoutes"
 
 export default function App() {
   const {pathname, search} = useLocation()
   const page = modules.find(item => item.path === pathname) ?? (/^\/jobs\/[^/]+$/.test(pathname)
     ? {...modules[1], title:"Job details"} : /^\/applications\/\d+$/.test(pathname) ? {...modules[2], title:"Application details"} : undefined)
-  const {health,journal,notices,dismiss} = useWorkspace()
+  const {health,journal,notices,dismiss} = useWorkspace(pathname === "/")
   const [collapsed,setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed")
   useEffect(() => { localStorage.setItem("sidebar", collapsed ? "collapsed" : "expanded") }, [collapsed])
   const [mobile,setMobile] = useState(false)
@@ -102,8 +88,9 @@ export default function App() {
       </header>
       <main id="main" tabIndex={-1} inert={mobile} className="page-content">
         {pathname !== "/" && !/^\/jobs\/\d+$/.test(pathname) && <div className="heading"><div><h1>{page?.title ?? "Page unavailable"}</h1><p>{page?.detail ?? "This workspace route could not be found."}</p></div></div>}
-    {pathname === "/" ? <Dashboard entries={journal.data ?? []} loading={journal.isPending} error={journal.isError} connected={connected}/> : pathname === "/inbox" ? <Inbox/> : pathname === "/settings" ? <div className="settings-layout profile"><nav className="settings-nav" aria-label="Settings sections"><h2>Settings</h2><a href="#settings-appearance">Appearance</a><a href="#settings-startup">Startup</a><a href="#settings-communications">Communications</a><a href="#settings-calendar">Calendar</a><a href="#settings-discord">Notifications</a><a href="#settings-ai">CV generation</a><a href="#settings-ollama">Local models</a><a href="#settings-codex">Codex CLI</a></nav><section className="settings-content"><section id="settings-appearance"><AppearanceSettings preset={preset} onPresetChange={setPreset} dark={dark} onDarkChange={setDark}/></section><section id="settings-startup"><StartupSettings/></section><section id="settings-communications"><GmailSettings/></section><section id="settings-calendar"><CalendarSettingsCard/></section><section id="settings-discord"><DiscordSettingsCard/></section><section id="settings-ai"><Agent settings/></section><section id="settings-ollama"><OllamaSetup/></section><section id="settings-codex"><CodexSetup/></section></section></div> : pathname === "/interviews" ? <Interviews/> : pathname === "/applications" ? <Applications/> : /^\/applications\/\d+$/.test(pathname) ? <ApplicationDetails key={pathname} id={pathname.split("/")[2]}/> : pathname === "/cv-studio" ? <CVStudio key={search}/> : pathname === "/agent" ? <AgentControl inference={<Agent/>}/> : pathname === "/discovery" ? <Discovery/> : /^\/jobs\/\d+$/.test(pathname) ? <JobDetails key={pathname} id={pathname.split("/")[2]}/> : pathname === "/activity" ? <Journal/> : pathname === "/profile" ? <Profile/> :
-      <Card className="panel placeholder">{page ? <page.icon size={32}/> : <CircleHelp/>}<h2>{page ? "Planned for Phase "+page.phase : "Unknown route"}</h2><Link to="/">Return to overview →</Link></Card>}
+        <WorkspaceRoutes pathname={pathname} search={search} page={page}
+          dashboard={{entries:journal.data ?? [], loading:journal.isPending, error:journal.isError, connected}}
+          appearance={{preset, onPresetChange:setPreset, dark, onDarkChange:setDark}}/>
     <footer><Server size={14}/> Local workspace <span>JobAgent · v0.1</span></footer></main></div>
   </div>
 }

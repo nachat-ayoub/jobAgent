@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from "vitest"
 import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
-import { Agent, Discovery, JobDetails } from "./Discovery"
+import { Discovery, JobDetails } from "./Discovery"
+import { Agent } from "@/components/CVProvider"
 
 afterEach(() => {
   cleanup()

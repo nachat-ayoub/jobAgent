@@ -1,5 +1,5 @@
 import { DateTime } from "@/components/DateTime"
-import { formatDateTime } from "@/lib/dates"
+import { Agent } from "@/components/CVProvider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -10,36 +10,17 @@ import { Card } from "@/components/ui/card"
 import { Activity, CalendarClock, Zap } from "lucide-react"
 import { Badge, DisclosureLabel, SectionHeader, Skeleton, Toast } from "@/components/ui/workspace"
 import { discover, type Run } from "@/lib/discovery"
-import { profileRequest } from "@/lib/profile"
+import { profileRequest, ProfileError } from "@/lib/profile"
+import { agentStatus, type Policy } from "@/lib/automation"
 
-type Policy = {
-  mode:"manual"|"assisted"|"autonomous"; timezone:string; presets:number[]; cross_location_fallback?:boolean
-  minimum_score:number; max_age:number; analysis_limit:number; daily_packages:number
-  language:string; template:string; intervals:Record<string,number>; enabled_tasks:string[]
-}
-type AgentData = {
-  state:string; policy:Policy; presets:{id:number;name:string}[]
-  schedules:{task:string;due:number|null;success:number|null;retries:number}[]
-  history:{id:number;task:string;status:string;step:string;detail:string;dry:boolean;started:number;counts:Record<string,number>}[]
-  review:{mail:number;calendar:number}; suggestions:{id:number;title:string;score:number}[]
-  totals:Record<string,number>; pending:number; integrations:Record<string,string>
-}
-export async function agentStatus(): Promise<AgentData> {
-  return (await profileRequest("/agent")).json()
-}
 const labels:Record<string,string> = {
   workflow:"Discovery workflow", discovery:"Internship discovery", analysis:"Opportunity analysis",
   preparation:"Package preparation", gmail:"Gmail synchronization", calendar:"Calendar synchronization",
   reminders:"Interview and deadline reminders", notifications:"Discord notifications",
 }
 
-export function date(value:number|null, timezone:string){
-  return value != null ? formatDateTime(value * 1000, timezone, false, "—") : "—"
-}
-
-
 export function AgentControl({ inference }: { inference?: ReactNode } = {}){
-  const query=useQuery({queryKey:["automation"],queryFn:agentStatus,refetchInterval:5000,retry:false,gcTime:0})
+  const query=useQuery({queryKey:["automation"],queryFn:agentStatus,refetchInterval:q => q.state.error instanceof ProfileError && q.state.error.status === 401 ? false : q.state.data?.history.some(r=>r.status==="running"||r.status==="queued") ? 5000 : 15000,retry:false,gcTime:0})
   const [draft,setDraft]=useState<Policy|null>(null)
   const [task,setTask]=useState("workflow")
   const [pending,setPending]=useState(false)
@@ -152,3 +133,5 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
       </details>)}</Card>
   </div>
 }
+
+export function AgentPage(){ return <AgentControl inference={<Agent/>}/> }
