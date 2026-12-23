@@ -69,16 +69,10 @@ def assets() -> dict[str, str]:
             wordmark += "    </g>\n"
         wordmark += "  </g>\n"
         result[f"wordmark-{mode}.svg"] = document("0 0 178 40", icon + wordmark, "JobAgent")
-    # A fixed graphite ground, cream J and warm silver tick are deliberately
-    # independent of dashboard and browser themes. The outline keeps the
-    # silhouette visible against dark browser chrome at small icon sizes.
-    favicon = (
-        '  <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9"'
-        ' fill="#242a31" stroke="#9299a1" stroke-width="1.5"/>\n'
-        '  <g transform="translate(3.6 3.6) scale(0.82)">\n'
-        + mark("#f8f5ed", "#d8c7a1")
-        + '  </g>\n'
-    )
+    # Keep the original open silhouette at its full size. Mid-gray provides
+    # at least 3:1 contrast on common light and dark browser toolbars without
+    # a background tile or dependence on the dashboard/browser theme.
+    favicon = mark("#7d7d7d", "#7d7d7d")
     result["favicon.svg"] = document("0 0 40 40", favicon, "JobAgent")
     return result
 
