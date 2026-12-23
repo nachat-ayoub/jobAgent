@@ -1,0 +1,300 @@
+"""Owner-approved isolated Codex CLI setup; never invokes inference or login."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import stat
+import tempfile
+import time
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, StrictBool
+
+from app.matching.provider import VERSION, Unavailable, run
+from app.workspace import private
+
+router = APIRouter(prefix="/api/profile/discovery/agent/codex", tags=["Codex setup"])
+REGISTRY = "https://registry.npmjs.org/"
+LATEST_URL = REGISTRY + "@openai%2fcodex/latest"
+VERSION_PATTERN = re.compile(r"\d{1,4}\.\d{1,4}\.\d{1,4}")
+INSTALL_TIMEOUT = 180
+MIN_FREE = 750 * 1024 * 1024
+
+
+class SetupError(Exception):
+    pass
+
+
+def tool_env(home):
+    # No inherited authentication, registry tokens or package-manager settings.
+    return {"HOME": str(home), "CODEX_HOME": str(home),
+            "PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8",
+            "RUST_LOG": "off", "NO_COLOR": "1"}
+
+
+async def local_version(binary, pattern):
+    if not binary or not os.path.isabs(binary):
+        return None
+    try:
+        # Version-only probe has no access to the configured authentication home.
+        with tempfile.TemporaryDirectory(prefix="jobagent-cli-check-") as tmp:
+            output = await run([binary, "--version"], tmp, tool_env(tmp))
+        match = re.fullmatch(pattern, output.decode("ascii"))
+        return match[1] if match else None
+    except (OSError, RuntimeError, UnicodeError, TimeoutError, Unavailable):
+        return None
+
+
+async def node_tools():
+    node = shutil.which("node")
+    npm = shutil.which("npm")
+    node_version, npm_version = await asyncio.gather(
+        local_version(node, r"v(\d{1,4}\.\d{1,4}\.\d{1,4})"),
+        local_version(npm, r"(\d{1,4}\.\d{1,4}\.\d{1,4})"),
+    )
+    return node_version, npm_version, npm
+
+
+def supported_node(version):
+    return bool(version and int(version.split(".")[0]) >= 24)
+
+
+def login_command(provider):
+    if not provider.binary:
+        return None
+    # Only return a literal copyable command to the local owner; never execute it.
+    binary = shlex.quote(provider.binary)
+    return (
+        'cd "$HOME"\n'
+        "umask 077\n"
+        'install -d -m 700 "$HOME/.jobagent-codex"\n'
+        "(\n"
+        "  unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN\n"
+        '  export CODEX_HOME="$HOME/.jobagent-codex"\n'
+        f"""  {binary} -c 'forced_login_method="chatgpt"' -c 'cli_auth_credentials_store="file"' login\n"""
+        f"  {binary} login status\n"
+        ")"
+    )
+
+
+async def inspect_provider(provider):
+    provider.refresh_binary()
+    version = await local_version(provider.binary, r"codex-cli (\d{1,4}\.\d{1,4}\.\d{1,4})")
+    if not provider.binary:
+        connection = "missing"
+    elif version != VERSION:
+        connection = "unsupported" if version else "unreadable"
+    else:
+        try:
+            private(provider.home, directory=True)
+            private(provider.home / "auth.json")
+            login = await run([provider.binary, "login", "status"], provider.home, provider.env, status=True)
+            connection = "ready" if login == b"Logged in using ChatGPT" else "login_required"
+        except FileNotFoundError:
+            connection = "login_required"
+        except RuntimeError:
+            connection = "unsafe_auth"
+        except (OSError, TimeoutError, Unavailable):
+            connection = "login_required"
+    # An interactive terminal login should be visible immediately to the CV badge.
+    provider.checked = 0
+    if connection != "ready":
+        provider.ready = False
+    node, npm, _ = await node_tools()
+    managed_exists = provider.managed_prefix.exists() or provider.managed_prefix.is_symlink()
+    return {
+        "connection": connection, "installed_version": version, "supported_version": VERSION,
+        "node_version": node, "npm_version": npm, "requires_node": not supported_node(node),
+        "custom_override": provider.custom_override,
+        "can_install": connection in {"missing", "unsupported", "unreadable"} and supported_node(node)
+                       and bool(npm) and not managed_exists and not provider.custom_override,
+        "managed_exists": managed_exists,
+        "login_command": login_command(provider) if version == VERSION else None,
+    }
+
+
+async def registry_latest():
+    try:
+        async with asyncio.timeout(8), httpx.AsyncClient(trust_env=False, timeout=5, follow_redirects=False) as client:
+            async with client.stream("GET", LATEST_URL, headers={"Accept": "application/json"}) as response:
+                response.raise_for_status()
+                data = bytearray()
+                async for chunk in response.aiter_bytes():
+                    data.extend(chunk)
+                    if len(data) > 262144:
+                        raise SetupError("The registry response was too large.")
+        result = json.loads(data)
+        version = result.get("version")
+        if result.get("name") != "@openai/codex" or not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
+            raise SetupError("Could not verify the published stable Codex CLI version.")
+        return version
+    except (httpx.HTTPError, ValueError, AttributeError, TimeoutError):
+        raise SetupError("Could not check the official npm registry. Try again later.") from None
+
+
+def newer(left, right):
+    return tuple(map(int, left.split("."))) > tuple(map(int, right.split(".")))
+
+
+def prepare_root(root):
+    # The regular ~/.local parent may be 0755, but must not permit writes by others.
+    root.parent.mkdir(mode=0o700, exist_ok=True)
+    info = root.parent.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise SetupError("The local installation parent is not an owner-controlled directory.")
+    root.mkdir(mode=0o700, exist_ok=True)
+    private(root, directory=True)
+    if shutil.disk_usage(root).free < MIN_FREE:
+        raise SetupError("Free at least 750 MiB of disk space before installing Codex.")
+
+
+async def install_npm(npm, stage):
+    # Staging is an empty owner-only directory, never the owner's project or
+    # normal npm configuration. Only the exact allowlisted package is requested.
+    cache = stage / ".download-cache"
+    args = [npm, "install", "--prefix", str(stage), "--registry", REGISTRY,
+            "--global=false", "--no-audit", "--no-fund", "--ignore-scripts", "--include=optional", "--save-exact",
+            "--fetch-retries=0", "--fetch-timeout=120000",
+            "--cache", str(cache), "--userconfig", "/dev/null", "--globalconfig", "/dev/null",
+            "@openai/codex@" + VERSION]
+    env = tool_env(stage) | {"NPM_CONFIG_UPDATE_NOTIFIER": "false"}
+    proc = await asyncio.create_subprocess_exec(
+        *args, cwd=stage, env=env, stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        async with asyncio.timeout(INSTALL_TIMEOUT):
+            if await proc.wait():
+                raise SetupError("npm could not install the supported release. Check network access and disk space.")
+    finally:
+        if proc.returncode is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            await proc.wait()
+    if cache.exists():
+        shutil.rmtree(cache)
+
+
+class CodexSetup:
+    def __init__(self):
+        self.task = None
+        self.stage = None
+        self.started = None
+        self.finished = None
+        self.error = None
+
+    @property
+    def running(self):
+        return self.task is not None and not self.task.done()
+
+    def progress(self):
+        return {"installing": self.running, "stage": self.stage, "elapsed_seconds":
+                int((self.finished or time.monotonic()) - self.started) if self.started is not None else 0,
+                "install_error": self.error}
+
+    async def install(self, provider, cv_lock):
+        try:
+            async with cv_lock, provider.lock:
+                self.stage = "Checking local prerequisites"
+                snapshot = await inspect_provider(provider)
+                if not snapshot["can_install"]:
+                    raise SetupError("The supported install is not available for the current setup. Refresh the status.")
+                _, _, npm = await node_tools()
+                if not npm:
+                    raise SetupError("npm is not available to the JobAgent service.")
+                prepare_root(provider.install_root)
+                destination = provider.managed_prefix
+                if destination.exists() or destination.is_symlink():
+                    raise SetupError("The dedicated release directory already exists. No files were replaced.")
+                # A failed, interrupted or timed-out download cannot alter the
+                # previous CLI or any existing npm prefix.
+                with tempfile.TemporaryDirectory(prefix="staging-", dir=provider.install_root) as tmp:
+                    stage = Path(tmp)
+                    self.stage = "Downloading the supported npm package"
+                    await install_npm(npm, stage)
+                    self.stage = "Verifying the installed CLI"
+                    binary = stage / "node_modules" / ".bin" / "codex"
+                    if (not binary.resolve(strict=True).is_relative_to(stage.resolve())
+                            or await local_version(str(binary), r"codex-cli (\d{1,4}\.\d{1,4}\.\d{1,4})") != VERSION):
+                        raise SetupError("Installed package failed the exact CLI version check.")
+                    if destination.exists() or destination.is_symlink():
+                        raise SetupError("The destination changed during installation. No files were replaced.")
+                    # Same-filesystem rename publishes the complete verified tree.
+                    # A private parent excludes other users; never delete or modify any existing CLI.
+                    stage.rename(destination)
+                provider.refresh_binary()
+                provider.checked = 0
+                provider.ready = False
+                self.stage = "Installation complete"
+        except SetupError as exc:
+            self.error = str(exc)
+            self.stage = "Installation failed"
+        except TimeoutError:
+            self.error = "Installation reached its time limit. Check your connection and retry."
+            self.stage = "Installation failed"
+        except (OSError, RuntimeError, Unavailable):
+            self.error = "The dedicated CLI directory or package could not be safely installed. No global installation was changed."
+            self.stage = "Installation failed"
+        except asyncio.CancelledError:
+            self.stage = "Installation interrupted"
+            raise
+        finally:
+            self.finished = time.monotonic()
+
+    def start(self, provider, cv_lock):
+        self.started = time.monotonic()
+        self.finished = self.error = None
+        self.stage = "Preparing installation"
+        self.task = asyncio.create_task(self.install(provider, cv_lock))
+
+    async def stop(self):
+        if self.running:
+            self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
+
+
+class ConfirmInstall(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    confirm: StrictBool
+    version: str
+
+
+@router.get("/setup")
+async def setup_status(request: Request):
+    state = request.app.state
+    operation = state.codex_setup
+    provider = state.provider
+    if operation.running or provider.lock.locked() or state.cv_lock.locked():
+        return {"connection": "busy", "supported_version": VERSION, "can_install": False, **operation.progress()}
+    async with provider.lock:
+        snapshot = await inspect_provider(provider)
+    return snapshot | operation.progress()
+
+
+@router.get("/updates")
+async def check_updates():
+    try:
+        latest = await registry_latest()
+    except SetupError as exc:
+        raise HTTPException(503, str(exc)) from None
+    return {"latest_version": latest, "supported_version": VERSION,
+            "newer_release": newer(latest, VERSION)}
+
+
+@router.post("/install", status_code=202)
+async def confirm_install(body: ConfirmInstall, request: Request):
+    state = request.app.state
+    if not body.confirm or body.version != VERSION:
+        raise HTTPException(422, "Confirm installation of JobAgent's exact supported CLI version.")
+    if state.codex_setup.running or state.cv_lock.locked() or state.provider.lock.locked():
+        raise HTTPException(409, "Wait for the current CV or setup operation to finish.")
+    state.codex_setup.start(state.provider, state.cv_lock)
+    return state.codex_setup.progress()

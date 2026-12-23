@@ -26,7 +26,21 @@ The local path ranks up to 12 relevant verified facts from the deterministic sho
 
 ## Set up a separate CLI login
 
-JobAgent supports the [OpenAI Codex CLI 0.179.0 release](https://github.com/openai/codex/releases/tag/rust-v0.179.0). This was the stable npm release checked during development. The adapter checks this exact version because configuration and security switches can change. Keep your normal Codex installation and other projects independent. Run these commands yourself outside any checkout, as your regular user with Node 24 and npm on PATH.
+JobAgent supports the [OpenAI Codex CLI 0.179.0 release](https://github.com/openai/codex/releases/tag/rust-v0.179.0). The adapter checks this exact version because configuration and security switches can change. Keep your normal Codex installation and other projects independent.
+
+### Easiest setup in the dashboard
+
+1. Unlock **My profile**, then open **Settings → Codex CLI**. The card detects the installed CLI version, Node/npm and the dedicated local ChatGPT login. Status checks do not request model output, consume Codex allowance, inspect token contents or establish model entitlement.
+2. If the supported CLI is missing, choose **Install Codex CLI** (or **Install supported version** when a different version is detected), and confirm the exact release. JobAgent needs Node 24 or later, npm on the service PATH, and at least 750 MiB free. It downloads the fixed official npm package with scripts disabled into an owner-only staging directory under `~/.local/jobagent-cli`, verifies `codex --version`, and publishes a complete versioned installation. Existing global and other local CLI installations are not overwritten. The progress indicator reports the stage and elapsed time; npm does not expose a reliable percentage or time remaining. The download has a three-minute deadline and failed staging directories are removed.
+3. Open the **First-time terminal sign-in** disclosure, copy the generated command, and run it yourself in your terminal. Choose **Sign in with ChatGPT**, complete browser authorization, and return to the dashboard. Choose **Refresh status**. A successful login check is not a guarantee that a model or remaining usage is available. Never copy tokens into the app.
+4. **Check for updates** explicitly queries the official npm registry's stable release metadata. A newer release is shown but is not installed until the JobAgent adapter has validated its security flags. When a supported version is installed or selected, the app does not silently replace it.
+5. Once ready, select Codex CLI in **CV generation** if you want to use the optional assisted draft action. Installing and signing in do not start inference, generate CVs or change your provider choice.
+
+The dedicated managed installer uses `~/.local/jobagent-cli/managed-0.179.0/node_modules/.bin/codex`. JobAgent detects that private path on refresh and restart when no custom binary override is set (the earlier documented dedicated path is also supported). A different explicit `JOBAGENT_CODEX_BIN` override remains under owner control; the installer leaves it untouched. If a custom path prevents detection, remove or update that override yourself and restart the service. If the managed directory already exists but is broken, investigate or repair it manually rather than replacing it blindly.
+
+### Manual terminal setup (alternative)
+
+Run these commands yourself outside any checkout, as your regular user with Node 24 and npm on PATH.
 
 ```bash
 cd "$HOME"
@@ -54,7 +68,7 @@ JOBAGENT_CODEX_EFFORT=low
 JOBAGENT_CODEX_DAILY_CAP=3
 ```
 
-Restart the existing JobAgent service. The service user needs Node 24 on PATH as well. If the user service cannot find Node, set JOBAGENT_CODEX_BIN to the absolute path of the matching installed native Codex executable. **Settings** shows the requested model, effort and cap. Connected checks the version and stored login locally, cached for up to a minute. It cannot establish entitlement, remaining credits or remote availability.
+For this manual configuration, restart the existing JobAgent service. The service user needs Node 24 on PATH as well. If the user service cannot find Node, set JOBAGENT_CODEX_BIN to the absolute path of the matching installed native Codex executable. **Settings** shows the requested model, effort and cap. Connected checks the version and stored login locally, cached for up to a minute. It cannot establish entitlement, remaining credits or remote availability.
 
 The initial choice is [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) at low reasoning and Standard speed. Effort accepts low, medium or high if supported by the chosen model. Use an exact model ID available to your signed-in CLI. An unavailable model stops selection. There is no fallback model, API key mode or automatic purchase by JobAgent. The CLI performs remote inference using your ChatGPT account. Check [plan and usage terms](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) and account credit settings before use. The workspace cap is independent of billing and other projects. It cannot prevent use of already enabled paid credits.
 
