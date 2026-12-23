@@ -1,3 +1,5 @@
+import { SourceQuality } from "@/components/SourceQuality"
+import { sourceReport, reasonInfo, qualityNote, rate } from "@/lib/source-quality"
 import { DateTime } from "@/components/DateTime"
 import { formatDateTime, formatWallTime, parseDateTime } from "@/lib/dates"
 import { Button } from "@/components/ui/button"
@@ -647,52 +649,6 @@ function ManualImport({ expanded = false }: { expanded?: boolean }) {
   )
 }
 
-const rejectionLabels: Record<string, string> = {
-  restricted_origin: "restricted original sources",
-  non_listing: "non-listing or duplicate search URLs",
-  closed_excerpt: "closed listing mention",
-  insufficient_relevance: "without enough software relevance",
-  accepted_limit: "over the accepted-match limit",
-  missing_fields: "missing title, employer or valid link",
-  contract: "contract mismatch",
-  location: "outside selected geography",
-  unknown_location: "location unavailable",
-  unknown_remote: "worldwide eligibility unavailable",
-  unknown_duration: "duration unavailable",
-  duration_conflict: "conflicting duration",
-  stale: "stale listings",
-  unavailable_details: "listing closed during retrieval",
-  unknown_date: "publication date unavailable",
-  duration: "duration mismatch or unavailable",
-  keyword: "keyword mismatch",
-  irrelevant_role: "unrelated roles",
-  skill: "skill mismatch",
-  duplicate: "already stored",
-  unclassified: "older results without a reason",
-}
-
-function sourceReport(run: Run, source: string) {
-  const reports = run.reports.filter((r) => r.source === source)
-  const found = reports.reduce((sum, r) => sum + r.added + r.existing, 0)
-  const distinct = reports.every((r) => r.distinct !== undefined)
-    ? reports.reduce((sum, r) => sum + (r.distinct ?? 0), 0)
-    : null
-  const failures = reports.filter((r) => r.error).length
-  const rejected = reports.reduce<Record<string, number>>((counts, report) => {
-    for (const [reason, count] of Object.entries(report.rejections ?? {
-      unclassified: report.filtered,
-      duplicate: report.existing,
-    })) {
-      if (count) counts[reason] = (counts[reason] ?? 0) + count
-    }
-    return counts
-  }, {})
-  const summary = reports.length === 0 ? "No completed queries"
-    : `${distinct === null ? found + " query matches" : distinct + " unique listings"} · ${reports.reduce((sum, r) => sum + r.added, 0)} new · ${failures} failed or skipped`
-  const reasons = Object.entries(rejected).map(([reason, count]) => `${count} ${rejectionLabels[reason] ?? reason}`).join(" · ")
-  return { reports, summary, reasons }
-}
-
 function formatRunReport(run: Run) {
   const cfg = run.config
   return [
@@ -705,18 +661,19 @@ function formatRunReport(run: Run) {
     `Sources: ${cfg.sources.join(", ")}`,
     ...(run.current ? [`Current query: ${run.current}`] : []),
     ...(run.jooble_requests != null ? [`Jooble requests: ${run.jooble_requests}`] : []),
-    "Counts are per query; the same listing may be examined more than once.",
+    qualityNote,
     ...cfg.sources.flatMap(source => {
-      const { reports, summary, reasons } = sourceReport(run, source)
+      const { reports, summary, reasons, added, existing, seen, filtered } = sourceReport(run, source)
       return [
         "",
         `${source}: ${summary}`,
-        ...(reasons ? [`Rejections: ${reasons}`] : []),
+        ...(reports.length ? [`Pass rate: ${rate(added+existing, seen)} · Filtered rate: ${rate(filtered, seen)}`] : []),
+        ...(reasons.length ? [`Rejections and repeated matches: ${reasons.map(r => r.count + " " + r.label).join(" · ")}`] : []),
         ...reports.map(r => [
           [r.keyword, r.location].filter(Boolean).join(" · "),
           `${r.seen} examined · ${r.added} new · ${r.existing} existing · ${r.filtered} filtered`,
-          r.distinct != null ? `${r.distinct} unique` : "",
-          r.rejections ? Object.entries(r.rejections).filter(([, count]) => count).map(([reason, count]) => `${count} ${rejectionLabels[reason] ?? reason}`).join(", ") : "",
+          r.distinct != null ? `${r.distinct} reported distinct` : "",
+          r.rejections ? Object.entries(r.rejections).filter(([, count]) => count).map(([reason, count]) => `${count} ${reasonInfo(reason).label}`).join(", ") : "",
           r.error ? `Error: ${r.error}` : "",
           r.deferred ? `Deferred: ${r.deferred}` : "",
           r.deferred_until != null ? `Resumes after ${new Date(r.deferred_until * 1000).toISOString()}` : "",
@@ -744,40 +701,6 @@ function CopyHistoryReport({ runs, label }: { runs: Run[]; label: string }) {
     {copy.isSuccess && <span role="status">Copied</span>}
     {copy.isError && <span role="alert">Could not copy. Check your browser clipboard permissions and try again.</span>}
   </div>
-}
-
-function RunSources({ run }: { run: Run }) {
-  return (
-    <>
-      {run.config.sources.map((source) => {
-        const { reports, summary, reasons } = sourceReport(run, source)
-        return (
-          <details key={source}>
-            <summary>
-              {source} ·{" "}
-              {summary}
-            </summary>
-            {reasons && <p>{reasons}</p>}
-            {reports.map((r, i) => (
-              <p key={i}>
-                {[r.keyword, r.location].filter(Boolean).join(" · ")} ·{" "}
-                {r.deferred ?? r.error ??
-                  (r.seen === 0
-                    ? "Source returned zero listings"
-                    : `${r.seen} examined · ${r.added} new · ${r.existing} existing · ${r.filtered} filtered`)}
-                {r.pages ? ` · ${r.pages} provider pages` : ""}
-                {r.relevant !== undefined || r.potential !== undefined
-                  ? ` · ${r.relevant ?? 0} relevant · ${r.potential ?? 0} potential · ${r.incomplete ?? 0} incomplete` : ""}
-                {r.deferred_until && ` · Resumes after ${new Date(r.deferred_until * 1000).toLocaleString()}`}
-                {r.next_offset != null ? " · More results queued" : ""}
-                {r.limit_reason ? ` · ${r.limit_reason}` : ""}
-              </p>
-            ))}
-          </details>
-        )
-      })}
-    </>
-  )
 }
 
 function OtherSources() {
@@ -1211,7 +1134,7 @@ export function Discovery() {
               {!!r.jooble_requests && ` · ${r.jooble_requests} Jooble requests`}
             </p>
             <CopyHistoryReport runs={[r]} label="Copy report" />
-            <RunSources run={r} />
+            <SourceQuality run={r} sources={settings.data.sources} />
             {["paused", "interrupted"].includes(r.status) &&
               <Button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + r.id + "/resume", body: {} })}>
                 Resume unfinished queries
