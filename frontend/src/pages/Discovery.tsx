@@ -2,12 +2,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Switch } from "@/components/ui/switch"
 import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, Clock3, Compass, Copy, Grid2X2, Hourglass, List, LoaderCircle, Play, RotateCcw, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
 import { TrackApplication } from "@/pages/Applications"
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
@@ -21,6 +22,7 @@ import {
   type SourceStatus,
 } from "@/lib/discovery"
 import { ProfileError } from "@/lib/profile"
+import { knownSources, orderedSourceEntries, readSourceSelection, saveSourceSelection } from "@/lib/source-selection"
 
 function Failure({ error }: { error: Error }) {
   return (
@@ -279,7 +281,9 @@ function SearchForm({
   running: boolean
   onStart: () => void
 }) {
-  const [form, set] = useState<Filters>(settings.defaults)
+  const [form, set] = useState<Filters>(() => ({
+    ...settings.defaults, sources: readSourceSelection(settings.defaults.sources, settings.sources),
+  }))
   const action = useAction()
   const [keywords, setKeywords] = useState((form.keywords ?? [form.keyword]).join("\n"))
   const [locations, setLocations] = useState((form.locations ?? [form.location]).join("\n"))
@@ -296,7 +300,27 @@ function SearchForm({
     refetchInterval: running ? 2000 : 15000,
   })
   const client = useQueryClient()
-  const mode = useAction()
+  const switchElements = useRef(new Map<string, HTMLButtonElement>())
+  const restoreFocus = useRef<string | null>(null)
+  const mode = useMutation({
+    mutationFn: async ({ id, enabled, ids }: { id: string; enabled: boolean; ids: string[] }) => {
+      await discover("/sources/" + id + "/mode", { mode: enabled ? "active" : "disabled" })
+      return saveSourceSelection(ids, settings.sources)
+    },
+    onSuccess: async sources => {
+      set(current => ({ ...current, sources }))
+      await client.invalidateQueries({ queryKey: ["discovery"] })
+    },
+  })
+  // The switch can move rows when its selected state changes. Preserve keyboard
+  // focus after the persisted transition, without stealing it if focus moved.
+  useEffect(() => {
+    if (mode.isPending || restoreFocus.current === null) return
+    const element = switchElements.current.get(restoreFocus.current)
+    restoreFocus.current = null
+    if (element && !element.disabled && document.activeElement === document.body)
+      element.focus({ preventScroll: true })
+  }, [mode.isPending])
   const probe = useMutation({
     mutationFn: () => discover<{ok: boolean; error: string | null}>("/sources/jooble/test", {}),
     onSettled: () => client.invalidateQueries({ queryKey: ["discovery", "sources"] }),
@@ -315,35 +339,48 @@ function SearchForm({
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean)
-  const body = { ...form, keyword: terms[0], location: places[0], keywords: terms, locations: places }
+  // A prepared manual search never dispatches sources that are known to be off or unavailable.
+  // Presets are not changed; loading one only prepares this draft.
+  function canInclude(id: string) {
+    const state = states.data?.[id]
+    return state?.mode !== "paused" && state?.mode !== "disabled" &&
+      state?.allowed !== false && state?.configured !== false
+  }
+  const selectedSources = knownSources(form.sources, settings.sources).filter(canInclude)
+  const body = { ...form, sources: selectedSources, keyword: terms[0], location: places[0], keywords: terms, locations: places }
   const valid =
     terms.length > 0 &&
     terms.length <= 10 &&
     places.length > 0 &&
     places.length <= 8 &&
     [...terms, ...places].every((s) => s.length <= 150) &&
-    form.sources.length > 0
+    selectedSources.length > 0
   function load(config: Filters) {
-    set({ ...config, sources: config.sources.filter((k) => k in settings.sources) })
+    set({ ...config, sources: saveSourceSelection(config.sources.filter(canInclude), settings.sources) })
     setKeywords((config.keywords ?? [config.keyword]).join("\n"))
     setLocations((config.locations ?? [config.location]).join("\n"))
   }
   function update<K extends keyof Filters>(k: K, v: Filters[K]) {
-    set({ ...form, [k]: v })
+    set(current => ({ ...current, [k]: v }))
+  }
+  function toggleSource(id: string, enabled: boolean, keyboard: boolean) {
+    if (keyboard) restoreFocus.current = id
+    const ids = enabled ? [...selectedSources, id] : selectedSources.filter(source => source !== id)
+    mode.mutate({ id, enabled, ids })
   }
   return (
     <Card className="panel search-config-card">
-      <SectionHeader title="Search configuration" description={`${terms.length * places.length * form.sources.length} possible query combinations`} action={
+      <SectionHeader title="Search configuration" description={`${terms.length * places.length * selectedSources.length} possible query combinations`} action={
         <div className="toolbar">
-          {!configurationOpen && <Button variant="default" disabled={running || action.isPending || !valid}
+          {!configurationOpen && <Button variant="default" disabled={running || action.isPending || mode.isPending || !valid}
             onClick={() => action.mutate({path:"/searches",body},{onSuccess:onStart})}>{action.isPending ? "Starting search…" : "Search now"}</Button>}
           <Button aria-expanded={configurationOpen} aria-controls="discovery-configuration" onClick={() => setConfigurationOpen(!configurationOpen)}>
             <SlidersHorizontal size={16} aria-hidden="true" />{configurationOpen ? "Collapse filters" : "Configure search"}
           </Button>
         </div>
       } />
-      {!configurationOpen && <><div className="search-config-summary"><div><small>Keywords</small><strong>{terms.slice(0,3).join(" · ")}{terms.length>3 ? ` +${terms.length-3} more` : ""}</strong></div><div><small>Locations</small><strong>{places.join(" · ")}</strong></div><div><small>Sources</small><strong>{form.sources.length} selected</strong></div></div>{action.error && <Failure error={action.error} />}</>}
-      {configurationOpen && settings.previous && <Button className="previous-search" onClick={() => load(settings.previous!)}>Use last search</Button>}
+      {!configurationOpen && <><div className="search-config-summary"><div><small>Keywords</small><strong>{terms.slice(0,3).join(" · ")}{terms.length>3 ? ` +${terms.length-3} more` : ""}</strong></div><div><small>Locations</small><strong>{places.join(" · ")}</strong></div><div><small>Sources</small><strong>{selectedSources.length} selected</strong></div></div>{action.error && <Failure error={action.error} />}</>}
+      {configurationOpen && settings.previous && <Button className="previous-search" disabled={mode.isPending} onClick={() => load(settings.previous!)}>Use last search</Button>}
       <form id="discovery-configuration" hidden={!configurationOpen}
         onSubmit={(e) => {
           e.preventDefault()
@@ -414,35 +451,25 @@ function SearchForm({
           <div className="toolbar" aria-label="Selected keywords">{terms.map((term, index) => <Button key={index} type="button" className="chip" onClick={() => setKeywords(terms.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove keyword ${term}`}>{term}<X size={12} aria-hidden="true" /></Button>)}</div>
           <div className="toolbar" aria-label="Selected locations">{places.map((place, index) => <Button key={index} type="button" className="chip" onClick={() => setLocations(places.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove location ${place}`}>{place}<X size={12} aria-hidden="true" /></Button>)}</div>
         </div>
-        <details className="source-selector" open><summary>Automatic discovery sources · {form.sources.length} selected</summary><fieldset className="source-grid">
+        <details className="source-selector" open><summary>Automatic discovery sources · {selectedSources.length} selected</summary><fieldset className="source-grid">
           <legend className="sr-only">Automatic discovery sources</legend>
-          {Object.entries(settings.sources).map(([k, name]) => {
+          {orderedSourceEntries(settings.sources, selectedSources).map(([k, name], index) => {
             const state = states.data?.[k]
             const wait = Math.max(0, Math.ceil((state?.available ?? 0) - now))
             return (
-              <div className="discovery-source" data-selected={form.sources.includes(k)} key={k}>
-                <label className="source-check">
-                  <input
-                    type="checkbox"
-                    disabled={!form.sources.includes(k) && (wait > 0 || state?.allowed === false || state?.configured === false || state?.mode === "disabled" || state?.mode === "paused")}
-                    checked={form.sources.includes(k)}
-                    onChange={(e) =>
-                      update(
-                        "sources",
-                        e.target.checked ? [...form.sources, k] : form.sources.filter((s) => s !== k),
-                      )
-                    }
-                  />
-                  <span>{name}</span>
-                </label>
-                <label className="source-mode"><span className="sr-only">Owner source mode</span>
-                  <NativeSelect size="sm" aria-label={name + " status"} disabled={!state || mode.isPending}
-                    value={state?.mode ?? "active"} onChange={e => mode.mutate({ path: "/sources/" + k + "/mode", body: { mode: e.target.value } })}>
-                    <NativeSelectOption value="active">Active</NativeSelectOption>
-                    <NativeSelectOption value="paused">Paused</NativeSelectOption>
-                    <NativeSelectOption value="disabled">Disabled</NativeSelectOption>
-                  </NativeSelect>
-                </label>
+              <Fragment key={k}>
+              {index === 0 && selectedSources.length > 0 && <div className="source-group-label">Selected sources ({selectedSources.length})</div>}
+              {index === selectedSources.length && <div className="source-group-label">Other sources ({Object.keys(settings.sources).length - selectedSources.length})</div>}
+              <div className="discovery-source" data-selected={selectedSources.includes(k)}>
+                <strong className="source-name">{name}</strong>
+                <div className="source-mode">
+                  <span>{!state ? "Unknown" : selectedSources.includes(k) ? "Enabled" : "Disabled"}</span>
+                  <Switch aria-label={name + " enabled"}
+                    ref={element => { if (element) switchElements.current.set(k, element); else switchElements.current.delete(k) }}
+                    disabled={!state || mode.isPending || state.allowed === false || state.configured === false}
+                    checked={selectedSources.includes(k)}
+                    onCheckedChange={(enabled, event) => toggleSource(k, enabled, event.detail === 0)}/>
+                </div>
                 <div className="source-info">
                   {state?.geography && <small>Coverage · {state.geography}</small>}
                   {state?.access && <Badge tone={state.allowed ? "neutral" : "warning"}>
@@ -455,7 +482,7 @@ function SearchForm({
                   </small>
                   {state?.detail && <small>{state.detail}</small>}
                   {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">Open provider / native alerts ↗</a> · paste a listing in Import a job URL</small>}
-                  {state?.checked && <small>Last checked {new Date(state.checked * 1000).toLocaleString()}</small>}
+                  {state?.checked && <small className="flex flex-wrap items-baseline gap-1">Last checked <SearchHistoryTimestamp started={new Date(state.checked * 1000).toISOString()}/></small>}
                   {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}
                 </div>
                 {k === "jooble" && <div className="source-extra">
@@ -465,24 +492,19 @@ function SearchForm({
                   {probe.data && <small role="status">{probe.data.ok ? "Jooble responded. No listings saved by this test." : probe.data.error}</small>}
                   {probe.error && <Failure error={probe.error} />}
                 </div>}
-                {wait > 0 && state?.allowed !== false && state?.configured !== false && state?.mode !== "paused" && state?.mode !== "disabled" && !form.sources.includes(k) && (
-                  <div className="source-extra">
-                    <Button type="button" size="sm" onClick={() => update("sources", [...form.sources, k])}>
-                      Queue {name} when available
-                    </Button>
-                  </div>
-                )}
+                {wait > 0 && selectedSources.includes(k) && <small className="source-extra">Queued until available</small>}
               </div>
+              </Fragment>
             )
           })}
         </fieldset></details>
         {states.error && <Failure error={states.error} />}
         {mode.error && <Failure error={mode.error} />}
-        <p className="empty-copy">Paused and disabled sources are skipped in manual and scheduled searches. An already dispatched request may finish. Saved search selections are retained.</p>
+        <p className="empty-copy">Enabled sources are included in this manual search. Turning one off also stops its future scheduled requests; an already dispatched request may finish. Cooling enabled sources queue until available. Source choices are remembered in this browser; saved schedules retain their configurations.</p>
         <p>
-          {terms.length * places.length * form.sources.length} possible query combinations. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
+          {terms.length * places.length * selectedSources.length} possible query combinations. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
         </p>
-        <Button className="primary" disabled={running || action.isPending || !valid}>
+        <Button className="primary" disabled={running || action.isPending || mode.isPending || !valid}>
           {action.isPending ? "Starting search…" : "Search now"}
         </Button>
         {action.error && <Failure error={action.error} />}
@@ -496,7 +518,7 @@ function SearchForm({
         <label>
           Saved configuration
           <NativeSelect
-            value={selected}
+            value={selected} disabled={mode.isPending}
             onChange={(e) => {
               selectPreset(e.target.value)
               const found = presets.data?.find((p) => String(p.id) === e.target.value)
@@ -514,7 +536,7 @@ function SearchForm({
       </div>
       <div className="profile-actions">
         <Button
-          disabled={!valid || !name.trim() || action.isPending}
+          disabled={!valid || !name.trim() || action.isPending || mode.isPending}
           onClick={() =>
             action.mutate(
               { path: "/presets", body: { name, config: body } },
