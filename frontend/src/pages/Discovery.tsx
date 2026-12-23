@@ -45,7 +45,7 @@ const availabilityLabels = {
 }
 
 function sourceName(source?: string) {
-  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", forvismazars: "Forvis Mazars" }[source] ??
+  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK" }[source] ??
     source[0].toUpperCase() + source.slice(1)) : "Source unspecified"
 }
 
@@ -423,7 +423,7 @@ function SearchForm({
                 <label className="source-check">
                   <input
                     type="checkbox"
-                    disabled={!form.sources.includes(k) && (wait > 0 || state?.configured === false || state?.mode === "disabled" || state?.mode === "paused")}
+                    disabled={!form.sources.includes(k) && (wait > 0 || state?.allowed === false || state?.configured === false || state?.mode === "disabled" || state?.mode === "paused")}
                     checked={form.sources.includes(k)}
                     onChange={(e) =>
                       update(
@@ -434,7 +434,7 @@ function SearchForm({
                   />
                   <span>{name}</span>
                 </label>
-                <label className="source-mode"><span className="sr-only">Source status</span>
+                <label className="source-mode"><span className="sr-only">Owner source mode</span>
                   <NativeSelect size="sm" aria-label={name + " status"} disabled={!state || mode.isPending}
                     value={state?.mode ?? "active"} onChange={e => mode.mutate({ path: "/sources/" + k + "/mode", body: { mode: e.target.value } })}>
                     <NativeSelectOption value="active">Active</NativeSelectOption>
@@ -443,10 +443,17 @@ function SearchForm({
                   </NativeSelect>
                 </label>
                 <div className="source-info">
+                  {state?.geography && <small>Coverage · {state.geography}</small>}
+                  {state?.access && <Badge tone={state.allowed ? "neutral" : "warning"}>
+                    {state.access === "manual_only" ? "Manual / native alerts only" : state.access === "license_required" ?
+                      "Authorization required" : state.checked ? "License declared" : "License declared · not tested"}
+                  </Badge>}
                   <small className="source-message">
                     {state?.setup ?? state?.error ??
                       (state?.checked ? "Last request succeeded" : state ? "No requests recorded" : "Status unavailable")}
                   </small>
+                  {state?.detail && <small>{state.detail}</small>}
+                  {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">Open provider / native alerts ↗</a> · paste a listing in Import a job URL</small>}
                   {state?.checked && <small>Last checked {new Date(state.checked * 1000).toLocaleString()}</small>}
                   {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}
                 </div>
@@ -457,7 +464,7 @@ function SearchForm({
                   {probe.data && <small role="status">{probe.data.ok ? "Jooble responded. No listings saved by this test." : probe.data.error}</small>}
                   {probe.error && <Failure error={probe.error} />}
                 </div>}
-                {wait > 0 && state?.configured !== false && state?.mode !== "paused" && state?.mode !== "disabled" && !form.sources.includes(k) && (
+                {wait > 0 && state?.allowed !== false && state?.configured !== false && state?.mode !== "paused" && state?.mode !== "disabled" && !form.sources.includes(k) && (
                   <div className="source-extra">
                     <Button type="button" size="sm" onClick={() => update("sources", [...form.sources, k])}>
                       Queue {name} when available

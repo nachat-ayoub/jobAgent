@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, PrivateAttr, field_validator
 from app.profile.store import verified_entries
+from app.discovery.jobspy_catalog import JOBSPY, licensed
 
 KEYWORDS = [
     "Stage PFE",
@@ -70,7 +71,7 @@ SOURCES = {
     "remotive": "Remotive · Remote software jobs (24h delayed)",
     "forvismazars": "Forvis Mazars · SmartRecruiters",
     "jooble": "Jooble Morocco · official REST API",
-    "hellowork": "HelloWork · licensed JobSpy access",
+    **{source: entry["label"] for source, entry in JOBSPY.items()},
 }
 
 
@@ -78,7 +79,7 @@ def allowed():
     return [
         s
         for s in SOURCES
-        if s != "hellowork" or os.getenv("JOBAGENT_HELLOWORK_LICENSED") == "1"
+        if s not in JOBSPY or licensed(s)
     ]
 
 
@@ -140,8 +141,8 @@ class Config(BaseModel):
     @field_validator("sources")
     @classmethod
     def permitted(cls, v):
-        if len(set(v)) != len(v) or not set(v) <= set(allowed()):
-            raise ValueError("Select distinct permitted sources")
+        if len(set(v)) != len(v) or not set(v) <= set(SOURCES):
+            raise ValueError("Select distinct known sources")
         return v
 
 
@@ -512,6 +513,8 @@ def normalize(row, config, skills, *, rejections=None):
             "jooble_updated_local": bool(updated and updated.tzinfo is None),
             "description_is_snippet": True,
         }
+    if row.get("licensed_jobspy") and not row.get("description_complete"):
+        provenance["description_is_snippet"] = True
     if row.get("jobicy_verified"):
         try:
             expiry = datetime.fromisoformat(row["provider_expires_at"]).astimezone(UTC).replace(tzinfo=None) if row.get("provider_expires_at") else None

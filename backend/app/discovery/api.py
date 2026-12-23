@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.models import Control, Policy
 from app.discovery import jooble
+from app.discovery.jobspy_catalog import JOBSPY, access
 from app.discovery.duplicates import suggestions
 from app.discovery.enrichment import Enrichment, apply_owner_enrichment
 from app.discovery.models import DuplicateReview, Job, SavedSearch, Search, SourceLimit, SourceControl
@@ -95,7 +96,7 @@ def config(request: Request):
             "keywords": KEYWORDS,
             "locations": locations,
             "skills": skills,
-            "sources": {k: SOURCES[k] for k in allowed()},
+            "sources": SOURCES,
         }
 
 
@@ -111,11 +112,13 @@ def source_status(request: Request):
             }
             if (row := states.get(source))
             else {"available": 0, "checked": None, "error": None}
-            for source in allowed() if source != jooble.SOURCE
+            for source in SOURCES if source != jooble.SOURCE
         }
         modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
     result[jooble.SOURCE] = request.app.state.discovery.jooble_status()
-    return {source: {**state, "mode": modes.get(source, "active")} for source, state in result.items()}
+    return {source: {**state, **(access(source) if source in JOBSPY else {"allowed": True}),
+                     "mode": modes.get(source, "disabled" if source in JOBSPY and not access(source)["configured"] else "active")}
+            for source, state in result.items()}
 
 
 class SourceMode(BaseModel):
@@ -124,7 +127,7 @@ class SourceMode(BaseModel):
 
 @router.post("/sources/{source}/mode")
 def set_source_mode(source: str, body: SourceMode, request: Request):
-    if source not in allowed():
+    if source not in SOURCES:
         raise HTTPException(404, "Source not available")
     with Session(request.app.state.engine) as db, db.begin():
         db.merge(SourceControl(source=source, mode=body.mode))
@@ -274,6 +277,8 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
 
 @router.post("/searches", status_code=202)
 async def start(config: Config, request: Request):
+    if not set(config.sources).intersection(allowed()):
+        raise HTTPException(422, "No selected source is authorized for automated discovery. Use native alerts or manual import.")
     return enqueue(config, request)
 
 

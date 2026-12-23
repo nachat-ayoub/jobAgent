@@ -111,7 +111,8 @@ export async function discover<T>(path: string, body?: unknown): Promise<T> {
 export type Preset = { id: number; name: string; config: Filters }
 export type SourceStatus = {
   available: number; checked: number | null; error: string | null
-  configured?: boolean; setup?: string | null; used?: number; budget?: number; resets_at?: number
+  configured?: boolean; allowed?: boolean; access?: "license_required" | "manual_only" | "licensed"
+  geography?: string; detail?: string; website?: string; setup?: string | null; used?: number; budget?: number; resets_at?: number
   mode?: "active" | "paused" | "disabled"
 }
 
