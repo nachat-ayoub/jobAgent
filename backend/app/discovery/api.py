@@ -431,28 +431,36 @@ def stats(request: Request):
                 daily[day]["added"] += added
         source_counts = db.execute(select(Job.source, func.count(Job.id)).group_by(Job.source).order_by(func.count(Job.id).desc(), Job.source))
         name = next(iter(verified_entries(db, {"name"})), None)
+        # All counters describe the same workspace snapshot. SQLite supports
+        # filtered aggregates, allowing one pass instead of repeated scans.
+        count = func.count(Job.id)
+        totals = db.execute(select(
+            count.label("total"),
+            count.filter(available, *strong_assessment(policy.minimum_score),
+                         *([recent] if age else [])).label("strong"),
+            count.filter(available, Job.priority >= 0, or_(
+                Job.eligibility_review.is_not(None), Job.priority == 0, ~Job.has_description,
+                Job.description_is_snippet,
+                or_(func.coalesce(Job.analysis_version, "") != VERSION, Job.analysis_stale_reason.is_not(None)),
+                Job.match_score.is_(None), func.json_array_length(Job.analysis["unresolved_requirements"]) > 0,
+                func.json_array_length(Job.analysis["required_competency_gaps"]) > 0,
+            )).label("review"),
+            count.filter(available, Job.eligibility_review.is_(None), Job.priority > 0,
+                         *([or_(recent, Job.published.is_(None) & (Job.source == jooble.SOURCE))] if age else [])
+                         ).label("relevant"),
+            count.filter(Job.priority < 0).label("irrelevant"),
+            count.filter(or_(func.coalesce(Job.analysis_version, "") != VERSION, Job.analysis_stale_reason.is_not(None))
+                         ).label("unanalyzed"),
+            count.filter(Job.published < cutoff if age else false()).label("stale"),
+        )).mappings().one()
         return {
-            "total": db.scalar(select(func.count(Job.id))),
+            **totals,
             "first_name": next(iter(name.value.split()), "") if name else None,
             "today": daily[today]["added"],
             "activity": [{"date": day, **counts} for day, counts in daily.items()],
             "sources": [{"label": SOURCES.get(source, {"manual": "Manual import", "linkedin-manual": "LinkedIn · manual",
                                                         "indeed-manual": "Indeed · manual"}.get(source, source)),
                          "count": count} for source, count in source_counts],
-            "strong": db.scalar(select(func.count(Job.id)).where(
-                available, *strong_assessment(policy.minimum_score), *([recent] if age else []),
-            )),
-            "review": db.scalar(select(func.count(Job.id)).where(available, Job.priority >= 0, or_(
-                Job.eligibility_review.is_not(None), Job.priority == 0, ~Job.has_description, Job.description_is_snippet, or_(func.coalesce(Job.analysis_version, "") != VERSION, Job.analysis_stale_reason.is_not(None)),
-                Job.match_score.is_(None), func.json_array_length(Job.analysis["unresolved_requirements"]) > 0,
-                func.json_array_length(Job.analysis["required_competency_gaps"]) > 0,
-            ))),
-            "relevant": db.scalar(
-                select(func.count(Job.id)).where(available, Job.eligibility_review.is_(None), Job.priority > 0, *([or_(recent, Job.published.is_(None) & (Job.source == jooble.SOURCE))] if age else []))
-            ),
-            "irrelevant": db.scalar(select(func.count(Job.id)).where(Job.priority < 0)),
-            "unanalyzed": db.scalar(select(func.count(Job.id)).where(or_(func.coalesce(Job.analysis_version, "") != VERSION, Job.analysis_stale_reason.is_not(None)))),
-            "stale": db.scalar(select(func.count(Job.id)).where(Job.published < cutoff)) if age else 0,
             "searches": db.scalar(select(func.count(Search.id))),
             "recent": [
                 brief(j)

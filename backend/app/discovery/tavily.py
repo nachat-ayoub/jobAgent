@@ -202,8 +202,9 @@ def direct_listing(value):
             if re.fullmatch(r"/offre-emploi-[^/]+-[0-9]{4,18}\.html", path) and ROLE_SLUG.search(decoded):
                 ident = "rekrute:" + re.search(r"-([0-9]+)\.html$", path)[1]
         elif host in {"stagiaires.ma", "www.stagiaires.ma"}:
-            if match := re.fullmatch(r"/stage-emploi-maroc/([0-9]{1,18})-[^/]+", path):
+            if match := re.fullmatch(r"/stage-emploi-maroc/([0-9]{1,18})(?:-[^/]+)?", path):
                 ident = "stagiaires:" + match[1]
+                canonical = "https://www.stagiaires.ma/stage-emploi-maroc/" + match[1]
         elif host in {"pfedaba.ma", "www.pfedaba.ma"}:
             if match := re.fullmatch(r"/stages/[^/]+-([a-f0-9]{8})", path):
                 ident = "pfedaba:" + match[1]

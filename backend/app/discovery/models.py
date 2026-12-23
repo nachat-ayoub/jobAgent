@@ -7,7 +7,10 @@ from app.database import Base
 class Job(Base):
     __tablename__ = "discovered_job"
     id: Mapped[int] = mapped_column(primary_key=True)
-    __table_args__ = (UniqueConstraint("source", "external_id"),)
+    __table_args__ = (
+        UniqueConstraint("source", "external_id"),
+        Index("ix_discovered_job_listing_url", "listing_url"),
+    )
     external_id: Mapped[str | None]
     listing_url: Mapped[str]
     identity: Mapped[str] = mapped_column(index=True)
