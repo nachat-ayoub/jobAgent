@@ -1,4 +1,5 @@
 import asyncio
+import os
 import secrets
 import re
 from threading import Lock
@@ -40,6 +41,7 @@ from app.matching.provider import Codex, Ollama, Preference
 from app.documents.api import router as document_router
 from app.applications.api import router as applications_router
 from app.database import Activity, make_engine
+from app.autostart import Autostart, router as autostart_router
 
 HOSTS = ["localhost", "127.0.0.1"]
 ORIGINS = [f"http://{host}:{port}" for host in HOSTS for port in (5173, 8000)]
@@ -130,7 +132,9 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
         response.headers["Content-Security-Policy"] = policy
         return response
 
+    app.state.autostart = Autostart(production=frontend is not None and os.getenv("JOBAGENT_PRODUCTION") == "1")
     app.include_router(router)
+    app.include_router(autostart_router)
     app.include_router(agent_router)
     app.include_router(gmail_router)
     app.include_router(calendar_router)

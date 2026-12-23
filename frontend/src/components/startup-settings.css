@@ -1,0 +1,14 @@
+.startup-settings .startup-setting-row { display:flex;gap:12px;align-items:center;justify-content:space-between;padding:13px 0;border-block:1px solid var(--border); }
+.startup-settings .startup-setting-row h3 { font-size:.9rem;font-weight:650;margin:0 0 3px; }
+.startup-settings .startup-setting-row p,.startup-controls p { font-size:.8rem;color:var(--muted-foreground); }
+.startup-switch { display:inline-flex;flex:none;align-items:center;width:46px;height:28px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--muted);transition:background .15s; }
+.startup-switch > span { display:block;width:20px;height:20px;border-radius:50%;background:var(--foreground);transition:transform .15s; }
+.startup-switch[aria-checked=true] { background:var(--primary);border-color:var(--primary); }
+.startup-switch[aria-checked=true] > span { transform:translateX(18px);background:var(--primary-foreground); }
+.startup-switch:focus-visible { outline:2px solid var(--ring);outline-offset:3px; }
+.startup-switch:disabled { opacity:.55;cursor:not-allowed; }
+.startup-controls { display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px; }
+.startup-controls > p { flex:1 1 240px; }
+.startup-settings > [role=alert],.startup-settings > [role=status] { margin-top:8px; }
+@media(prefers-reduced-motion:reduce) { .startup-switch,.startup-switch > span { transition:none; } }
+@media(pointer:coarse) { .startup-switch { height:44px;width:58px; } .startup-switch > span { width:34px;height:34px; } .startup-switch[aria-checked=true] > span { transform:translateX(16px); } }
