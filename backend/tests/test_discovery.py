@@ -284,11 +284,16 @@ def test_queued_source_resumes_and_fixed_board_shared(client):
 
     async def fake(source, cfg):
         calls.append((source, cfg.keyword, cfg.location))
+        if source == "nuitee":
+            # Release the queued source only after the other board runs. A
+            # wall-clock 450ms window races slow CI machines before dispatch.
+            with Session(client.app.state.engine) as db, db.begin():
+                db.get_one(SourceLimit, "arbeitnow").available = 0
         return {"rows": [ROW]} if source == "nuitee" else {"rows": []}
 
     client.app.state.discovery.fetch = fake
     with Session(client.app.state.engine) as db, db.begin():
-        db.add(SourceLimit(source="arbeitnow", available=time.time() + 0.45))
+        db.add(SourceLimit(source="arbeitnow", available=time.time() + 90))
     cfg = dict(
         sources=["arbeitnow", "nuitee"],
         keywords=["Stage PFE", "Backend", "backend"],
