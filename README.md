@@ -9,7 +9,8 @@
   <a href="#what-you-can-do">Features</a> ·
   <a href="#job-sources">Job sources</a> ·
   <a href="#documentation">Documentation</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="CHANGELOG.md">v0.2.0</a>
 </p>
 
 JobAgent is a personal career workspace for students, graduates and early-career developers. Discover internships and junior software jobs, compare them against a verified profile, tailor your CV, prepare application materials and track your recruitment journey in one dashboard.

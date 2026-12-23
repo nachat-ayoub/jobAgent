@@ -1,3 +1,4 @@
+import { version } from "../package.json"
 import { Button } from "@/components/ui/button"
 import { themePresets, useThemePreset } from "@/lib/theme-presets"
 import { BrandLockup } from "@/components/BrandLockup"
@@ -91,6 +92,6 @@ export default function App() {
         <WorkspaceRoutes pathname={pathname} search={search} page={page}
           dashboard={{entries:journal.data ?? [], loading:journal.isPending, error:journal.isError, connected}}
           appearance={{preset, onPresetChange:setPreset, dark, onDarkChange:setDark}}/>
-    <footer><Server size={14}/> Local workspace <span>JobAgent · v0.1</span></footer></main></div>
+    <footer><Server size={14}/> Local workspace <span>JobAgent · v{version}</span></footer></main></div>
   </div>
 }
