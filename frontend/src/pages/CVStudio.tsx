@@ -4,7 +4,9 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useEffect, useRef, useState } from "react"
-import { Copy } from "lucide-react"
+import { ArrowRight, Check, Copy, FileText, BriefcaseBusiness, Sparkles, Search } from "lucide-react"
+import { CompanyMark } from "@/components/ui/workspace"
+import "./CVStudio.css"
 import { Link, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
@@ -194,7 +196,11 @@ export function CVStudio() {
     template: "engineeringresumes",
     kind: "cv",
   })
+  const [target, setTarget] = useState<"tailored" | "master">("tailored")
   const [search, searchJobs] = useState("")
+  const [changingJob, setChangingJob] = useState(false)
+  const reviewRef = useRef<HTMLHeadingElement>(null)
+  const previewRef = useRef<HTMLHeadingElement>(null)
   const [before, setBefore] = useState<number>()
   const [selected, select] = useState<number[]>([])
   const [draft, edit] = useState("")
@@ -212,8 +218,16 @@ export function CVStudio() {
   const jobs = useQuery({
     queryKey: ["discovery", "studio", search],
     queryFn: () => discover<{ items: Listing[] }>("/jobs?size=20&q=" + encodeURIComponent(search)),
-    enabled: history.isSuccess,
+    enabled: history.isSuccess && target === "tailored",
   })
+  const job = useQuery({
+    queryKey: ["discovery", "studio-target", options.job_id],
+    queryFn: () => discover<Listing>("/jobs/" + options.job_id),
+    enabled: history.isSuccess && target === "tailored" && options.job_id !== null,
+    retry: false,
+  })
+  const selectedJob = jobs.data?.items.find(row => row.id === options.job_id) ?? (job.data?.id === options.job_id ? job.data : undefined)
+  const targetReady = target === "master" || !!selectedJob
   const preference = useQuery({
     queryKey: ["discovery", "cv-provider"],
     queryFn: () => discover<{ provider: "codex" | "ollama" | "template" }>("/agent/provider"),
@@ -255,6 +269,16 @@ export function CVStudio() {
       void cache.invalidateQueries({ queryKey: ["documents"] })
     },
   })
+  useEffect(() => {
+    if (prepared.data) reviewRef.current?.focus()
+  }, [prepared.data])
+  useEffect(() => {
+    if (preview) previewRef.current?.focus()
+  }, [preview])
+  function chooseTarget(value: "tailored" | "master") {
+    setTarget(value)
+    update("job_id", null)
+  }
   function update<K extends keyof Options>(key: K, value: Options[K]) {
     configure({ ...options, [key]: value })
     prepared.reset()
@@ -271,36 +295,50 @@ export function CVStudio() {
   if (history.error instanceof ProfileError && history.error.status === 401)
     return (
       <Card className="panel">
+        <h2>Unlock your profile to create documents</h2>
+        <p>CV Studio uses verified profile facts. Unlock My profile first, then return to CV Studio or the saved opportunity.</p>
         <ErrorMessage error={history.error} />
       </Card>
     )
   return (
     <div className="profile discovery studio-layout">
       <Card className="panel studio-create">
-      <h2>Create a document</h2>
+      <div className="studio-intro">
+        <div><h2>Create a document</h2><p>Choose an opportunity, review verified content, then generate a saved document.</p></div>
+        <ol className="studio-progress" aria-label="Document creation progress">
+          <li aria-current={!prepared.data ? "step" : undefined}><span>{prepared.data ? <Check size={14}/> : "1"}</span>Set up</li>
+          <li aria-current={prepared.data && !save.isSuccess ? "step" : undefined}><span>{save.isSuccess ? <Check size={14}/> : "2"}</span>Review</li>
+          <li aria-current={save.isSuccess ? "step" : undefined}><span>3</span>Preview</li>
+        </ol>
+      </div>
         <fieldset disabled={prepared.isPending || save.isPending}>
+          <section className="studio-step">
+            <h3>Choose a target</h3>
+            <div className="studio-targets" role="group" aria-label="Document target">
+              <Button variant="outline" aria-pressed={target === "tailored"} onClick={() => { if (target !== "tailored") chooseTarget("tailored") }}><BriefcaseBusiness size={19} aria-hidden="true"/><span><strong>Tailored to a job</strong><small>Adapt to a saved opportunity</small></span></Button>
+              <Button variant="outline" aria-pressed={target === "master"} onClick={() => { if (target !== "master") chooseTarget("master") }}><FileText size={19} aria-hidden="true"/><span><strong>Master document</strong><small>General profile, no specific job</small></span></Button>
+            </div>
+            {target === "tailored" && <>
+              {(!selectedJob || changingJob) && <>
+              <label>Find a saved opportunity
+                <div className="studio-search"><Search size={16} aria-hidden="true"/><Input maxLength={150} placeholder="Search job title or company" value={search} onChange={(e) => searchJobs(e.target.value)} /></div>
+              </label>
+              <label>Saved opportunity
+                <NativeSelect aria-label="Saved opportunity" value={options.job_id ?? ""} onChange={(e) => { update("job_id", Number(e.target.value) || null); setChangingJob(false) }}>
+                  <NativeSelectOption value="">Choose a job…</NativeSelectOption>
+                  {options.job_id && !jobs.data?.items.some((j) => j.id === options.job_id) && <NativeSelectOption value={options.job_id}>{selectedJob ? selectedJob.title + " · " + selectedJob.company : "Opportunity #" + options.job_id}</NativeSelectOption>}
+                  {jobs.data?.items.map((j) => <NativeSelectOption key={j.id} value={j.id}>{j.title} · {j.company || "Employer unspecified"} · {j.location || "Location unspecified"}</NativeSelectOption>)}
+                </NativeSelect>
+              </label></>}
+              {selectedJob ? <div className="studio-chosen" role="status"><CompanyMark name={selectedJob.company || "Opportunity"}/><div><small>Selected opportunity</small><strong>{selectedJob.title}</strong><p>{selectedJob.company || "Employer unspecified"} · {selectedJob.location || "Location unspecified"}</p><div className="studio-chosen-actions"><Link to={"/jobs/" + selectedJob.id}>View saved listing</Link><Button size="sm" aria-expanded={changingJob} onClick={() => setChangingJob(value => !value)}>{changingJob ? "Hide search" : "Change opportunity"}</Button></div></div><Check size={18} aria-hidden="true"/></div>
+              : options.job_id && job.isPending ? <p role="status">Loading the selected opportunity…</p>
+              : options.job_id && job.error ? <ErrorMessage error={job.error}/>
+              : <p>{jobs.isPending ? "Loading saved opportunities…" : jobs.data?.items.length ? "Choose a saved result or narrow the list by title or company." : "No saved opportunities match. Search for another title or open Discovery."} <Link to="/discovery">Go to Discovery</Link></p>}
+            </>}
+          </section>
+          <section className="studio-step">
+            <h3>Document options</h3>
           <div className="discovery-fields">
-            <label>
-              Find an internship
-              <Input maxLength={150} value={search} onChange={(e) => searchJobs(e.target.value)} />
-            </label>
-            <label>
-              Internship
-              <NativeSelect
-                value={options.job_id ?? ""}
-                onChange={(e) => update("job_id", Number(e.target.value) || null)}
-              >
-                <NativeSelectOption value="">Master document</NativeSelectOption>
-                {options.job_id && !jobs.data?.items.some((j) => j.id === options.job_id) && (
-                  <NativeSelectOption value={options.job_id}>Internship #{options.job_id}</NativeSelectOption>
-                )}
-                {jobs.data?.items.map((j) => (
-                  <NativeSelectOption key={j.id} value={j.id}>
-                    {j.title} · {j.company}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </label>
             <label>
               Document
               <NativeSelect value={options.kind} onChange={(e) => update("kind", e.target.value)}>
@@ -341,25 +379,32 @@ export function CVStudio() {
               ))}
             </fieldset>
           )}
-          <Button onClick={() => prepared.mutate("/draft")}>Prepare draft</Button>
-          {options.kind === "cv" && options.job_id !== null && provider === "codex" && <>
-            <p>Codex sends the job title, a description excerpt and verified skills and work evidence to OpenAI. Uses ChatGPT allowance on a cache miss. Review the proposed facts before saving.</p>
-            <Button type="button" onClick={() => prepared.mutate("/codex-draft")}>Tailor CV with Codex</Button>
-          </>}
-          {options.kind === "cv" && options.job_id !== null && provider === "ollama" && <>
-            <p>Ollama ranks the locally filtered shortlist. Verified draft facts are kept for review before saving.</p>
-            <Button type="button" onClick={() => prepared.mutate("/ollama-draft")}>Tailor CV with Ollama</Button>
-          </>}
-          {options.kind === "cv" && <p><Link to="/settings">CV provider settings</Link> · Prepare draft always uses local rules.</p>}
-          {preference.error && <ErrorMessage error={preference.error} />}
+          </section>
+          <section className="studio-step studio-method">
+            <h3>Generation method</h3>
+            <p>Uses only verified profile facts. Nothing is sent to employers. Choose local template rules, or explicitly request the AI provider configured in Settings.</p>
+            <div className="studio-method-card">
+              <div><strong>Template only <span className="studio-local">Local · no AI</span></strong><p>Fast, free selection of relevant verified facts. Recommended for a first CV.</p></div>
+              <Button className="primary" disabled={!targetReady || !history.isSuccess} onClick={() => prepared.mutate("/draft")}>{prepared.isPending && prepared.variables === "/draft" ? "Preparing…" : "Prepare template draft"}<ArrowRight size={16} aria-hidden="true"/></Button>
+            </div>
+            {options.kind === "cv" && target === "tailored" && (provider === "codex" || provider === "ollama") && <div className="studio-method-card">
+              <div><strong><Sparkles size={15} aria-hidden="true"/> {provider === "codex" ? "Codex" : "Ollama"} assistance</strong><p>{provider === "codex" ? "Sends job context and verified professional evidence to OpenAI. Uses ChatGPT allowance on a cache miss." : "Ranks a locally filtered shortlist with the local Ollama model. May take longer on this computer."} Only runs when you select the button.</p></div>
+              <Button disabled={!targetReady || !history.isSuccess} type="button" onClick={() => prepared.mutate(provider === "codex" ? "/codex-draft" : "/ollama-draft")}>{prepared.isPending && prepared.variables !== "/draft" ? "Preparing…" : provider === "codex" ? "Tailor CV with Codex" : "Tailor CV with Ollama"}</Button>
+            </div>}
+            {options.kind === "cv" && <p><Link to="/settings">CV provider settings</Link>{provider === "template" ? " · Template only is your configured provider." : preference.isPending ? " · Checking configured provider…" : ""}</p>}
+            {preference.error && <ErrorMessage error={preference.error}/>}
+            {!targetReady && <p role="status">Choose a saved opportunity to continue, or switch to Master document.</p>}
+          </section>
         </fieldset>
         {jobs.error && <ErrorMessage error={jobs.error} />}
         {prepared.error && <ErrorMessage error={prepared.error} />}
         {prepared.data && (
-          <section>
+          <section className="studio-review studio-step">
+            <h3 tabIndex={-1} ref={reviewRef}>Review the draft</h3>
+            <p>Check the selected facts below, then generate your final document and preview it. You can adjust the selection before generating.</p>
             {options.kind === "cv" ? (
               <>
-                <h3>Edit CV content</h3>
+                <h4>Edit CV content · {selected.length} selected</h4>
                 <p>
                   Choose verified entries and order them within each section. Edit fact wording in{" "}
                   <Link to={`/profile?wording=${options.language}#localization`}>Localized wording review</Link>.
@@ -444,15 +489,15 @@ export function CVStudio() {
         {save.error && <ErrorMessage error={save.error} />}
       </Card>
       <div className="studio-secondary"><Card className="panel">
-        <h2>Document history</h2>
+        <h2>Saved documents</h2><p>Open an existing version to preview, compare or download it.</p>
         {history.error && <ErrorMessage error={history.error} />}
         {history.isPending && <p>Loading history…</p>}
-        {history.data?.length === 0 && <p>No documents on this page.</p>}
+        {history.data?.length === 0 && <p>No saved documents yet. Your generated versions will appear here.</p>}
         {history.data?.map((doc) => (
           <article key={doc.id}>
             <b>
               {doc.kind.toUpperCase()} · {doc.language.toUpperCase()} · Version {doc.version} ·{" "}
-              {doc.job_id ? <Link to={"/jobs/" + doc.job_id}>Internship #{doc.job_id}</Link> : "Master"}
+              {doc.job_id ? <Link to={"/jobs/" + doc.job_id}>Opportunity #{doc.job_id}</Link> : "Master"}
             </b>
             {doc.created && <p><small>Saved <DateTime value={doc.created} relative assumeUTC /></small></p>}
             <div className="profile-actions">
@@ -505,7 +550,7 @@ export function CVStudio() {
             </div>
           </article>
         ))}
-        {downloadError && <ErrorMessage error={downloadError} />}
+        {downloadError && !preview && <ErrorMessage error={downloadError} />}
         {remove.error && <ErrorMessage error={remove.error} />}
         <div className="profile-actions">
           {before && <Button onClick={() => setBefore(undefined)}>Latest versions</Button>}
@@ -517,6 +562,16 @@ export function CVStudio() {
       <WritingPreferences /></div>
       {preview && (
         <Card className="panel studio-preview">
+          <h2 tabIndex={-1} ref={previewRef}>Saved document preview</h2><p>Review this version before using it.</p>
+          <div className="toolbar">
+            <Button className="primary" onClick={() => {
+              setDownloadError(undefined)
+              const pdf = preview.kind === "cv" || letterPdf
+              void downloadProfileFile("/documents/" + preview.id + "/file?download=true" + (letterPdf ? "&format=pdf" : ""),
+                preview.kind + "-" + preview.language + "-v" + preview.version + (pdf ? ".pdf" : ".txt")).catch(setDownloadError)
+            }}>Download {preview.kind === "cv" || letterPdf ? "PDF" : "text"}</Button>
+          </div>
+          {downloadError && <ErrorMessage error={downloadError}/>}
           <div className="discovery-fields">
             <Preview key={preview.id + ":" + letterPdf} doc={preview} pdf={preview.kind === "cv" || letterPdf} />
             {compare && <Preview key={compare.id} doc={compare} />}

@@ -28,12 +28,13 @@ def test_brand_assets_are_deterministic_and_self_contained():
         assert "<text" not in svg and "font-family" not in svg and "url(" not in svg
         if name == "favicon.svg":
             assert "prefers-color-scheme" not in svg
-            ground = root.find(SVG_NS + "rect")
-            assert ground.attrib["fill"] == "#242a31"
-            mark, match = root.find(SVG_NS + "g").findall(SVG_NS + "path")[:2]
-            assert mark.attrib["fill"] == "#f8f5ed" and match.attrib["stroke"] == "#d8c7a1"
-            assert contrast(mark.attrib["fill"], ground.attrib["fill"]) >= 4.5
-            assert contrast(match.attrib["stroke"], ground.attrib["fill"]) >= 4.5
+            assert root.find(SVG_NS + "rect") is None
+            assert not any("transform" in node.attrib for node in root.iter())
+            mark, match = root.findall(SVG_NS + "path")[:2]
+            assert mark.attrib["fill"] == match.attrib["stroke"] == "#7d7d7d"
+            for background in ("#e0e3e7", "#ffffff", "#202124", "#303134"):
+                assert contrast(mark.attrib["fill"], background) >= 3
+                assert contrast(match.attrib["stroke"], background) >= 3
         else:
             # Every variant reuses the original J and match geometry.
             mark, match = root.findall(SVG_NS + "path")[:2]

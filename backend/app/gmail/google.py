@@ -6,6 +6,7 @@ from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 from app.workspace import private, read_private
 import json
+import shlex
 import os
 import secrets
 import tempfile
@@ -51,8 +52,28 @@ class Google:
                 info = self.read("token.json")
             except FileNotFoundError:
                 info = {}
+            client_path = self.directory / "client.json"
+            client_present = os.path.lexists(client_path)
+            configured = False
+            if client_present:
+                try:
+                    installed = self.read("client.json")["installed"]
+                    configured = all(isinstance(installed.get(k), str) and bool(installed[k].strip())
+                                     for k in ("client_id", "client_secret"))
+                except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+                    pass
+            target = shlex.quote(str(client_path))
+            command = ('printf "Path to your downloaded Desktop OAuth JSON: "; '
+                       'IFS= read -r client && '
+                       f'test ! -e {target} && test ! -L {target} && '
+                       f'test ! -e {shlex.quote(str(self.directory / "token.json"))} && '
+                       f'test ! -L {shlex.quote(str(self.directory / "token.json"))} && '
+                       f'install -m 600 -- "$client" {target}')
             return dict(
-                configured=(self.directory / "client.json").is_file(),
+                configured=configured,
+                client_present=client_present,
+                client_path=str(client_path),
+                client_install_command=command,
                 account=info.get("account"),
                 pending=bool(self.pending),
                 error=self.error,

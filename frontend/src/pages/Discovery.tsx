@@ -1,3 +1,4 @@
+import { SectionNavigation } from "@/components/SectionNavigation"
 import { SourceQuality } from "@/components/SourceQuality"
 import { sourceReport, reasonInfo, qualityNote, rate } from "@/lib/source-quality"
 import { DateTime } from "@/components/DateTime"
@@ -7,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
-import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, Clock3, Compass, Copy, Grid2X2, Hourglass, List, LoaderCircle, Play, RotateCcw, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
+import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, Clock3, Compass, Copy, FileText, Grid2X2, Hourglass, List, LoaderCircle, Play, RotateCcw, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
@@ -73,6 +74,8 @@ function Compatibility({ label, value }: { label: string; value?: number | null 
   </div>
 }
 
+const jobSections = [["job-overview", "Overview"], ["job-duties", "Responsibilities"], ["job-fit", "Evidence"], ["job-eligibility", "Eligibility"], ["job-preparation", "Preparation"], ["job-original", "Description"]] as const
+
 export function JobDetails({ id }: { id: string }) {
   const query = useQuery({
     queryKey: ["discovery", "detail", id],
@@ -87,7 +90,6 @@ export function JobDetails({ id }: { id: string }) {
   const analysis = job.analysis
   const contract = job.contract_kind === "junior_fulltime" ? "Junior full-time" : /\bpfe\b/i.test(job.title) ? "Stage PFE" : /\b(?:alternance|apprentice)\b/i.test(job.title) ? "Apprenticeship" :
     /\b(?:stage|stagiaire|intern|internship)\b/i.test(job.title) ? "Internship" : "Contract unspecified"
-  const sectionLinks = [["job-overview", "Overview"], ["job-duties", "Responsibilities"], ["job-fit", "Evidence"], ["job-eligibility", "Eligibility"], ["job-preparation", "Preparation"], ["job-original", "Description"]]
   return (
     <div className="profile discovery job-details">
       <Link className="back-link" to="/discovery"><ChevronLeft size={16} aria-hidden="true" /> Internship discovery</Link>
@@ -123,6 +125,7 @@ export function JobDetails({ id }: { id: string }) {
           <Button disabled={action.isPending || (job.availability === "closed" && job.state !== "shortlisted")} onClick={() => action.mutate({
             path: "/jobs/" + id + "/state", body: { state: job.state === "shortlisted" ? "discovered" : "shortlisted" },
           })}><Bookmark size={15} aria-hidden="true" />{job.state === "shortlisted" ? "Remove from shortlist" : "Shortlist"}</Button>
+          <Link className="button" to={"/cv-studio?job=" + id}><FileText size={16} aria-hidden="true"/>Create tailored CV</Link>
           <details className="job-more"><summary>More actions</summary><div className="toolbar">
             <Button disabled={action.isPending} onClick={() => action.mutate({
               path: "/jobs/" + id + "/state", body: { state: job.state === "dismissed" ? "discovered" : "dismissed" },
@@ -135,7 +138,6 @@ export function JobDetails({ id }: { id: string }) {
                 action.mutate({ path: "/jobs/" + id + "/availability", body: { unavailable: false } })
               }
             }}>Confirm open from original posting</Button>
-            <Link className="button" to={"/cv-studio?job=" + id}>Open optional CV Studio</Link>
           </div></details>
         </div>
         {action.error && <Failure error={action.error} />}
@@ -158,10 +160,8 @@ export function JobDetails({ id }: { id: string }) {
           </div>
         </li>)}</ul>
       </Card>}
-      {analysis && <nav aria-label="Opportunity sections" className="section-links">
-        {sectionLinks.map(([key, label]) => <a href={"#" + key} key={key}>{label}</a>)}
-      </nav>}
-      <Card className="panel" id="job-overview">
+      {analysis && <SectionNavigation sections={jobSections} className="section-links" label="Opportunity sections"/>}
+      <Card className="panel" tabIndex={-1} id="job-overview">
         <SectionHeader title="Opportunity analysis" description={analysis?.assessment_scope} action={
           <Button className="secondary" disabled={action.isPending} onClick={() => action.mutate({
             path: "/jobs/" + id + "/analyze", body: {},
@@ -200,7 +200,7 @@ export function JobDetails({ id }: { id: string }) {
 
       {analysis && <>
         <div className="detail-grid">
-          <Card className="panel" id="job-duties">
+          <Card className="panel" tabIndex={-1} id="job-duties">
             <SectionHeader title="Responsibilities" /><EvidenceList items={analysis.responsibilities} />
             <div className="evidence-section"><h3>Required technical qualifications</h3>
               {analysis.required_skills?.length ? <EvidenceList items={analysis.required_skills} /> : <p>No named technical prerequisites extracted.</p>}
@@ -220,7 +220,7 @@ export function JobDetails({ id }: { id: string }) {
                 <li key={label}><strong>{label}</strong>{analysis.supporting?.[label] && <p>{analysis.supporting[label]}</p>}</li>)}</ul>
             </details>}
           </Card>
-          <Card className="panel" id="job-fit">
+          <Card className="panel" tabIndex={-1} id="job-fit">
             <SectionHeader title="Candidate evidence" />
             <div className="evidence-section"><h3>Verified matching skills</h3><EvidenceList items={analysis.matching} /></div>
             <div className="evidence-section"><h3>Transferable skills</h3><EvidenceList items={analysis.transferable} /></div>
@@ -247,7 +247,7 @@ export function JobDetails({ id }: { id: string }) {
               </li>)}</ul>
             </details>}
           </Card>
-          <Card className="panel" id="job-eligibility">
+          <Card className="panel" tabIndex={-1} id="job-eligibility">
             <SectionHeader title="Eligibility and open questions" />
             {Object.keys(analysis.conditions ?? {}).length ? <ul className="evidence-list">{Object.entries(analysis.conditions ?? {}).map(([label, state]) =>
               <li key={label}>{label} · <Badge tone={state === "supported" ? "success" : "warning"}>{state === "unknown" ? "Needs confirmation" : state === "potential" ? "Potentially relevant education · confirm level" : state}</Badge></li>)}</ul> : <p className="empty-copy">Academic eligibility, start date, or duration may need confirmation.</p>}
@@ -257,7 +257,7 @@ export function JobDetails({ id }: { id: string }) {
             {!!analysis.skip?.length && <><h3>Concerns to review</h3><EvidenceList items={analysis.skip} /></>}
             {!!analysis.evidence?.length && <details className="inline-disclosure"><summary><DisclosureLabel>Verified evidence notes</DisclosureLabel></summary><EvidenceList items={analysis.evidence} /></details>}
           </Card>
-          <Card className="panel" id="job-preparation">
+          <Card className="panel" tabIndex={-1} id="job-preparation">
             <SectionHeader title="Prepare your application" />
             <div className="evidence-section"><h3>CV adjustments</h3><EvidenceList items={analysis.adjustments} /></div>
             <div className="evidence-section"><h3>Motivation letter talking points</h3><EvidenceList items={analysis.talking_points} /></div>
@@ -266,7 +266,7 @@ export function JobDetails({ id }: { id: string }) {
           </Card>
         </div>
       </>}
-      <Card className="panel" id="job-original">
+      <Card className="panel" tabIndex={-1} id="job-original">
         <SectionHeader title={job.description_is_snippet ? "Provider excerpt" : job.description_source === "owner" ? "Employer description supplied by you" : "Job description"}
           description={job.enriched_at ? "Owner-reviewed information saved " + formatDateTime(parseDateTime(job.enriched_at)) : undefined} />
         <p className="posting-text">{job.description || "Use Enrich opportunity to add the employer’s description."}</p>

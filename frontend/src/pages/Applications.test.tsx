@@ -112,3 +112,38 @@ it("shows readiness and lets the owner stage a suggested version before saving",
   fireEvent.click(screen.getByRole("button", { name: "Save package changes" }))
   await waitFor(() => expect(writes[0]).toMatchObject({ revision: 3, letter_id: 6 }))
 })
+
+it("recovers from an empty filtered page and labels unloaded stage counts", async () => {
+  const different = {...row,id:5,title:"Second synthetic internship",status:"preparing"}
+  const urls:string[]=[]
+  vi.stubGlobal("fetch", async (url:string) => {
+    urls.push(url)
+    const params=new URL(url,"http://localhost").searchParams
+    const items=params.get("q")==="missing"?[]:params.get("status")==="awaiting_approval"?[row]:[row,different]
+    return Response.json({items,more:false})
+  })
+  mount(<Applications/>)
+  expect(await screen.findByRole("link",{name:"Backend internship"})).toBeTruthy()
+  expect(screen.getByText("Status counts on this page only.")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button",{name:"Awaiting approval 1"}))
+  await screen.findByText(/Other statuses are not counted/)
+  expect(screen.getByRole("button",{name:"Preparing application Not counted"})).toBeTruthy()
+  await waitFor(()=>expect(screen.queryByRole("link",{name:"Second synthetic internship"})).toBeNull())
+  fireEvent.change(screen.getByLabelText("Search applications"),{target:{value:"missing"}})
+  expect(await screen.findByText("No applications match these filters")).toBeTruthy()
+  expect(screen.queryByRole("link",{name:"Browse opportunities"})).toBeNull()
+  fireEvent.click(screen.getByRole("button",{name:"Clear all filters"}))
+  expect(await screen.findByRole("link",{name:"Second synthetic internship"})).toBeTruthy()
+  expect((screen.getByLabelText("Search applications") as HTMLInputElement).value).toBe("")
+  expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("")
+  expect(urls.at(-1)).toBe("/api/profile/applications?")
+})
+
+it("explains how to track the first application without implying auto-submission", async () => {
+  vi.stubGlobal("fetch",async()=>Response.json({items:[],more:false}))
+  mount(<Applications/>)
+  expect(await screen.findByText("No applications tracked yet")).toBeTruthy()
+  expect(screen.getByText(/choose Track application/)).toBeTruthy()
+  expect(screen.getByRole("link",{name:"Browse opportunities"}).getAttribute("href")).toBe("/discovery")
+  expect(screen.queryByRole("button",{name:"Clear all filters"})).toBeNull()
+})

@@ -62,10 +62,15 @@ export function Applications() {
     retry: false,
   })
   const rows = list.data?.items ?? []
+  const filtered = !!(q || status)
+  const clearFilters = () => { search(""); filter(""); next(undefined) }
   return (
     <Card className="panel profile discovery application-workspace">
       <SectionHeader title="Application pipeline" description="Follow each opportunity from preparation to your last update." />
-      {!!rows.length && <div className="application-summary" aria-label="Application status on this page">{Object.entries(stages).map(([key,label]) => <Button variant="ghost" key={key} type="button" onClick={()=>{filter(status===key ? "" : key);next(undefined)}} aria-pressed={status===key}><span>{label}</span><b>{rows.filter(row=>row.status===key).length}</b></Button>)}</div>}
+      {!!rows.length && <div>
+        <p className="text-muted-foreground text-sm" id="application-counts">Status counts on this page only.{status && " Other statuses are not counted while a status filter is active."}</p>
+        <div className="application-summary" role="group" aria-label="Application status on this page" aria-describedby="application-counts">{Object.entries(stages).map(([key,label]) => <Button variant="ghost" key={key} type="button" onClick={()=>{filter(status===key ? "" : key);next(undefined)}} aria-pressed={status===key}><span>{label}</span><b aria-label={status && status!==key ? "Not counted" : undefined}>{status && status!==key ? "—" : rows.filter(row=>row.status===key).length}</b></Button>)}</div>
+      </div>}
       <div className="application-toolbar"><div className="toolbar segmented">
         <Button aria-pressed={mode === "table"} onClick={() => setMode("table")}>
           Table
@@ -89,6 +94,7 @@ export function Applications() {
         <label>
           Status
           <NativeSelect
+            aria-label="Status"
             value={status}
             onChange={(e) => {
               filter(e.target.value)
@@ -104,13 +110,22 @@ export function Applications() {
           </NativeSelect>
         </label>
       </div>
-</div>
+      {filtered && (list.isPending || list.isError || !!rows.length) && <Button variant="outline" onClick={clearFilters}>Clear filters</Button>}
+      </div>
       {list.error ? (
         <Failure error={list.error} />
       ) : list.isPending ? (
         <Skeleton label="Loading applications" />
       ) : rows.length === 0 ? (
-        <EmptyState icon={Layers3} title="No applications match" action={<Link className="button" to="/discovery">Browse internships</Link>} />
+        filtered ? <EmptyState icon={Layers3} title="No applications match these filters"
+          description="Try a different search or status, or clear the filters to see all tracked applications."
+          action={<Button onClick={clearFilters}>Clear all filters</Button>} /> :
+        before ? <EmptyState icon={Layers3} title="No older applications on this page"
+          description="The list may have changed. Return to the latest applications."
+          action={<Button onClick={()=>next(undefined)}>Return to latest applications</Button>} /> :
+        <EmptyState icon={Layers3} title="No applications tracked yet"
+          description="Open a discovery opportunity and choose Track application to add it to your pipeline. You submit applications yourself."
+          action={<Button asChild><Link to="/discovery">Browse opportunities</Link></Button>} />
       ) : mode === "board" ? (
         <div className="application-board" aria-label="Application pipeline">
           {Object.entries(stages)

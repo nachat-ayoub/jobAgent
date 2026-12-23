@@ -25,7 +25,7 @@ def poll(client, state, timeout=4):
 
 @pytest.fixture
 def server(monkeypatch):
-    values = dict(models=[], calls=[], mode="success", closed=False)
+    values = dict(models=[], calls=[], mode="success", closed=False, metadata={})
     class Stream(httpx.AsyncByteStream):
         async def __aiter__(self):
             yield b'{"status":"pulling manifest"}\n{"status":"pulling blob","completed":5,"total":10}\n'
@@ -51,6 +51,10 @@ def server(monkeypatch):
                 {"name": "qwen3:1.7b", "remote_host": "external.test"},
                 {"name": "some:cloud"},
             ]})
+        if req.url.path == "/api/show":
+            assert req.method == "POST"
+            name = json.loads(req.content)["model"]
+            return httpx.Response(200, json=values["metadata"].get(name, {"capabilities": ["completion"]}))
         assert req.url.path == "/api/pull" and req.method == "POST"
         assert json.loads(req.content) == {"model": "qwen3:0.6b", "stream": True, "insecure": False}
         if values["mode"] == "redirect":
@@ -181,5 +185,59 @@ def test_generation_never_uses_cached_model_inventory(monkeypatch):
             await adapter.select({"facts": [[1, "synthetic"]]})
         assert not await adapter.available()
         assert calls == ["/api/tags", "/api/tags"]
+
+    asyncio.run(exercise())
+
+
+def test_selects_any_verified_installed_local_chat_model(directory, server):
+    server["models"] = ["custom/llama:small", "all-minilm:latest", "renamed-remote:latest", "gemma:cloud"]
+    server["metadata"] = {
+        "all-minilm:latest": {"capabilities": ["embedding"]},
+        "renamed-remote:latest": {"remote_host": "https://external.test", "capabilities": ["completion"]},
+    }
+    with local(directory) as client:
+        authorize(client, directory)
+        status = client.get(PATH).raise_for_status().json()
+        assert "custom/llama:small" in status["installed"] and "gemma:cloud" not in status["installed"]
+        for model in ["all-minilm:latest", "renamed-remote:latest", "gemma:cloud", "https://external.test/model", "../secret"]:
+            assert client.post(PATH + "/select", json={"model": model}).status_code == 422
+        assert client.post(PATH + "/select", json={"model": "not-installed:latest"}).status_code == 409
+        assert client.post(PATH + "/pull", json={"model": "custom/llama:small"}).status_code == 422
+        chosen = client.post(PATH + "/select", json={"model": "custom/llama:small"}).raise_for_status().json()
+        assert chosen == {"provider": "ollama", "ollama_model": "custom/llama:small"}
+        assert client.get(PATH).json()["configured_model"] == "custom/llama:small"
+        assert all(path in {"/api/tags", "/api/show"} for _, path in server["calls"])
+        assert Preference.read(directory).ollama_model == "custom/llama:small"
+    with local(directory) as client:
+        authorize(client, directory)
+        assert client.get(PATH).json()["configured_model"] == "custom/llama:small"
+
+
+def test_custom_generation_rechecks_local_metadata_before_profile_data(monkeypatch):
+    from app.matching.provider import Ollama, Unavailable
+    adapter = Ollama()
+    adapter.model = "custom/llama:small"
+    calls = []
+    remote = False
+
+    async def request(route, body=None):
+        calls.append((route, body))
+        if route == "/api/tags":
+            return {"models": [{"name": adapter.model}]}
+        if route == "/api/show":
+            return {"capabilities": ["completion"], **({"remote_model": "example:cloud"} if remote else {})}
+        assert route == "/api/chat" and body["model"] == adapter.model and "think" not in body
+        return {"done": True, "message": {"content": '{"fact_ids":[1]}'}}
+
+    monkeypatch.setattr(adapter, "request", request)
+
+    async def exercise():
+        nonlocal remote
+        assert await adapter.select({"facts": [[1, "synthetic"]]}) == [1]
+        assert [path for path, _ in calls] == ["/api/tags", "/api/show", "/api/chat"]
+        remote = True
+        with pytest.raises(Unavailable):
+            await adapter.select({"facts": [[1, "synthetic"]]})
+        assert [path for path, _ in calls][-2:] == ["/api/tags", "/api/show"]
 
     asyncio.run(exercise())

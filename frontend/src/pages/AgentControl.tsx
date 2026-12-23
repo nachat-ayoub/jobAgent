@@ -32,8 +32,22 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
     enabled:!!active && /discovery|workflow/.test(active.task),refetchInterval:2500,retry:false})
   const runningSearch=search.data?.find(run=>run.status==="running")
   if(!data) return <Card className="panel"><SectionHeader title="Agent controls" action={query.isError ? <Badge tone="warning" dot>Unavailable</Badge> : undefined}/>
-    {query.isError?<Link to="/profile">Unlock My profile to access automation</Link>:<Skeleton label="Loading agent controls" />}</Card>
+    {query.isError ? query.error instanceof ProfileError && query.error.status === 401 ?
+      <div><p>Your private workspace is locked. Unlock My profile to manage automation.</p><Button asChild><Link to="/profile">Unlock My profile</Link></Button></div> :
+      <div><p role="alert">Could not load automation status. Check that JobAgent is running, then try again.</p><Button disabled={query.isFetching} onClick={()=>void query.refetch()}>Retry loading automation</Button></div>
+      : <Skeleton label="Loading agent controls" />}</Card>
   const policy=draft??data.policy
+  // The backend does not permit retired package preparation or disabled task
+  // choices. A selection may become invalid after saving a changed policy.
+  const availableTasks=Object.entries(labels).filter(([key])=>key==="workflow"||(key!=="preparation"&&data.policy.enabled_tasks.includes(key)))
+  const selectedTask=availableTasks.some(([key])=>key===task)?task:"workflow"
+  const commandBlocked=query.isError||pending
+  const sharedReason=query.isError ? "Refresh automation status before running a task." :
+    pending ? "Wait for the current request to finish." :
+    active ? "Wait for the active run to finish, or cancel it under Agent state." :
+    draft ? "Save or discard unsaved automation settings before running a task." :
+    data.state==="paused" ? "Resume the agent under Agent state before running or previewing a task." : ""
+  const runReason=sharedReason||(data.state!=="enabled"?"Start the agent under Agent state before running a task. A dry-run preview is available without enabling automation.":"")
   const next = data.schedules.filter(item => item.due != null).sort((a,b) => (a.due ?? 0) - (b.due ?? 0))[0]
   const last = data.schedules.filter(item => item.success != null).sort((a,b) => (b.success ?? 0) - (a.success ?? 0))[0]
   const agentState = query.isError ? "Offline" : active ? "Active" : data.state === "paused" ? "Paused" : data.state === "enabled" ? "Idle" : "Disabled"
@@ -65,24 +79,26 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
           value={runningSearch.reports.filter(report => report.next_offset == null).length} />
         <p>{runningSearch.reports.filter(report => report.next_offset == null).length} queries processed</p>
       </div>}
+      {query.isError && <div className="toolbar"><p role="alert">Automation status could not be refreshed.</p><Button disabled={query.isFetching} onClick={()=>void query.refetch()}>Retry loading automation</Button></div>}
       <div className="agent-control-bar">
       <section className="agent-command-section" aria-labelledby="agent-state-actions">
       <h3 id="agent-state-actions">Agent state</h3>
       <div className="toolbar">
-        {data.state==="disabled"&&<Button variant="default" disabled={pending} onClick={()=>post("control/start")}>Start agent</Button>}
-        {data.state==="enabled"&&<Button disabled={pending} onClick={()=>post("control/pause")}>Pause</Button>}
-        {data.state==="paused"&&<Button variant="default" disabled={pending} onClick={()=>post("control/resume")}>Resume</Button>}
-        {data.state!=="disabled"&&<Button disabled={pending} onClick={()=>{if(window.confirm("Disable agent schedules? You can start the agent again later.")) void post("control/disable")}}>Disable</Button>}
-        {active&&<Button disabled={pending} onClick={()=>post("control/cancel")}>Cancel current run</Button>}
+        {data.state==="disabled"&&<Button variant="default" disabled={commandBlocked} onClick={()=>post("control/start")}>Start agent</Button>}
+        {data.state==="enabled"&&<Button disabled={commandBlocked} onClick={()=>post("control/pause")}>Pause</Button>}
+        {data.state==="paused"&&<Button variant="default" disabled={commandBlocked} onClick={()=>post("control/resume")}>Resume</Button>}
+        {data.state!=="disabled"&&<Button disabled={commandBlocked} onClick={()=>{if(window.confirm("Disable agent schedules? You can start the agent again later.")) void post("control/disable")}}>Disable</Button>}
+        {active&&<Button disabled={commandBlocked} onClick={()=>post("control/cancel")}>Cancel current run</Button>}
       </div>
       </section>
       <section className="agent-command-section" aria-labelledby="agent-task-actions">
       <h3 id="agent-task-actions">Run a task</h3>
       <div className="agent-run-actions">
-      <label>Task to run<NativeSelect value={task} onChange={e=>setTask(e.target.value)}>{Object.entries(labels).filter(([key])=>key==="workflow"||(data.policy.enabled_tasks.includes(key))).map(([k,v])=><NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect></label>
-      <div className="toolbar"><Button variant="default" disabled={pending||!!active||data.state!=="enabled"||!!draft} onClick={()=>post("run",{task})}>Run now</Button>
-      <Button disabled={pending||!!active||data.state==="paused"||!!draft} onClick={()=>post("run",{task,dry:true})}>Preview dry run</Button></div>
+      <label>Task to run<NativeSelect value={selectedTask} onChange={e=>setTask(e.target.value)}>{availableTasks.map(([k,v])=><NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}</NativeSelect></label>
+      <div className="toolbar"><Button variant="default" disabled={!!runReason} aria-describedby="agent-run-help" onClick={()=>post("run",{task:selectedTask})}>Run now</Button>
+      <Button disabled={!!sharedReason} aria-describedby="agent-run-help" onClick={()=>post("run",{task:selectedTask,dry:true})}>Preview dry run</Button></div>
       </div>
+      <p id="agent-run-help" role="status" className="text-muted-foreground text-sm mt-2">{runReason||"Run the selected task now, or preview what it would do without performing the actions."}</p>
       </section>
       </div>
       {message && (requestError ? <p role="alert">{message}</p> : <Toast dismiss={() => setMessage("")}>{message}</Toast>)}
@@ -124,7 +140,8 @@ export function AgentControl({ inference }: { inference?: ReactNode } = {}){
         <dl className="schedule-meta"><div><dt>Next</dt><dd><DateTime value={s.due != null ? s.due*1000 : null} timezone={data.policy.timezone} fallback="—" /></dd></div><div><dt>Last success</dt><dd><DateTime value={s.success != null ? s.success*1000 : null} relative timezone={data.policy.timezone} fallback="—" /></dd></div><div><dt>Retries</dt><dd>{s.retries}</dd></div></dl></div>)}</div>
       </section>
       <div className="agent-settings-footer"><p>{draft ? "Unsaved settings" : "Settings are up to date."}{draft && active && " Finish the current run to save."}</p>
-      <Button variant="default" type="submit" disabled={!draft||pending||!!active}>Save automation settings</Button></div></form>
+      <div className="toolbar">{draft&&<Button variant="outline" type="button" disabled={pending} onClick={()=>setDraft(null)}>Discard unsaved changes</Button>}
+      <Button variant="default" type="submit" disabled={!draft||commandBlocked||!!active}>Save automation settings</Button></div></div></form>
     </Card>
     <Card className="panel agent-execution-history"><SectionHeader title="Execution history" description="Review recent task outcomes and dry runs." />{data.history.length===0?<p>No workflow runs recorded.</p>:
       data.history.map(r=><details className="run-disclosure" key={r.id}>

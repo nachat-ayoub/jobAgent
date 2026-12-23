@@ -10,7 +10,7 @@
   <a href="#job-sources">Job sources</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="CHANGELOG.md">v0.2.2</a>
+  <a href="CHANGELOG.md">v0.3.0</a>
 </p>
 
 JobAgent is a personal career workspace for students, graduates and early-career developers. Discover internships and junior software jobs, compare them against a verified profile, tailor your CV, prepare application materials and track your recruitment journey in one dashboard.
@@ -95,7 +95,7 @@ If the first health check arrives while startup is still completing, wait a few 
 1. Open **My profile**, unlock the local profile with the workspace's `profile.key`, then import or enter your verified professional details. A JSON import provides a copyable profile-generation prompt and a preview before saving.
 2. Open **Internship discovery → Configure search**. Apply a focused bilingual quick-start template or choose your own role keywords, locations, contract type and filters; choose supported sources, then select **Search now**. Review the recorded source performance, filtering reasons and search history before scheduling.
 3. For an opportunity you are considering, open its original employer posting. New complete, eligible listings are assessed automatically after a manual search. Open **View analysis**, inspect matching evidence and fill eligibility gaps if needed. **Analyze all pending** also covers saved listings across all pages.
-4. Open **CV Studio**. Start with **Template only** and review your PDF. Optionally enable another generation provider in Settings.
+4. Open a saved listing and choose **Create tailored CV**, or use **CV Studio** to choose a target. Start with **Prepare template draft**, review the facts, and generate the saved PDF. Optionally choose an installed Ollama model or a compatible Codex CLI in Settings.
 5. Apply manually on the employer's authorized application page and record the result in **Applications**.
 
 Once you have verified a manual search, save your search configuration and enable the desired workflows in **AI Agent**. Background tasks require the running service and an awake computer. Closing the dashboard tab does not stop the service.

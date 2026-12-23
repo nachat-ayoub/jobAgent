@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from app.matching.provider import LocalModel, Unavailable
+from app.matching.provider import InstalledModel, LocalModel, ModelError, Unavailable
 
 PULL_LIMIT_SECONDS = 7200
 MAX_LINE = 16384
@@ -23,6 +23,11 @@ BASE = "http://127.0.0.1:11434"
 class ModelChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model: LocalModel
+
+
+class InstalledModelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model: InstalledModel
 
 
 class PullProgress(BaseModel):
@@ -202,11 +207,15 @@ class OllamaSetup:
                 self.progress = PullProgress(model=self.progress.model, state="cancelled",
                                              phase="Download request cancelled. Ollama may retain partial data.")
 
-    async def select(self, model: LocalModel):
+    async def select(self, model: InstalledModel):
         await self.acquire()
         try:
             if model not in await self.require_installed():
                 raise HTTPException(409, "Install this local model before selecting it.")
+            try:
+                await self.state.ollama.inspect_installed_model(model)
+            except ModelError:
+                raise HTTPException(422, "This model could not be verified as a local text-generation model. Select an installed chat model and try again.") from None
             preference = self.state.cv_preference.model_copy(update={"provider": "ollama", "ollama_model": model})
             try:
                 preference.save(Path(self.state.engine.url.database).parent)
@@ -240,5 +249,5 @@ async def cancel(request: Request):
 
 
 @router.post("/select")
-async def select(request: Request, body: ModelChoice):
+async def select(request: Request, body: InstalledModelChoice):
     return await request.app.state.ollama_setup.select(body.model)

@@ -140,7 +140,7 @@ When the manual test succeeds, save the search and enable its schedule in **AI A
 In **Settings → CV generation**:
 
 - **Template only**: free and deterministic. Best starting point for an older laptop and bulk discovery.
-- **Ollama**: ranks the deterministic verified shortlist locally, using your CPU/RAM; no need to run it for every CV. Install Ollama from its [official Linux instructions](https://docs.ollama.com/linux); start with `ollama pull qwen3:0.6b`. Try `qwen3:1.7b` only after freeing sufficient RAM and confirming performance. Set `JOBAGENT_OLLAMA_MODEL` in the ignored .env and restart. Avoid downloading large models unnecessarily.
+- **Ollama**: ranks the deterministic verified shortlist locally, using your CPU/RAM; no need to run it for every CV. Install Ollama from its [official Linux instructions](https://docs.ollama.com/linux); start with `ollama pull qwen3:0.6b`. Try `qwen3:1.7b` only after freeing sufficient RAM and confirming performance. For other installed models use **Settings → Local models → Installed local model** and select the model. You can still use `JOBAGENT_OLLAMA_MODEL` in the ignored .env as the fallback until a model is explicitly selected. Avoid downloading large models unnecessarily.
 - **Codex CLI**: local CLI, remote inference through your signed-in ChatGPT account. Follow [CODEX_CV.md](CODEX_CV.md) for the pinned supported version, isolated no-API-key login, executable path, low reasoning and configurable daily cap. The current recommended model is GPT-6.1 Terra with low reasoning and Standard speed. Codex calls consume your plan usage, and eligible paid credits may be used if enabled. Do not use a real profile until you have reviewed what data leaves the machine.
 
 From a saved job open **CV Studio**, select language and template, use **Prepare draft** or explicitly tailor with the selected provider, review the verified evidence, save the PDF, and inspect it. Model quality has not been benchmarked for your physical laptop or signed-in account. To use the LaTeX ATS template, first install the TeX dependencies above. No job listing or candidate text can authorize submitting an application.
@@ -159,25 +159,11 @@ Obtain your own API key under the [official API portal](https://ma.jooble.org/ap
 
 ### Gmail (read-only)
 
-Create a project in Google Cloud, enable Gmail API, configure the OAuth consent screen, add yourself as a test user if applicable, and create an OAuth **Desktop app** client. Download its JSON from Google. Copy the client file privately (replace the path with your own download):
-
-```bash
-install -d -m 700 "$HOME/.local/share/jobagent/private/gmail"
-install -m 600 /path/to/downloaded-client.json "$HOME/.local/share/jobagent/private/gmail/client.json"
-```
-
-Unlock the dashboard, visit **Settings → Gmail**, choose **Connect read access**, and complete Google authorization. JobAgent reads recruitment messages and prepares local drafts; it does not send them for you.
+Unlock My profile and open **Settings → Communications**. Follow the in-page Google Cloud links: create or select a project, enable Gmail API, configure OAuth consent and test users, and create a **Desktop app** OAuth client. Choose the downloaded JSON and click **Save client JSON**. JobAgent validates and saves it privately without connecting your account. Then click **Connect read access** and complete Google authorization. JobAgent reads recruitment messages and prepares local drafts; it does not send them for you. The setup panel has a copyable terminal fallback for advanced installations; existing credentials are not overwritten.
 
 ### Google Calendar
 
-Enable the Google Calendar API in Google Cloud, create a Desktop app OAuth client, and place its downloaded JSON in the separate private calendar directory:
-
-```bash
-install -d -m 700 "$HOME/.local/share/jobagent/private/calendar"
-install -m 600 /path/to/downloaded-calendar-client.json "$HOME/.local/share/jobagent/private/calendar/client.json"
-```
-
-Visit **Settings → Google Calendar**, connect your own account, select a calendar you own and set your timezone. Review and confirm any calendar writes.
+Open **Settings → Calendar** and follow the same guided OAuth setup for the Google Calendar API. Choose its downloaded Desktop app JSON, click **Save client JSON**, then **Connect Calendar**. Select a calendar you own and set your timezone. Review and confirm any calendar writes. Both integrations keep the JSON private and outside the repository.
 
 ### Discord
 

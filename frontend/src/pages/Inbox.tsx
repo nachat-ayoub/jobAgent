@@ -1,3 +1,4 @@
+import { GoogleClientSetup, type GoogleClientInfo } from "@/components/GoogleClientSetup"
 import { DateTime } from "@/components/DateTime"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,7 +12,7 @@ import { Badge, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { profileRequest, ProfileError } from "@/lib/profile"
 import { application, type ApplicationRow } from "@/lib/applications"
 
-type Status = {
+type Status = GoogleClientInfo & {
   configured: boolean
   account: string | null
   pending: boolean
@@ -132,30 +133,27 @@ export function GmailSettings() {
             {status.data.account ?? "Disconnected"} ·{" "}
             Read-only access
           </p>
-          {!status.data.configured && (
-            <p>
-              Place the Desktop OAuth client JSON in the private workspace file{" "}
-              <code>gmail/client.json</code> with permissions 0600. Setup instructions are in README.md.
-            </p>
-          )}
+          {!status.data.configured && <GoogleClientSetup service="gmail" status={status.data} refresh={() => status.refetch()}/>}
+          {status.data.configured && !status.data.account && !status.data.pending && <p role="status">Client JSON is ready. Connect Gmail to grant read-only permission.</p>}
+          {status.data.pending && !action.data && <p>Authorization is pending. If you closed the consent tab, disconnect locally and reconnect.</p>}
           {status.data.pending && action.data && (
             <p><a href={action.data} target="_blank" rel="noreferrer">Continue to Google authorization ↗</a></p>
           )}
           <div className="profile-actions">
-            <Button
-              disabled={!status.data.configured || action.isPending}
+            {status.data.configured && <Button
+              disabled={status.data.pending || action.isPending}
               onClick={() => action.mutate("/connect?permission=read")}
             >
               Connect read access
-            </Button>
-            <Button
-              disabled={(!status.data.account && !status.data.pending) || action.isPending}
+            </Button>}
+            {(status.data.account || status.data.pending) && <Button
+              disabled={action.isPending}
               onClick={() => {
                 if (window.confirm("Disconnect Gmail on this computer?")) action.mutate("/disconnect")
               }}
             >
-              Disconnect
-            </Button>
+              {status.data.pending && !status.data.account ? "Cancel connection" : "Disconnect"}
+            </Button>}
           </div>
           {status.data.error && <p role="alert">{status.data.error}</p>}
         </>
