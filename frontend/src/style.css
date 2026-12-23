@@ -342,6 +342,10 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .run-disclosure { border-top: 1px solid var(--line); padding: 10px 0; }
 .run-disclosure summary { color: var(--ink); font-size: .84rem; }
 .run-details { padding: 10px 0 1px 24px; }
+.history-copy { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; min-width:0; }
+.run-details > .history-copy { margin:8px 0; }
+.history-copy > span { font-size:.78rem; color:var(--muted-foreground); }
+.history-copy > [role="alert"] { color:var(--destructive); }
 .search-progress progress { margin: 10px 0; }
 .segmented { gap: 4px; }
 .segmented button { min-height: 33px; }

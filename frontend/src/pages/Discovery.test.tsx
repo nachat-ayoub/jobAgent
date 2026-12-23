@@ -269,3 +269,64 @@ it("keeps source selection, modes, and Jooble details independently accessible",
   await waitFor(() => expect((screen.getByRole("button", {name: "Test Jooble connection"}) as HTMLButtonElement).disabled).toBe(true))
   expect((screen.getByRole("checkbox", {name: "Jooble Morocco"}) as HTMLInputElement).checked).toBe(true)
 })
+
+it("copies full discovery reports without expanding sources and supports retry after clipboard failure", async () => {
+  const config = { keyword: "stage", location: "Morocco", keywords: ["stage", "Backend Intern"],
+    locations: ["Morocco", "Worldwide remote"], sources: ["jobicy", "nuitee", "alten"], days: 7,
+    months: 0, minimum_months: 4, allow_unknown_duration: false, limit: 20, kind: "internship", skill: "" }
+  const history = [{
+    id: 42, started: "2026-12-22T23:43:57Z", status: "partial", current: null, planned: 12,
+    config, jooble_requests: 0,
+    reports: [
+      { source: "jobicy", keyword: "stage", location: "Morocco", distinct: 0, seen: 6, added: 0, existing: 0, filtered: 6, rejections: { contract: 6 } },
+      { source: "jobicy", keyword: "Backend Intern", location: "Worldwide remote", distinct: 0, seen: 6, added: 0, existing: 0, filtered: 6, rejections: { contract: 6 } },
+      { source: "nuitee", keyword: "stage", location: "Morocco", distinct: 0, seen: 0, added: 0, existing: 0, filtered: 0, error: "Source unavailable" },
+    ],
+  }, { id: 41, started: "2026-12-20T10:00:00Z", status: "completed", current: null, config, reports: [] }]
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("Denied")).mockResolvedValue(undefined)
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+  const requests: string[] = []
+  vi.stubGlobal("fetch", async (url: string) => {
+    requests.push(url)
+    if (url.endsWith("/config")) return Response.json({
+      defaults: config, previous: null, sources: { jobicy: "Jobicy", nuitee: "Nuitée", alten: "ALTEN" },
+      locations: [], keywords: [], skills: [],
+    })
+    if (url.includes("/searches?")) return Response.json(history)
+    if (url.includes("/jobs?")) return Response.json({items: [], total: 0})
+    return Response.json(url.endsWith("/sources") ? {} : [])
+  })
+  try {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+    const pageButton = await screen.findByRole("button", { name: "Copy history page" })
+    await waitFor(() => expect((pageButton as HTMLButtonElement).disabled).toBe(false))
+    const historyEntry = screen.getByText("partial").closest("details")!
+    fireEvent.click(historyEntry.querySelector("summary")!)
+    const before = requests.length
+    const single = Array.from(historyEntry.querySelectorAll("button")).find(b => b.textContent === "Copy report")!
+    fireEvent.click(single)
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Could not copy. Check your browser clipboard permissions and try again.")
+    fireEvent.click(single)
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText("Copied")).toBeDefined()
+    const report = writeText.mock.calls[1][0]
+    expect(report).toContain("JobAgent discovery run #42")
+    expect(report).toContain("Queries: 3/12")
+    expect(report).toContain("minimum duration: 4 months")
+    expect(report).toContain("12 contract mismatch")
+    expect(report).toContain("Backend Intern · Worldwide remote · 6 examined")
+    expect(report).toContain("Error: Source unavailable")
+    expect(report).toContain("alten: No completed queries")
+    expect(report).not.toContain("run #41")
+    expect(historyEntry.querySelector("details")?.open).toBe(false)
+    fireEvent.click(pageButton)
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(3))
+    expect(writeText.mock.calls[2][0]).toContain("run #42")
+    expect(writeText.mock.calls[2][0]).toContain("run #41")
+    expect(requests.length).toBe(before)
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original)
+    else Reflect.deleteProperty(navigator, "clipboard")
+  }
+})
