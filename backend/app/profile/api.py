@@ -1,7 +1,6 @@
 import asyncio
 import json
 from hmac import compare_digest, digest
-import secrets
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote
@@ -12,6 +11,7 @@ from fastapi.security import APIKeyHeader
 from sqlalchemy.orm import Session
 
 from app.profile import localization as wording, store
+from app.profile.session import SESSION_COOKIE, SESSION_TTL
 from app.profile.reference import Comparison, compare
 from app.profile.imports import PDF_LIMIT, github_candidates, pdf_candidates
 from app.profile.markdown import MARKDOWN_LIMIT, markdown_document, parse_markdown
@@ -29,14 +29,14 @@ router = APIRouter(
 
 @router.post("/unlock", status_code=204)
 def unlock(request: Request, response: Response):
-    response.set_cookie("jobagent_profile", request.app.state.browser_session,
-                        httponly=True, samesite="strict", path="/api/profile")
+    response.set_cookie(SESSION_COOKIE, request.app.state.browser_session.issue(),
+                        max_age=SESSION_TTL, httponly=True, samesite="strict", path="/api/profile")
 
 
 @router.post("/lock", status_code=204)
 def lock(request: Request, response: Response):
-    request.app.state.browser_session = secrets.token_urlsafe(32)
-    response.delete_cookie("jobagent_profile", path="/api/profile")
+    request.app.state.browser_session.revoke()
+    response.delete_cookie(SESSION_COOKIE, path="/api/profile", httponly=True, samesite="strict")
 
 
 @router.get("")
@@ -257,7 +257,7 @@ async def suggest(key: int, request: Request) -> Suggestion:
 
 def rejection_token(data: Approve, request: Request) -> str:
     message = f"profile-rejection:{data.revision}:" + ",".join(map(str, data.ids))
-    return digest(request.app.state.browser_session.encode(), message.encode(), "sha256").hex()
+    return digest(request.app.state.browser_session.preview_secret.encode(), message.encode(), "sha256").hex()
 
 
 @router.post("/proposals/reject/preview")

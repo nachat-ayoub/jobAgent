@@ -59,7 +59,7 @@ export function Profile() {
       await profileRequest("/unlock",{method:"POST",headers:{"X-JobAgent-Key":key.trim()},body:""})
       setKey("")
     },"Profile unlocked")}}>
-      <LockKeyhole/><h2>Unlock your local profile</h2><p>Read <code>data/profile.key</code> in your project directory and paste the key below. A custom data directory holds its own key.</p>
+      <LockKeyhole/><h2>Unlock your local profile</h2><p>Read <code>data/profile.key</code> in your project directory and paste the key below. A custom data directory holds its own key.</p><p>On this browser, the profile stays unlocked for 7 days, including server restarts. Use Lock profile when finished on a shared computer.</p>
       <label>Local access key<Input type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)}/></label>
       {error && <p role="alert">{error}</p>}<Button className="primary" disabled={busy}>Unlock profile</Button>
     </form></Card>
