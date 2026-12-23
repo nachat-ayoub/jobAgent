@@ -1,4 +1,4 @@
-"""Owner-approved isolated Codex CLI setup; never invokes inference or login."""
+"""Owner-approved Codex CLI setup/update; never invokes inference or login."""
 import asyncio
 import json
 import os
@@ -83,7 +83,7 @@ class NodeTools:
 
 
 def supported_node(version):
-    return bool(version and int(version.split(".")[0]) >= 24)
+    return bool(version and int(version.split(".")[0]) >= 16)
 
 
 def login_command(provider):
@@ -102,6 +102,43 @@ def login_command(provider):
         f"  {binary} login status\n"
         ")"
     )
+
+
+def npm_update_target(provider, version):
+    """Identify the actual user-owned npm global package behind the selected CLI.
+
+    Do not infer install method from the presence of npm alone. If a binary was
+    installed another way, offer its official terminal instructions instead.
+    """
+    if not provider.binary or not version:
+        return None
+    try:
+        binary = Path(provider.binary)
+        if binary.name != "codex" or binary.parent.name != "bin":
+            return None
+        prefix = binary.parent.parent.resolve(strict=True)
+        package = prefix / "lib/node_modules/@openai/codex"
+        expected = package / "bin/codex.js"
+        if binary.resolve(strict=True) != expected.resolve(strict=True):
+            return None
+        if not expected.resolve(strict=True).is_relative_to(package.resolve(strict=True)):
+            return None
+        for directory in (prefix, prefix / "bin", prefix / "lib", prefix / "lib/node_modules",
+                          prefix / "lib/node_modules/@openai", package):
+            info = directory.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                return None
+        metadata = package / "package.json"
+        meta_info = metadata.lstat()
+        if (not stat.S_ISREG(meta_info.st_mode) or meta_info.st_uid != os.getuid()
+                or meta_info.st_mode & 0o022 or meta_info.st_size > 65536):
+            return None
+        values = json.loads(metadata.read_bytes())
+        if values.get("name") != "@openai/codex" or values.get("version") != version:
+            return None
+        return prefix
+    except (OSError, RuntimeError, ValueError, AttributeError):
+        return None
 
 
 async def inspect_provider(provider, tools, *, refresh=False):
@@ -130,15 +167,21 @@ async def inspect_provider(provider, tools, *, refresh=False):
         provider.ready = False
     node, npm, _ = tools
     managed_exists = provider.managed_prefix.exists() or provider.managed_prefix.is_symlink()
-    blocker = ("supported" if connection not in {"missing", "unsupported", "unreadable"} else
+    blocker = ("existing_cli" if connection in {"unsupported", "unreadable"} else
+               "supported" if connection != "missing" else
                "custom_override" if provider.custom_override else "managed_exists" if managed_exists else
                "node" if not supported_node(node) else "npm" if not npm else None)
+    target = npm_update_target(provider, version)
+    update_blocker = ("not_npm" if target is None else "node" if not supported_node(node)
+                      else "npm" if not npm else None)
     return {
         "connection": connection, "installed_version": version, "supported_version": VERSION,
         "node_version": node, "npm_version": npm, "requires_node": not supported_node(node),
         "custom_override": provider.custom_override,
         "can_install": blocker is None, "install_blocker": blocker,
-        "managed_exists": managed_exists,
+        "managed_exists": managed_exists, "cli_path": provider.binary,
+        "can_update_existing": update_blocker is None,
+        "update_blocker": update_blocker,
         "login_command": login_command(provider) if version == VERSION else None,
     }
 
@@ -182,10 +225,13 @@ async def install_npm(npm, stage):
     # Staging is an empty owner-only directory, never the owner's project or
     # normal npm configuration. Only the exact allowlisted package is requested.
     cache = stage / ".download-cache"
+    user_config, global_config = stage / ".npm-userconfig", stage / ".npm-globalconfig"
+    user_config.touch(mode=0o600)
+    global_config.touch(mode=0o600)
     args = [npm, "install", "--prefix", str(stage), "--registry", REGISTRY,
             "--global=false", "--no-audit", "--no-fund", "--ignore-scripts", "--include=optional", "--save-exact",
             "--fetch-retries=0", "--fetch-timeout=120000",
-            "--cache", str(cache), "--userconfig", "/dev/null", "--globalconfig", "/dev/null",
+            "--cache", str(cache), "--userconfig", str(user_config), "--globalconfig", str(global_config),
             "@openai/codex@" + VERSION]
     env = tool_env(stage) | {"NPM_CONFIG_UPDATE_NOTIFIER": "false"}
     proc = await asyncio.create_subprocess_exec(
@@ -206,6 +252,41 @@ async def install_npm(npm, stage):
             await proc.wait()
     if cache.exists():
         shutil.rmtree(cache)
+    user_config.unlink(missing_ok=True)
+    global_config.unlink(missing_ok=True)
+
+
+async def update_global_npm(npm, prefix, version):
+    # Use only the resolved, owner-controlled prefix of the detected package,
+    # with a fixed registry, package, version, and no user npm configuration.
+    if not VERSION_PATTERN.fullmatch(version):
+        raise SetupError("Invalid Codex release version.")
+    with tempfile.TemporaryDirectory(prefix="jobagent-codex-update-") as tmp:
+        stage = Path(tmp)
+        user_config, global_config = stage / "user.npmrc", stage / "global.npmrc"
+        user_config.touch(mode=0o600)
+        global_config.touch(mode=0o600)
+        args = [npm, "install", "--global", "--prefix", str(prefix), "--registry", REGISTRY,
+                "--no-audit", "--no-fund", "--ignore-scripts", "--include=optional",
+                "--fetch-retries=0", "--fetch-timeout=120000",
+                "--cache", str(stage / "cache"), "--userconfig", str(user_config),
+                "--globalconfig", str(global_config), "@openai/codex@" + version]
+        proc = await asyncio.create_subprocess_exec(
+            *args, cwd=stage, env=tool_env(stage) | {"NPM_CONFIG_UPDATE_NOTIFIER": "false"},
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+        )
+        try:
+            async with asyncio.timeout(INSTALL_TIMEOUT):
+                if await proc.wait():
+                    raise SetupError("npm could not update the existing Codex CLI. Check the installation in your terminal.")
+        finally:
+            if proc.returncode is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                await proc.wait()
 
 
 class CodexSetup:
@@ -234,7 +315,8 @@ class CodexSetup:
                 snapshot = await inspect_provider(provider, tools, refresh=True)
                 if not snapshot["can_install"]:
                     reason = {
-                        "node": "Node.js 24 or later is required on the JobAgent service PATH.",
+                        "node": "Node.js 16 or later is required by the Codex npm package.",
+                        "existing_cli": "An existing Codex CLI was detected. Update that installation instead.",
                         "npm": "npm is not available on the JobAgent service PATH.",
                         "custom_override": "An owner-configured CLI path is active and will not be changed.",
                         "managed_exists": "The dedicated release directory already exists. No files were replaced.",
@@ -282,6 +364,52 @@ class CodexSetup:
             raise
         finally:
             self.finished = time.monotonic()
+
+    async def update_existing(self, provider, cv_lock, version):
+        try:
+            async with cv_lock, provider.lock:
+                self.stage = "Checking the existing Codex CLI"
+                tools = await self.tools.inspect(fresh=True)
+                snapshot = await inspect_provider(provider, tools, refresh=True)
+                installed = snapshot["installed_version"]
+                prefix = npm_update_target(provider, installed)
+                if not snapshot["can_update_existing"] or prefix is None or not tools[2]:
+                    raise SetupError("This is not a verified user-owned npm global Codex installation. Use its original installer in your terminal.")
+                if not installed or not newer(version, installed):
+                    raise SetupError("The requested version is not newer than the installed Codex CLI.")
+                if version != VERSION and version != await registry_latest():
+                    raise SetupError("The stable Codex release changed. Check for updates and confirm again.")
+                # Recheck the executable and exact prefix after the registry request.
+                provider.refresh_binary()
+                if npm_update_target(provider, installed) != prefix:
+                    raise SetupError("The detected installation changed. Refresh status.")
+                self.stage = "Updating your existing Codex CLI"
+                await update_global_npm(tools[2], prefix, version)
+                self.stage = "Verifying Codex CLI version"
+                provider.refresh_binary()
+                if (await local_version(provider.binary, r"codex-cli (\d{1,4}\.\d{1,4}\.\d{1,4})") != version
+                        or npm_update_target(provider, version) != prefix):
+                    raise SetupError("The updated version or path could not be verified. Check codex --version in your terminal.")
+                provider.checked = 0
+                provider.ready = False
+                self.stage = "Codex CLI update complete"
+        except SetupError as exc:
+            self.error = str(exc)
+            self.stage = "Codex CLI update failed"
+        except (OSError, RuntimeError, TimeoutError, Unavailable):
+            self.error = "Could not safely update the detected Codex CLI. Check your terminal and retry."
+            self.stage = "Codex CLI update failed"
+        except asyncio.CancelledError:
+            self.stage = "Codex CLI update interrupted"
+            raise
+        finally:
+            self.finished = time.monotonic()
+
+    def start_update(self, provider, cv_lock, version):
+        self.started = time.monotonic()
+        self.finished = self.error = None
+        self.stage = "Preparing Codex CLI update"
+        self.task = asyncio.create_task(self.update_existing(provider, cv_lock, version))
 
     def start(self, provider, cv_lock):
         self.started = time.monotonic()
@@ -332,4 +460,15 @@ async def confirm_install(body: ConfirmInstall, request: Request):
     if state.codex_setup.running or state.cv_lock.locked() or state.provider.lock.locked():
         raise HTTPException(409, "Wait for the current CV or setup operation to finish.")
     state.codex_setup.start(state.provider, state.cv_lock)
+    return state.codex_setup.progress()
+
+
+@router.post("/update", status_code=202)
+async def confirm_update(body: ConfirmInstall, request: Request):
+    state = request.app.state
+    if not body.confirm or not VERSION_PATTERN.fullmatch(body.version):
+        raise HTTPException(422, "Confirm an exact stable Codex CLI update version.")
+    if state.codex_setup.running or state.cv_lock.locked() or state.provider.lock.locked():
+        raise HTTPException(409, "Wait for the current CV or setup operation to finish.")
+    state.codex_setup.start_update(state.provider, state.cv_lock, body.version)
     return state.codex_setup.progress()

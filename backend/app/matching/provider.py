@@ -185,8 +185,14 @@ class Codex:
                     and Path(self.explicit_binary) != self.managed_binary)
 
     def resolve_binary(self):
-        if self.custom_override:
-            return shutil.which(self.explicit_binary)
+        if self.explicit_binary:
+            configured = shutil.which(self.explicit_binary)
+            if configured or self.custom_override:
+                return configured
+        # Prefer the owner's real installed CLI. Keep legacy isolated installs
+        # as a fallback when the normal CLI is absent, never as a hidden update.
+        if candidate := shutil.which("codex"):
+            return candidate
         try:
             private(self.install_root, directory=True)
             private(self.managed_prefix, directory=True)
@@ -196,9 +202,7 @@ class Codex:
                     return candidate
         except (OSError, RuntimeError):
             pass
-        if self.explicit_binary:
-            return shutil.which(self.explicit_binary)
-        return shutil.which("codex") or shutil.which(str(self.legacy_binary))
+        return shutil.which(str(self.legacy_binary))
 
     def refresh_binary(self):
         binary = self.resolve_binary()

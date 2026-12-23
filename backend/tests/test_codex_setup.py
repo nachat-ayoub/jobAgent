@@ -118,22 +118,17 @@ def test_login_status_and_insecure_auth_never_read_credentials(client, tmp_path,
     assert any(arg[1:] == ["login", "status"] for arg in probes)
 
 
-def test_failed_install_keeps_old_cli_and_no_partial_prefix(client, tmp_path, monkeypatch):
+def test_existing_cli_is_not_replaced_by_isolated_installer(client, tmp_path, monkeypatch):
     provider, bin_dir, _ = synthetic_setup(client, tmp_path, monkeypatch, "0.178.0")
     status = client.get(BASE + "/setup").json()
-    assert status["connection"] == "unsupported" and status["can_install"]
-
-    async def failure(npm, stage):
-        (stage / "partial").write_text("incomplete")
-        raise setup.SetupError("Synthetic package failed")
-
-    monkeypatch.setattr(setup, "install_npm", failure)
+    assert status["connection"] == "unsupported" and not status["can_install"]
+    async def forbidden(*args):
+        pytest.fail("Must not install a second copy")
+    monkeypatch.setattr(setup, "install_npm", forbidden)
     client.post(BASE + "/install", json={"confirm": True, "version": VERSION}).raise_for_status()
-    status = completed(client)
-    assert status["install_error"] == "Synthetic package failed"
+    assert completed(client)["stage"] == "Installation failed"
     assert provider.binary == str(bin_dir / "codex")
     assert (bin_dir / "codex").read_text() == "fake" and not provider.managed_prefix.exists()
-    assert not list(provider.install_root.glob("staging-*"))
 
 
 def test_custom_override_and_legacy_path(client, tmp_path, monkeypatch):
@@ -143,7 +138,7 @@ def test_custom_override_and_legacy_path(client, tmp_path, monkeypatch):
     assert client.get(BASE + "/setup").json()["can_install"] is False
     provider.explicit_binary = str(provider.legacy_binary)
     assert not provider.custom_override
-    assert client.get(BASE + "/setup").json()["can_install"]
+    assert not client.get(BASE + "/setup").json()["can_install"]
 
 
 def test_working_path_cli_takes_precedence_over_unconfigured_legacy_path(client, tmp_path, monkeypatch):
@@ -188,6 +183,7 @@ def test_npm_command_sanitized_fixed_and_no_shell(tmp_path, monkeypatch):
     assert args[:4] == ("/usr/bin/npm", "install", "--prefix", str(tmp_path))
     assert "--ignore-scripts" in args and "--include=optional" in args and args[-1] == "@openai/codex@" + VERSION
     assert setup.REGISTRY in args and kw["cwd"] == tmp_path
+    assert args[args.index("--userconfig")+1] != args[args.index("--globalconfig")+1]
     assert "NPM_TOKEN" not in kw["env"] and "OPENAI_API_KEY" not in kw["env"]
     assert kw["stdout"] == asyncio.subprocess.DEVNULL and kw["stderr"] == asyncio.subprocess.DEVNULL
 
@@ -231,35 +227,85 @@ def test_install_rechecks_node_tools_even_after_cached_ready_status(client, tmp_
     assert result["stage"] == "Installation failed" and not called
     assert not provider.install_root.exists()
 
-def test_unsupported_older_cli_reports_node_blocker_without_installing(client, tmp_path, monkeypatch):
-    provider, _, probes = synthetic_setup(client, tmp_path, monkeypatch,
-                                         "0.173.0", "20.20.2", "10.8.2")
+def test_older_cli_node_20_can_use_normal_update_instructions(client, tmp_path, monkeypatch):
+    provider, _, probes = synthetic_setup(client, tmp_path, monkeypatch, "0.173.0", "20.20.2", "10.8.2")
     status = client.get(BASE + "/setup").raise_for_status().json()
     assert status["installed_version"] == "0.173.0" and status["supported_version"] == VERSION
-    assert status["node_version"] == "20.20.2" and status["npm_version"] == "10.8.2"
+    assert status["node_version"] == "20.20.2" and not status["requires_node"]
     assert status["connection"] == "unsupported" and not status["can_install"]
-    assert status["install_blocker"] == "node"
+    assert status["install_blocker"] == "existing_cli" and status["update_blocker"] == "not_npm"
     assert not provider.install_root.exists()
     assert all(arg[1:] == ["--version"] for arg in probes)
 
 
-def test_supported_update_is_dedicated_and_original_cli_untouched(client, tmp_path, monkeypatch):
-    provider, bin_dir, probes = synthetic_setup(client, tmp_path, monkeypatch, "0.173.0")
+def test_updates_same_global_npm_cli_after_confirmation(client, tmp_path, monkeypatch):
+    provider, bin_dir, _ = synthetic_setup(client, tmp_path, monkeypatch, "0.173.0", "20.20.2", "10.8.2")
+    prefix = tmp_path / "npm-global"
+    package = prefix / "lib/node_modules/@openai/codex"
+    executable = package / "bin/codex.js"
+    executable.parent.mkdir(parents=True)
+    executable.write_text("synthetic wrapper")
+    executable.chmod(0o700)
+    metadata = package / "package.json"
+    metadata.write_text(json.dumps({"name":"@openai/codex", "version":"0.173.0"}))
+    (prefix / "bin").mkdir()
+    actual = prefix / "bin/codex"
+    actual.symlink_to(executable)
+    monkeypatch.setenv("PATH", str(prefix / "bin") + ":" + str(bin_dir))
+    installed = ["0.173.0"]
+    calls = []
+
+    async def fake_run(args, cwd, env, **kw):
+        name = Path(args[0]).name
+        assert args[1:] == ["--version"]
+        return {"node":b"v20.20.2","npm":b"10.8.2","codex":f"codex-cli {installed[0]}".encode()}[name]
+
+    async def latest():
+        return "0.180.0"
+
+    async def fake_update(npm, destination, version):
+        calls.append((npm,destination,version))
+        installed[0] = version
+        metadata.write_text(json.dumps({"name":"@openai/codex", "version":version}))
+
+    monkeypatch.setattr(setup, "run", fake_run)
+    monkeypatch.setattr(setup, "registry_latest", latest)
+    monkeypatch.setattr(setup, "update_global_npm", fake_update)
     status = client.get(BASE + "/setup").raise_for_status().json()
-    assert status["can_install"] and status["install_blocker"] is None
-    installed=[]
-    async def fake_install(npm, stage):
-        installed.append(npm)
-        binary = stage / "node_modules" / ".bin" / "codex"
-        binary.parent.mkdir(parents=True)
-        binary.write_text("synthetic")
-        binary.chmod(0o700)
-    monkeypatch.setattr(setup, "install_npm", fake_install)
-    assert client.post(BASE + "/install", json={"confirm": False, "version": VERSION}).status_code == 422
-    assert not installed
-    client.post(BASE + "/install", json={"confirm": True, "version": VERSION}).raise_for_status()
-    result = completed(client)
-    assert result["installed_version"] == VERSION and result["install_blocker"] == "supported"
-    assert provider.binary == str(provider.managed_binary)
-    assert (bin_dir / "codex").read_text() == "fake" and len(installed) == 1
-    assert all(arg[1:] == ["--version"] for arg in probes)
+    assert status["can_update_existing"] and status["cli_path"] == str(actual)
+    assert client.post(BASE+"/update", json={"confirm":False,"version":"0.180.0"}).status_code==422
+    assert not calls
+    client.post(BASE+"/update", json={"confirm":True,"version":"0.180.0"}).raise_for_status()
+    result=completed(client)
+    assert calls == [(str(bin_dir/"npm"),prefix,"0.180.0")]
+    assert result["installed_version"]=="0.180.0" and result["connection"]=="unsupported"
+    assert provider.binary==str(actual) and not provider.install_root.exists()
+    assert result["stage"]=="Codex CLI update complete"
+
+
+def test_unknown_install_method_never_runs_an_update(client, tmp_path, monkeypatch):
+    provider, _, _ = synthetic_setup(client, tmp_path, monkeypatch, "0.173.0")
+    assert not client.get(BASE+"/setup").json()["can_update_existing"]
+    async def forbidden(*args):
+        pytest.fail("Unverified installation must not be updated")
+    monkeypatch.setattr(setup, "update_global_npm", forbidden)
+    client.post(BASE+"/update", json={"confirm":True,"version":VERSION}).raise_for_status()
+    assert completed(client)["stage"]=="Codex CLI update failed"
+    assert not provider.install_root.exists()
+
+
+def test_global_update_command_uses_exact_prefix_and_no_inherited_auth(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY","dummy")
+    captured=[]
+    class Process:
+        returncode=0
+        async def wait(self): return 0
+    async def create(*args,**kwargs):
+        captured.append((args,kwargs)); return Process()
+    monkeypatch.setattr(asyncio,"create_subprocess_exec",create)
+    asyncio.run(setup.update_global_npm("/fake/npm",tmp_path,"0.180.0"))
+    args,kw=captured[0]
+    assert args[:5]==("/fake/npm","install","--global","--prefix",str(tmp_path))
+    assert args[-1]=="@openai/codex@0.180.0" and "--ignore-scripts" in args
+    assert "OPENAI_API_KEY" not in kw["env"]
+    assert args[args.index("--userconfig")+1] != args[args.index("--globalconfig")+1]
