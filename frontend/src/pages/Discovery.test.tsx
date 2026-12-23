@@ -330,3 +330,39 @@ it("copies full discovery reports without expanding sources and supports retry a
     else Reflect.deleteProperty(navigator, "clipboard")
   }
 })
+
+it("shows source permission separately from independent owner controls", async () => {
+  const posts: [string, unknown][] = []
+  const status = {
+    checked: null, error: null, available: 0, mode: "disabled", allowed: false, configured: false,
+    website: "https://www.example.com/jobs", geography: "Morocco",
+  }
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (options.method === "POST") {
+      posts.push([url, JSON.parse(String(options.body))])
+      return Response.json({ source: "linkedin", mode: "paused" })
+    }
+    if (url.endsWith("/config")) return Response.json({
+      defaults: { keyword: "backend", location: "Morocco", kind: "internship", days: 30, months: 0,
+        skill: "", limit: 10, sources: ["jobicy"] },
+      previous: null, keywords: [], locations: [], skills: [],
+      sources: { jobicy: "Jobicy", linkedin: "LinkedIn", indeed: "Indeed" },
+    })
+    if (url.endsWith("/sources")) return Response.json({
+      linkedin: { ...status, access: "license_required", setup: "Authorization required before search." },
+      indeed: { ...status, access: "manual_only", detail: "Manual links only." },
+      jobicy: { available: 0, checked: null, error: null, mode: "active" },
+    })
+    if (url.includes("/jobs?")) return Response.json({ items: [], total: 0 })
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
+  expect(await screen.findByText("Manual / native alerts only")).toBeTruthy()
+  expect(screen.getByText("Authorization required")).toBeTruthy()
+  expect((screen.getByRole("checkbox", {name:"LinkedIn"}) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByRole("checkbox", {name:"Indeed"}) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByRole("checkbox", {name:"Jobicy"}) as HTMLInputElement).checked).toBe(true)
+  fireEvent.change(screen.getByLabelText("LinkedIn status"), {target: {value: "paused"}})
+  await waitFor(() => expect(posts).toEqual([[expect.stringContaining("/sources/linkedin/mode"), {mode:"paused"}]]))
+})
