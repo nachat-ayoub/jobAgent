@@ -475,3 +475,34 @@ it("offers direct, accessible opportunity actions in both results layouts", asyn
     ["/api/profile/discovery/jobs/7/analyze", {}],
   ]))
 })
+
+it("separates opt-in provisional discovery leads from active matches", async () => {
+  const requests: unknown[] = []
+  const defaults = { keyword: "backend", location: "Worldwide remote", kind: "internship",
+    days: 7, months: 0, minimum_months: 4, skill: "", limit: 10, sources: ["alten"] }
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    if (opts.method === "POST") { requests.push(JSON.parse(String(opts.body))); return Response.json({ id: 1 }) }
+    if (url.endsWith("/config")) return Response.json({ defaults, previous: null, locations: [], keywords: [],
+      skills: [], sources: { alten: "Alten" } })
+    if (url.includes("/jobs?")) {
+      const review = url.includes("relevance=eligibility_review")
+      return Response.json({ total: 1, items: [{ id: review ? 2 : 1, title: review ? "Provisional internship" : "Confirmed internship",
+        company: "Synthetic", state: "discovered", freshness: "recent", published: "2026-12-01", source: "alten",
+        location: "Remote", relevance: "relevant", priority: 4, skills: [], match_score: review ? null : 80,
+        ...(review ? { eligibility_review: { reasons: ["unknown_remote", "unknown_duration"] } } : {}) }] })
+    }
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+  expect(await screen.findByRole("link", { name: "Confirmed internship" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Configure search" }))
+  fireEvent.click(screen.getByLabelText("Include unknown or conflicting duration for eligibility review"))
+  fireEvent.click(screen.getByLabelText("Include remote roles with unverified worldwide eligibility for review"))
+  fireEvent.click(screen.getByRole("button", { name: "Search now" }))
+  await waitFor(() => expect(requests).toContainEqual(expect.objectContaining({ allow_unknown_duration: true, allow_unknown_remote: true })))
+  fireEvent.click(screen.getByRole("button", { name: "Eligibility review" }))
+  expect(await screen.findByRole("link", { name: "Provisional internship" })).toBeTruthy()
+  expect(screen.queryByRole("link", { name: "Confirmed internship" })).toBeNull()
+  expect(screen.getByText("Not confirmed")).toBeTruthy()
+  expect(screen.getByTitle("Worldwide eligibility unverified · Internship duration unverified")).toBeTruthy()
+})

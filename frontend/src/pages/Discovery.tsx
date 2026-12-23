@@ -87,6 +87,7 @@ export function JobDetails({ id }: { id: string }) {
   return (
     <div className="profile discovery job-details">
       <Link className="back-link" to="/discovery"><ChevronLeft size={16} aria-hidden="true" /> Internship discovery</Link>
+      {job.eligibility_review && <Card className="panel"><Badge tone="warning">Eligibility review</Badge><p>{eligibilityReasons(job)}. Confirm the criteria against the employer posting and update the evidence below. This opportunity is not a confirmed match.</p></Card>}
       <Card className="panel job-hero">
         <div className="job-hero-content">
           <CompanyMark name={job.company} />
@@ -447,8 +448,11 @@ function SearchForm({
               onChange={e => update("minimum_months", Number(e.target.value))} />
           </label>
           <label><input type="checkbox" checked={form.allow_unknown_duration ?? false}
-            onChange={e => update("allow_unknown_duration", e.target.checked)} /> Allow unknown duration when minimum is set</label>
+            onChange={e => update("allow_unknown_duration", e.target.checked)} /> Include unknown or conflicting duration for eligibility review</label>
         </div>}
+        <label><input type="checkbox" checked={form.allow_unknown_remote ?? false}
+          onChange={e => update("allow_unknown_remote", e.target.checked)} /> Include remote roles with unverified worldwide eligibility for review</label>
+        <p className="text-muted-foreground text-sm">Provisional listings are saved in Eligibility review, not confirmed matches. Explicitly restricted or too-short listings remain excluded.</p>
         <div className="query-chips">
           <div className="toolbar" aria-label="Selected keywords">{terms.map((term, index) => <Button key={index} type="button" className="chip" onClick={() => setKeywords(terms.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove keyword ${term}`}>{term}<X size={12} aria-hidden="true" /></Button>)}</div>
           <div className="toolbar" aria-label="Selected locations">{places.map((place, index) => <Button key={index} type="button" className="chip" onClick={() => setLocations(places.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove location ${place}`}>{place}<X size={12} aria-hidden="true" /></Button>)}</div>
@@ -636,6 +640,9 @@ const rejectionLabels: Record<string, string> = {
   contract: "contract mismatch",
   location: "outside selected geography",
   unknown_location: "location unavailable",
+  unknown_remote: "worldwide eligibility unavailable",
+  unknown_duration: "duration unavailable",
+  duration_conflict: "conflicting duration",
   stale: "stale listings",
   unavailable_details: "listing closed during retrieval",
   unknown_date: "publication date unavailable",
@@ -676,7 +683,7 @@ function formatRunReport(run: Run) {
     `Queries: ${completedQueries(run)}/${plannedQueries(run)}`,
     `Keywords: ${(cfg.keywords ?? [cfg.keyword || "All keywords"]).join(" · ")}`,
     `Locations: ${(cfg.locations ?? [cfg.location || "All locations"]).join(" · ")}`,
-    `Contract: ${cfg.kind}; maximum age: ${cfg.days || "any"} days; exact duration: ${cfg.months || "any"} months; minimum duration: ${cfg.minimum_months ?? 0} months; allow unknown duration: ${cfg.allow_unknown_duration ? "yes" : "no"}`,
+    `Contract: ${cfg.kind}; maximum age: ${cfg.days || "any"} days; exact duration: ${cfg.months || "any"} months; minimum duration: ${cfg.minimum_months ?? 0} months; allow unknown duration: ${cfg.allow_unknown_duration ? "yes" : "no"}; allow unknown worldwide eligibility: ${cfg.allow_unknown_remote ? "yes" : "no"}`,
     `Required skill: ${cfg.skill || "none"}; match limit per query/source: ${cfg.limit}`,
     `Sources: ${cfg.sources.join(", ")}`,
     ...(run.current ? [`Current query: ${run.current}`] : []),
@@ -861,7 +868,19 @@ function SearchProgress({ run, sources, action, stale }: {
   </Card>
 }
 
+function eligibilityReasons(job: Listing) {
+  const labels: Record<string, string> = {
+    unknown_duration: "Internship duration unverified",
+    duration_conflict: "Conflicting duration evidence",
+    duration_incompatible: "Duration does not meet search criteria",
+    unknown_remote: "Worldwide eligibility unverified",
+    remote_restricted: "Remote location is restricted",
+  }
+  return job.eligibility_review?.reasons.map(reason => labels[reason] ?? reason).join(" · ")
+}
+
 function ListingStatus({ job }: { job: Listing }) {
+  if (job.eligibility_review) return <span title={eligibilityReasons(job)}><Badge tone="warning">Eligibility review</Badge></span>
   return <Badge tone={job.freshness === "unknown" || job.freshness === "stale" || job.availability === "closed" ? "warning" :
     job.state === "shortlisted" ? "success" : "neutral"}>{
       job.availability === "closed" || job.availability === "potentially_stale" ? availabilityLabels[job.availability] :
@@ -872,6 +891,7 @@ function ListingStatus({ job }: { job: Listing }) {
 }
 
 function MatchBadge({ job }: { job: Listing }) {
+  if (job.eligibility_review) return <Badge tone="warning">Not confirmed</Badge>
   return <Badge tone={job.match_score == null ? "neutral" : "info"}>{
     job.match_score == null ? (job.analysis_state === "current" ? "Insufficient evidence" :
       job.analysis_state === "stale" ? "Needs refresh" : "Pending analysis") : job.match_score + "/100"
@@ -1000,7 +1020,7 @@ export function Discovery() {
     },
     onSettled: () => cache.invalidateQueries({ queryKey: ["discovery"] }),
   })
-  const shortlist = results.data?.items.filter((j) => j.state === "shortlisted") ?? []
+  const shortlist = results.data?.items.filter((j) => j.state === "shortlisted" && !j.eligibility_review) ?? []
   const cancel = useAction()
   if (settings.error)
     return (
@@ -1040,6 +1060,11 @@ export function Discovery() {
         )}
         {batch.error && <Failure error={batch.error} />}
         {batch.isSuccess && <p>Analyzed {batch.data} shortlisted opportunities.</p>}
+        <div className="toolbar" aria-label="Eligibility result lane">
+          <Button variant={filters.relevance === "useful" ? "default" : "outline"} aria-pressed={filters.relevance === "useful"} onClick={() => filter("relevance", "useful")}>Active opportunities</Button>
+          <Button variant={filters.relevance === "eligibility_review" ? "default" : "outline"} aria-pressed={filters.relevance === "eligibility_review"} onClick={() => filter("relevance", "eligibility_review")}>Eligibility review</Button>
+        </div>
+        {filters.relevance === "eligibility_review" && <p>These listings need duration or remote eligibility verified before they can become confirmed matches.</p>}
         <div className="discovery-fields results-filters">
           <label>
             Title or company
@@ -1075,6 +1100,7 @@ export function Discovery() {
               <NativeSelectOption value="potential">Related technical</NativeSelectOption>
               <NativeSelectOption value="transition">Career transition</NativeSelectOption>
               <NativeSelectOption value="uncertain">Needs more information</NativeSelectOption>
+              <NativeSelectOption value="eligibility_review">Eligibility review (provisional)</NativeSelectOption>
               <NativeSelectOption value="irrelevant">Irrelevant</NativeSelectOption>
               <NativeSelectOption value="not_internship">Not an internship</NativeSelectOption>
             </NativeSelect>

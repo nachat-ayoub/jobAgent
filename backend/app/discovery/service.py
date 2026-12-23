@@ -109,6 +109,20 @@ def store_job(db, source, fields):
     old = db.scalar(select(Job).where(or_(*keys)).order_by(Job.id).limit(1))
     closed = explicit_closure(fields["description"])
     if old:
+        if fields.get("eligibility_review"):
+            # A weaker later query cannot clear previously unresolved criteria.
+            prior = old.eligibility_review or {}
+            new = fields["eligibility_review"]
+            old.eligibility_review = {
+                **prior, **new,
+                "worldwide": prior.get("worldwide", False) or new.get("worldwide", False),
+                "minimum_months": max(prior.get("minimum_months", 0), new.get("minimum_months", 0)),
+                "exact_months": prior.get("exact_months", 0) or new.get("exact_months", 0),
+                "reasons": sorted(set(prior.get("reasons", []) + new["reasons"])),
+            }
+            old.match_score = None
+            if old.analysis_version:
+                old.analysis_stale_reason = "Eligibility needs review"
         if source == "jobicy" and old.source == source:
             old.provider_status = fields.get("provider_status")
             old.provider_expires_at = fields.get("provider_expires_at")
@@ -230,7 +244,7 @@ def record_batch(db, run, source, cfg, response, skills, found):
                 found.add(job.id)
                 report["distinct"] += 1
                 if source == jooble.SOURCE:
-                    bucket = "relevant" if job.priority >= 4 else "potential"
+                    bucket = "review" if job.eligibility_review else "relevant" if job.priority >= 4 else "potential"
                     report[bucket] = report.get(bucket, 0) + 1
                     if job.description_is_snippet or not job.description:
                         report["incomplete"] = report.get("incomplete", 0) + 1

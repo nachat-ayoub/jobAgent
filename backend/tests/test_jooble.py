@@ -112,7 +112,7 @@ def test_quota_shared_by_test_and_discovery_and_resumes_next_utc_day(client, cre
     stamp[0] += 61
     started = client.post(BASE + "/searches", json={
         "sources": ["jooble"], "locations": ["Morocco", "Casablanca", "France"],
-        "keywords": ["Stage PFE", "Stage PFE informatique"], "months": 6,
+        "keywords": ["Stage PFE", "Stage PFE informatique"], "months": 6, "allow_unknown_duration": True,
     }).raise_for_status().json()["id"]
     run = finish(client)
     assert run["status"] == "paused" and run["jooble_requests"] == 0 and run["planned"] == 2
@@ -127,12 +127,13 @@ def test_quota_shared_by_test_and_discovery_and_resumes_next_utc_day(client, cre
     job, = client.get(BASE + "/jobs").json()["items"]
     assert job["published"] is None and job["freshness"] == "unknown" and job["availability"] == "unverified" and job["availability_verified_at"] is None
     assert job["jooble_url"] == LINK and job["jooble_origin"] == "example.test"
+    assert job["eligibility_review"]["reasons"] == ["unknown_duration"]
     assert client.get(BASE + "/stats").json()["review"] == 1
     assert KEY not in json.dumps([run, job, response])
     assert save(client, "skill", "Python").is_success
     analyzed = client.post(BASE + f"/jobs/{job['id']}/analyze", json={}).raise_for_status().json()
     assert analyzed["score"] is None and analyzed["matching"] == ["Python"]
-    assert "full listing" in analyzed["eligibility"]
+    assert "Verify duration" in analyzed["eligibility"]
 
 
 def test_rate_limit_preserves_cursor_and_deduplicates_after_resuming(client, credential, monkeypatch):

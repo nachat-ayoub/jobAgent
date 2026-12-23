@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/profile/discovery", tags=["Matching"])
 
 def strong_assessment(minimum):
     return (
-        Job.priority >= 4, ~Job.description_is_snippet, Job.match_score >= minimum,
+        Job.eligibility_review.is_(None), Job.priority >= 4, ~Job.description_is_snippet, Job.match_score >= minimum,
         Job.analysis_version == VERSION, Job.analysis_stale_reason.is_(None),
         func.coalesce(Job.analysis["priority_label"].as_string(), "Strong opportunity") == "Strong opportunity",
         func.coalesce(func.json_array_length(Job.analysis["required_gaps"]), 0) == 0,
@@ -44,6 +44,8 @@ def match_signature(job, records):
     ]
     if job.description_is_snippet:
         data.append("snippet")
+    if job.eligibility_review:
+        data.append(job.eligibility_review)
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
@@ -103,7 +105,14 @@ async def analyze(key: int, request: Request):
             if job.match_key == signature and job.analysis:
                 return job.analysis
             result = evaluate(job, records)
-            if job.description_is_snippet or not job.description.strip():
+            if job.eligibility_review:
+                result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
+                              coverage_counts=None, assessment_scope="Provisional · eligibility review",
+                              basis="Discovery eligibility is not established.",
+                              eligibility="Verify duration or worldwide remote scope against the employer posting",
+                              priority_label="Insufficient information",
+                              recommendation="Resolve the eligibility review before treating this as a confirmed match.")
+            elif job.description_is_snippet or not job.description.strip():
                 result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
                               coverage_counts=None, assessment_scope="Provisional · incomplete listing",
                               basis="The available text does not establish the scope of the complete posting.",

@@ -8,6 +8,7 @@ export type Filters = {
   kind: string
   minimum_months?: number
   allow_unknown_duration?: boolean
+  allow_unknown_remote?: boolean
   days: number
   months: number
   skill: string
@@ -42,6 +43,7 @@ export type Listing = {
   requisition?: string | null
   duration_months?: number | null
   contract_kind?: string | null
+  eligibility_review?: { reasons: string[]; worldwide?: boolean; minimum_months?: number; exact_months?: number } | null
   description_source?: string
   original_description?: string
   previous_analysis?: Analysis | null

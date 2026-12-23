@@ -57,7 +57,7 @@ def active_opportunities(now=None):
     )
     if age:
         reviewable &= or_(Job.published.is_(None), Job.published >= cutoff(age, now).date())
-    return (Job.priority > 0, Job.state != "dismissed", ~Job.unavailable,
+    return (Job.eligibility_review.is_(None), Job.priority > 0, Job.state != "dismissed", ~Job.unavailable,
             or_(Job.provider_status.is_(None), Job.provider_status == "active"),
             or_(Job.provider_expires_at.is_(None), Job.provider_expires_at > now.replace(tzinfo=None)), or_(
         Job.availability_verified_at >= cutoff(OPEN_EVIDENCE_DAYS, now), reviewable,
