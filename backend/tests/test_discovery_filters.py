@@ -231,7 +231,7 @@ def test_review_lane_does_not_score_or_notify_and_owner_can_resolve(client):
     from app.discovery.availability import active_opportunities
     from app.matching.api import strong_assessment
     from app.matching.rules import VERSION
-    from app.telegram.messages import refresh_delivery
+    from app.discord_bot.messages import refresh_delivery
     from sqlalchemy import select
     import time
 
