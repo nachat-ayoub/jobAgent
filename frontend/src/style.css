@@ -334,7 +334,6 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .table-opportunity { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .job-table { max-width: 100%; }
 .job-table th { font-size: .75rem; font-weight: 660; color: var(--muted-foreground); background: var(--paper); }
-.job-table tbody tr:hover { background: color-mix(in srgb,var(--highlight) 35%, transparent); }
 .job-table td small { display: block; }
 .listing-actions { min-width: 0; }
 .listing-actions details[open] { flex-basis: 100%; }
@@ -538,7 +537,9 @@ main a[data-slot=button]:hover {text-decoration:none;}
 .job-table th { padding:10px 11px;white-space:nowrap;background:var(--muted);font-size:.76rem;font-weight:650;color:var(--foreground); }
 .job-table td { padding:11px;color:var(--foreground);vertical-align:middle;border-bottom:1px solid var(--border);line-height:1.35; }
 .job-table tr:last-child td { border-bottom:0; }
-.job-table tbody tr:hover { background:var(--highlight); }
+/* Keep the opaque company mark distinct from the softer row hover. */
+.job-table tbody tr:hover { background:color-mix(in srgb,var(--highlight) 70%,transparent); }
+.job-table .company-mark { border-color:color-mix(in srgb,var(--primary) 80%,var(--card)); }
 .job-table td a { text-decoration:none;color:var(--foreground);font-weight:650; }
 .job-table td a:hover { color:var(--primary);text-decoration:underline; }
 .job-table td small { margin-top:4px; }
