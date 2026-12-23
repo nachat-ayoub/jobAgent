@@ -213,6 +213,7 @@ See [security design](SECURITY_AUDIT.md) and [responsible vulnerability reportin
 | [Discovery verification](DISCOVERY_VERIFICATION.md) | Source checks, constraints and observed coverage |
 | [CV benchmark](CV_BENCHMARK.md) | Comparison methodology and results |
 | [Recruitment evaluation](RECRUITMENT_EVALUATION.md) | Quality checks and acceptance evidence |
+| [Performance review](knowledge/PERFORMANCE.md) | Measured optimization results and boundaries |
 | [Roadmap](ROADMAP.md) · [TODO](TODO.md) | Progress and remaining work |
 | [Contributing](CONTRIBUTING.md) | Development setup, tests, issue guidelines |
 | [Security policy](SECURITY.md) | Private reporting and data-handling guidance |
