@@ -9,7 +9,7 @@ from time import monotonic
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import or_, select, text, update
+from sqlalchemy import inspect, or_, select, text, update
 from sqlalchemy.orm import Session
 from app.database import Activity
 from app.discovery import jooble, tavily
@@ -199,9 +199,51 @@ def report_key(report):
 MAX_PAGES = 8
 
 
-def record_batch(db, run, source, cfg, response, skills, found):
+class ResponseJobCache:
+    """Reuse exact observations only within one provider-response transaction.
+
+    Different URLs/requisitions may resolve to the same stored row. Invalidating
+    a prior key on any write to that row avoids reusing stale observations when
+    the response includes contradictory or differently enriched records.
+    """
+    def __init__(self):
+        self.entries = {}
+        self.keys_by_id = {}
+
+    def clear(self):
+        self.entries.clear()
+        self.keys_by_id.clear()
+
+    def store(self, db, source, fields):
+        key = (source, fields["canonical_url"], fields["external_id"])
+        if (cached := self.entries.get(key)) is not None and cached[0] == fields:
+            return cached[1], False
+        job, created = store_job(db, source, fields)
+        # Updating a stored employer identity may change which of two rows is
+        # the oldest match for a *different* cached URL/requisition. In that
+        # case invalidate the entire response cache, not only this row's key.
+        if not created and any(inspect(job).attrs[name].history.has_changes()
+                               for name in ("employer_canonical", "requisition", "company")):
+            self.clear()
+        previous = self.keys_by_id.pop(job.id, None)
+        if previous is not None:
+            self.entries.pop(previous, None)
+        # Bound retained ORM rows and normalized fields even when a feed returns
+        # more candidates than a single configured match limit.
+        if len(self.entries) >= 128:
+            self.clear()
+        # If this key resolved to a different row, remove its reverse mapping.
+        if old := self.entries.get(key):
+            self.keys_by_id.pop(old[1].id, None)
+        self.entries[key] = (fields, job)
+        self.keys_by_id[job.id] = key
+        return job, created
+
+
+def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=None, job_cache=None):
     unit = (source, cfg.keyword, cfg.location)
-    previous = next((item for item in run.reports if report_key(item) == unit), None)
+    previous = (report_cache.get(unit) if report_cache is not None
+                else next((item for item in run.reports if report_key(item) == unit), None))
     report = dict(previous) if previous else dict(
         source=source, keyword=cfg.keyword, location=cfg.location, distinct=0, seen=0, added=0,
         existing=0, filtered=0, rejections={},
@@ -243,6 +285,8 @@ def record_batch(db, run, source, cfg, response, skills, found):
                     filters = [Job.canonical_url.in_(urls), Job.employer_canonical.in_(urls)]
                     if provider_id := row.get("id"):
                         filters.append((Job.source == source) & (Job.external_id == provider_id))
+                    if job_cache is not None:
+                        job_cache.clear()
                     for job in db.scalars(select(Job).where(or_(*filters))):
                         record_evidence(job, closed=True, source=source)
                 report["filtered"] += 1
@@ -251,7 +295,8 @@ def record_batch(db, run, source, cfg, response, skills, found):
                 report["filtered"] += 1
                 report["rejections"]["accepted_limit"] = report["rejections"].get("accepted_limit", 0) + 1
                 continue
-            job, created = store_job(db, source, fields)
+            job, created = (job_cache.store(db, source, fields) if job_cache is not None
+                            else store_job(db, source, fields))
             if keep_ids and job.id in job_ids:
                 report["filtered"] += 1
                 report["rejections"]["duplicate"] = report["rejections"].get("duplicate", 0) + 1
@@ -284,7 +329,14 @@ def record_batch(db, run, source, cfg, response, skills, found):
                 report["limit_reason"] = "Source returned its supported result limit"
         elif source == jooble.SOURCE and (response.get("next_offset") or report["rejections"].get("accepted_limit")):
             report["limit_reason"] = "Accepted-match limit reached; additional provider coverage remains"
-    run.reports = [*(item for item in run.reports if report_key(item) != unit), report]
+    if report_cache is None:
+        run.reports = [*(item for item in run.reports if report_key(item) != unit), report]
+    else:
+        # Preserve the original update-to-end order. Persist the complete report
+        # list once per shared-response transaction rather than autoflushing a
+        # progressively growing JSON list before each job lookup.
+        report_cache.pop(unit, None)
+        report_cache[unit] = report
     return report
 
 
@@ -335,20 +387,26 @@ class Discovery:
                 "budget": jooble.daily_budget(), "used": usage.requests if usage else 0, "resets_at": reset,
             }
 
-    def tavily_status(self, now=None):
-        now = time.time() if now is None else now
+    def tavily_access(self, now):
         _, issue = tavily.credential(self.workspace)
         quota = tavily.limits(self.workspace, now)
         issue = issue or quota.get("quota_error")
+        return quota | {
+            "configured": issue is None, "allowed": issue is None, "setup": issue,
+            "detail": "Basic public search only. Results are unverified excerpts; incomplete leads need review.",
+            "geography": "Global web index; verify job eligibility",
+            "website": "https://app.tavily.com/",
+        }
+
+    def tavily_status(self, now=None):
+        now = time.time() if now is None else now
+        authorization = self.tavily_access(now)
         with Session(self.engine) as db:
             gate = db.get(SourceLimit, tavily.SOURCE)
-            return quota | {
-                "configured": issue is None, "allowed": issue is None, "setup": issue,
-                "error": gate.last_error if gate else None, "checked": gate.checked if gate else None,
+            return authorization | {
+                "error": gate.last_error if gate else None,
+                "checked": gate.checked if gate else None,
                 "available": gate.available if gate else 0,
-                "detail": "Basic public search only. Results are unverified excerpts; incomplete leads need review.",
-                "geography": "Global web index; verify job eligibility",
-                "website": "https://app.tavily.com/",
             }
 
     async def query_tavily(self, cfg, search_id=None):
@@ -480,13 +538,19 @@ class Discovery:
                     }
                     modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
                     run = db.get(Search, key)
+                    # Source authorization changes at dispatch boundaries, not per keyword.
+                    # Re-read it on each loop and reserve credits independently before transport.
+                    authorization_by_source = {}
                     # Preserve presets/history, but never dispatch new requests to paused or disabled sources.
                     for item in pending[:]:
                         source, term, location = item
                         mode = modes.get(source, "active")
-                        authorization = access(source) if source in CONTROLLED_SOURCES else None
-                        if source == tavily.SOURCE:
-                            authorization = self.tavily_status(now)
+                        if source not in authorization_by_source:
+                            authorization_by_source[source] = (
+                                self.tavily_access(now) if source == tavily.SOURCE else
+                                access(source) if source in CONTROLLED_SOURCES else None
+                            )
+                        authorization = authorization_by_source[source]
                         blocked = authorization and not authorization["allowed"]
                         wrong_market = location_problem(source, location) if not blocked else None
                         if source == tavily.SOURCE and gates.get(source, 0) > now:
@@ -620,6 +684,8 @@ class Discovery:
                 ]
                 with Session(self.engine) as db, db.begin():
                     run = db.get(Search, key)
+                    report_cache = {report_key(item): item for item in run.reports}
+                    job_cache = ResponseJobCache() if len(batch) > 1 else None
                     for item in batch:
                         _, term, location = item
                         query = query.model_copy(
@@ -631,7 +697,8 @@ class Discovery:
                                 "error": "Skipped after source failure: "
                                 + response["error"]
                             }
-                        saved[item] = record_batch(db, run, source, query, result, skills, found[source])
+                        saved[item] = record_batch(db, run, source, query, result, skills, found[source],
+                                                   report_cache=report_cache, job_cache=job_cache)
                         report = saved[item]
                         self.logs.write("query_results", source=source, run=key,
                                         seen=report["seen"], added=report["added"], existing=report["existing"],
@@ -643,6 +710,7 @@ class Discovery:
                         elif source == jooble.SOURCE:
                             pending.remove(item)
                             pending.append(item)
+                    run.reports = list(report_cache.values())
                 await asyncio.sleep(0)
                 if "error" in response:
                     failures += len(batch)
