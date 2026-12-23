@@ -1,0 +1,28 @@
+# Changelog
+
+## 0.2.0 — 2026-12-23
+
+A substantial local career-workspace release focused on broader discovery, practical setup, trustworthy evidence and resource-conscious operation.
+
+### Added
+- Optional Tavily web discovery with direct-listing filtering, explicit free-tier budgets, private key setup and source diagnostics.
+- Seven bilingual quick-start templates for internship and junior full-time searches in Morocco and worldwide remote.
+- Separate opt-in eligibility review for uncertain internship duration and worldwide remote listings.
+- Detailed source quality reports, including new yield, repeated results, rejection reasons and deferred queries.
+- Owner-only Discord direct-message alerts and slash commands, replacing live Telegram integration.
+- A Settings switch controlling automatic systemd user-service startup at login.
+- Selective live workflow toasts and targeted dashboard updates through the existing WebSocket.
+- Guided Ollama/Qwen setup with explicit model downloads, measured progress and persistent selection.
+- Guided Codex CLI setup with confirmed isolated compatible installation, version checks and local sign-in instructions.
+- Public-facing contributor and security guidance, issue templates, and PolyForm Noncommercial 1.0.0 with attribution notices.
+
+### Improved
+- Lazy-loaded workspace routes reduce the overview's initial JavaScript and unnecessary background polling.
+- Indexed URL deduplication, batched fixed-feed records, and consolidated dashboard statistics reduce repetitive SQLite work.
+- Repeated model setup status views reuse bounded display-only caches while actual installation, model selection and authentication checks remain fresh.
+- Bare numeric and slugged Stagiaires.ma links are recognized as the same individual opportunity.
+
+### Upgrade and safeguards
+- Database migrations preserve jobs, search history and verified profile data. Telegram history remains intact, but Telegram sending is retired; connect Discord explicitly if desired.
+- [Back up before updating](LOCAL_SETUP.md). Backups and local credentials remain private outside Git.
+- No models or paid integrations are downloaded or used automatically. Submission and recruitment email remain under your control.

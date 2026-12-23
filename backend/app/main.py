@@ -43,6 +43,7 @@ from app.matching.codex_setup import CodexSetup, router as codex_setup_router
 from app.documents.api import router as document_router
 from app.applications.api import router as applications_router
 from app.database import Activity, make_engine
+from app.version import VERSION as APP_VERSION
 from app.autostart import Autostart, router as autostart_router
 from app.live_events import activity_delta
 
@@ -109,7 +110,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
                 app.state.engine.dispose()
 
     origins = ORIGINS if frontend is None else [origin for origin in ORIGINS if origin.endswith(":8000")]
-    app = FastAPI(title="JobAgent", version="0.1.0", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(title="JobAgent", version=APP_VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
     @app.get("/docs", include_in_schema=False)
     @app.get("/redoc", include_in_schema=False)
     def documentation():

@@ -9,7 +9,8 @@
   <a href="#what-you-can-do">Features</a> ·
   <a href="#job-sources">Job sources</a> ·
   <a href="#documentation">Documentation</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="CHANGELOG.md">v0.2.0</a>
 </p>
 
 JobAgent is a personal career workspace for students, graduates and early-career developers. Discover internships and junior software jobs, compare them against a verified profile, tailor your CV, prepare application materials and track your recruitment journey in one dashboard.
@@ -17,6 +18,9 @@ JobAgent is a personal career workspace for students, graduates and early-career
 **Local-first by design.** The dashboard, SQLite database, candidate profile and exported documents live on your computer. Discovery and matching are rule-based; you can use the core workflow without an AI subscription, local model or paid API account. Optional integrations connect to external providers only when configured.
 
 > JobAgent assists you with job searches and preparation. It never submits applications or sends recruitment emails on your behalf. You review the original listing, verify the evidence, and apply yourself.
+
+<p align="center"><img src="docs/images/overview.webp" alt="JobAgent overview dashboard showing fictional opportunities and automation status" width="900" /></p>
+<p align="center"><em>Example workspace using synthetic data.</em></p>
 
 ## What you can do
 
@@ -212,6 +216,7 @@ See [security design](SECURITY_AUDIT.md) and [responsible vulnerability reportin
 | [Discovery verification](DISCOVERY_VERIFICATION.md) | Source checks, constraints and observed coverage |
 | [CV benchmark](CV_BENCHMARK.md) | Comparison methodology and results |
 | [Recruitment evaluation](RECRUITMENT_EVALUATION.md) | Quality checks and acceptance evidence |
+| [Performance review](knowledge/PERFORMANCE.md) | Measured optimization results and boundaries |
 | [Roadmap](ROADMAP.md) · [TODO](TODO.md) | Progress and remaining work |
 | [Contributing](CONTRIBUTING.md) | Development setup, tests, issue guidelines |
 | [Security policy](SECURITY.md) | Private reporting and data-handling guidance |
