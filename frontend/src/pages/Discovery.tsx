@@ -5,6 +5,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { ArrowUpRight, Bookmark, ChevronLeft, Compass, Copy, Grid2X2, List, ScanSearch, SlidersHorizontal, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
+import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
 import { TrackApplication } from "@/pages/Applications"
 import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
@@ -1005,13 +1006,19 @@ export function Discovery() {
       <div className="workspace-section-label"><h2>Search management</h2><p>Manage sources, inspect logs and import a specific listing.</p></div>
       <div className="discovery-management"><div className="management-column"><DiscoveryLogs sources={settings.data.sources}/><OtherSources/>{!importFromAlert && <ManualImport/>}</div>
       <Card className="panel search-history-panel">
-        <SectionHeader title="Search history" action={<CopyHistoryReport key={historyPage} runs={runs.data ?? []} label="Copy history page" />} />
+        <SectionHeader title="Search history" description="Newest first · local time" action={<CopyHistoryReport key={historyPage} runs={runs.data ?? []} label="Copy history page" />} />
         {active && historyPage > 1 && <Button onClick={() => setHistory(1)}>View active search</Button>}
         {runs.error && <Failure error={runs.error} />}
         {!runs.data?.length && <p>No searches recorded.</p>}
-        {runs.data?.map((r) => (
+        {runs.data?.map((r, index) => (
           <details key={r.id} className="run-disclosure" open={r.status === "running" ? true : undefined}>
-            <summary><DisclosureLabel><strong>{r.status}</strong> · {new Date(r.started).toLocaleString()} · {(r.config.locations ?? [r.config.location]).join(", ")}</DisclosureLabel></summary>
+            <summary><DisclosureLabel><span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><strong>{r.status}</strong>
+                {historyPage === 1 && index === 0 && <Badge tone="info">Latest</Badge>}
+                <span className="text-muted-foreground">{(r.config.locations ?? [r.config.location]).join(", ")}</span>
+              </span>
+              <SearchHistoryTimestamp started={r.started} />
+            </span></DisclosureLabel></summary>
             <div className="run-details"><b>
               {(r.config.keywords ?? [r.config.keyword || "All keywords"]).join(", ")} ·{" "}
               {(r.config.locations ?? [r.config.location || "All locations"]).join(", ")}
