@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
 const config = { keyword: "Synthetic internship", location: "Morocco", kind: "internship", days: 7, months: 0, skill: "", limit: 5, sources: ["jobicy"] }
 const catalog = { alten: "ALTEN", jooble: "Jooble", jobicy: "Jobicy", paused: "Paused feed", cooling: "Cooling feed", blocked: "Manual only" }
 const createModes = () => ({ alten: "active", jooble: "active", jobicy: "active", paused: "paused", cooling: "active", blocked: "disabled" })
-function workspace() {
+function workspace(previousSources = ["paused", "gone"]) {
   const modes: Record<string, string> = createModes()
   const posts: [string, {mode?: string}][] = []
   let fail = false
@@ -33,7 +33,7 @@ function workspace() {
           ...(id === "alten" ? { checked:Date.now()/1000-120 } : {}),
         }]))
         const data = url.includes("/api/health") ? { status: "ready", database: "connected" }
-          : url.endsWith("/config") ? { defaults: config, previous: { ...config, sources: ["paused", "gone"] }, sources: catalog, keywords: [], locations: [], skills: [] }
+          : url.endsWith("/config") ? { defaults: config, previous: { ...config, sources: previousSources }, sources: catalog, keywords: [], locations: [], skills: [] }
           : url.endsWith("/sources") ? sources
           : url.endsWith("/presets") ? [{ id: 7, name: "My preset", config: { ...config, sources: ["jooble", "paused"] } }]
           : url.includes("/jobs?") ? { items: [], total: 0 } : []
@@ -60,7 +60,7 @@ async function flip(name: string, on: boolean) {
   })
 }
 it("groups enabled cards first, persists the owner mode and draft before submission across navigation and reload", async () => {
-  const w = workspace()
+  const w = workspace(["jobicy"])
   const mounted = w.mount()
   await openConfiguration()
   expect(cardOrder()).toEqual(["Jobicy", "ALTEN", "Jooble", "Paused feed", "Cooling feed", "Manual only"])
@@ -111,11 +111,21 @@ it("loads saved and previous drafts without changing global mode or saved preset
   expect(screen.getByRole("button", { name: "Search now" })).toHaveProperty("disabled", true)
 })
 it("keeps previous selection if a mode update is rejected", async () => {
-  const w = workspace(); w.mount()
+  const w = workspace(["jobicy"]); w.mount()
   await openConfiguration()
   w.failNext()
   fireEvent.click(toggle("Jobicy"))
   expect((await screen.findByRole("alert")).textContent).toContain("Unable to update source")
   expect(toggle("Jobicy").getAttribute("aria-checked")).toBe("true")
   expect(localStorage.getItem(sourceSelectionKey)).toBeNull()
+})
+
+it("restores the latest recorded search sources when no local draft exists", async () => {
+  const w = workspace(["alten", "gone"])
+  w.mount()
+  await openConfiguration()
+  expect(toggle("ALTEN").getAttribute("aria-checked")).toBe("true")
+  expect(toggle("Jobicy").getAttribute("aria-checked")).toBe("false")
+  expect(cardOrder()[0]).toBe("ALTEN")
+  expect(w.posts).toEqual([])
 })

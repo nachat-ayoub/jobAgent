@@ -282,7 +282,7 @@ function SearchForm({
   onStart: () => void
 }) {
   const [form, set] = useState<Filters>(() => ({
-    ...settings.defaults, sources: readSourceSelection(settings.defaults.sources, settings.sources),
+    ...settings.defaults, sources: readSourceSelection(settings.previous?.sources ?? settings.defaults.sources, settings.sources),
   }))
   const action = useAction()
   const [keywords, setKeywords] = useState((form.keywords ?? [form.keyword]).join("\n"))
