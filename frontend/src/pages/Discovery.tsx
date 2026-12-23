@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { ArrowUpRight, Bookmark, ChevronLeft, Compass, Grid2X2, List, ScanSearch, SlidersHorizontal, X } from "lucide-react"
+import { ArrowUpRight, Bookmark, ChevronLeft, Compass, Copy, Grid2X2, List, ScanSearch, SlidersHorizontal, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { TrackApplication } from "@/pages/Applications"
@@ -615,36 +615,93 @@ const rejectionLabels: Record<string, string> = {
   unclassified: "older results without a reason",
 }
 
+function sourceReport(run: Run, source: string) {
+  const reports = run.reports.filter((r) => r.source === source)
+  const found = reports.reduce((sum, r) => sum + r.added + r.existing, 0)
+  const distinct = reports.every((r) => r.distinct !== undefined)
+    ? reports.reduce((sum, r) => sum + (r.distinct ?? 0), 0)
+    : null
+  const failures = reports.filter((r) => r.error).length
+  const rejected = reports.reduce<Record<string, number>>((counts, report) => {
+    for (const [reason, count] of Object.entries(report.rejections ?? {
+      unclassified: report.filtered,
+      duplicate: report.existing,
+    })) {
+      if (count) counts[reason] = (counts[reason] ?? 0) + count
+    }
+    return counts
+  }, {})
+  const summary = reports.length === 0 ? "No completed queries"
+    : `${distinct === null ? found + " query matches" : distinct + " unique listings"} · ${reports.reduce((sum, r) => sum + r.added, 0)} new · ${failures} failed or skipped`
+  const reasons = Object.entries(rejected).map(([reason, count]) => `${count} ${rejectionLabels[reason] ?? reason}`).join(" · ")
+  return { reports, summary, reasons }
+}
+
+function formatRunReport(run: Run) {
+  const cfg = run.config
+  return [
+    `JobAgent discovery run #${run.id} — ${run.started} — ${run.status}`,
+    `Queries: ${completedQueries(run)}/${plannedQueries(run)}`,
+    `Keywords: ${(cfg.keywords ?? [cfg.keyword || "All keywords"]).join(" · ")}`,
+    `Locations: ${(cfg.locations ?? [cfg.location || "All locations"]).join(" · ")}`,
+    `Contract: ${cfg.kind}; maximum age: ${cfg.days || "any"} days; exact duration: ${cfg.months || "any"} months; minimum duration: ${cfg.minimum_months ?? 0} months; allow unknown duration: ${cfg.allow_unknown_duration ? "yes" : "no"}`,
+    `Required skill: ${cfg.skill || "none"}; match limit per query/source: ${cfg.limit}`,
+    `Sources: ${cfg.sources.join(", ")}`,
+    ...(run.current ? [`Current query: ${run.current}`] : []),
+    ...(run.jooble_requests != null ? [`Jooble requests: ${run.jooble_requests}`] : []),
+    "Counts are per query; the same listing may be examined more than once.",
+    ...cfg.sources.flatMap(source => {
+      const { reports, summary, reasons } = sourceReport(run, source)
+      return [
+        "",
+        `${source}: ${summary}`,
+        ...(reasons ? [`Rejections: ${reasons}`] : []),
+        ...reports.map(r => [
+          [r.keyword, r.location].filter(Boolean).join(" · "),
+          `${r.seen} examined · ${r.added} new · ${r.existing} existing · ${r.filtered} filtered`,
+          r.distinct != null ? `${r.distinct} unique` : "",
+          r.rejections ? Object.entries(r.rejections).filter(([, count]) => count).map(([reason, count]) => `${count} ${rejectionLabels[reason] ?? reason}`).join(", ") : "",
+          r.error ? `Error: ${r.error}` : "",
+          r.deferred ? `Deferred: ${r.deferred}` : "",
+          r.deferred_until != null ? `Resumes after ${new Date(r.deferred_until * 1000).toISOString()}` : "",
+          r.pages != null ? `${r.pages} provider pages` : "",
+          r.relevant != null || r.potential != null || r.incomplete != null
+            ? `${r.relevant ?? 0} relevant · ${r.potential ?? 0} potential · ${r.incomplete ?? 0} incomplete` : "",
+          r.next_offset != null ? `More results queued (offset ${r.next_offset})` : "",
+          r.limit_reason ?? "",
+        ].filter(Boolean).join(" · ")),
+      ]
+    }),
+  ].join("\n")
+}
+
+function CopyHistoryReport({ runs, label }: { runs: Run[]; label: string }) {
+  const copy = useMutation({
+    mutationFn: async () => {
+      await navigator.clipboard.writeText(runs.map(formatRunReport).join("\n\n==========\n\n"))
+    },
+  })
+  return <div className="history-copy">
+    <Button size="sm" disabled={!runs.length || copy.isPending} onClick={() => copy.mutate()}>
+      <Copy aria-hidden="true" />{label}
+    </Button>
+    {copy.isSuccess && <span role="status">Copied</span>}
+    {copy.isError && <span role="alert">Could not copy. Check your browser clipboard permissions and try again.</span>}
+  </div>
+}
+
 function RunSources({ run }: { run: Run }) {
   return (
     <>
       {run.config.sources.map((source) => {
-        const reports = run.reports.filter((r) => r.source === source)
-        const found = reports.reduce((sum, r) => sum + r.added + r.existing, 0)
-        const distinct = reports.every((r) => r.distinct !== undefined)
-          ? reports.reduce((sum, r) => sum + (r.distinct ?? 0), 0)
-          : null
-        const failures = reports.filter((r) => r.error).length
-        const rejected = reports.reduce<Record<string, number>>((counts, report) => {
-          for (const [reason, count] of Object.entries(report.rejections ?? {
-            unclassified: report.filtered,
-            duplicate: report.existing,
-          })) {
-            if (count) counts[reason] = (counts[reason] ?? 0) + count
-          }
-          return counts
-        }, {})
+        const { reports, summary, reasons } = sourceReport(run, source)
         return (
           <details key={source}>
             <summary>
               {source} ·{" "}
-              {reports.length === 0
-                ? "No completed queries"
-                : `${distinct === null ? found + " query matches" : distinct + " unique listings"} · ${reports.reduce((sum, r) => sum + r.added, 0)} new · ${failures} failed or skipped`}
+              {summary}
             </summary>
-            {Object.entries(rejected).length > 0 && (
-              <p>{Object.entries(rejected).map(([reason, count]) => `${count} ${rejectionLabels[reason] ?? reason}`).join(" · ")}</p>
-            )}
+            {reasons && <p>{reasons}</p>}
             {reports.map((r, i) => (
               <p key={i}>
                 {[r.keyword, r.location].filter(Boolean).join(" · ")} ·{" "}
@@ -948,7 +1005,7 @@ export function Discovery() {
       <div className="workspace-section-label"><h2>Search management</h2><p>Manage sources, inspect logs and import a specific listing.</p></div>
       <div className="discovery-management"><div className="management-column"><DiscoveryLogs sources={settings.data.sources}/><OtherSources/>{!importFromAlert && <ManualImport/>}</div>
       <Card className="panel search-history-panel">
-        <SectionHeader title="Search history" />
+        <SectionHeader title="Search history" action={<CopyHistoryReport key={historyPage} runs={runs.data ?? []} label="Copy history page" />} />
         {active && historyPage > 1 && <Button onClick={() => setHistory(1)}>View active search</Button>}
         {runs.error && <Failure error={runs.error} />}
         {!runs.data?.length && <p>No searches recorded.</p>}
@@ -964,6 +1021,7 @@ export function Discovery() {
               {plannedQueries(r)} queries{r.current && " · " + r.current}
               {!!r.jooble_requests && ` · ${r.jooble_requests} Jooble requests`}
             </p>
+            <CopyHistoryReport runs={[r]} label="Copy report" />
             <RunSources run={r} />
             {["paused", "interrupted"].includes(r.status) &&
               <Button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + r.id + "/resume", body: {} })}>
