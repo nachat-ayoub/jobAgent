@@ -1,0 +1,8 @@
+.codex-setup-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:8px; }
+.codex-setup-facts > div { display:grid; gap:3px; border:1px solid var(--border); border-radius:var(--radius); background:var(--background); padding:10px; }
+.codex-setup-facts strong { color:var(--foreground); font-size:.93rem; overflow-wrap:anywhere; }
+.codex-setup-confirm, .codex-setup-progress, .codex-terminal { display:grid; gap:8px; padding:12px; border:1px solid var(--border); background:var(--background); border-radius:var(--radius); }
+.codex-setup-progress progress { width:100%; }
+.codex-terminal > summary { display:flex; align-items:center; gap:8px; font-weight:650; cursor:pointer; }
+.codex-terminal > textarea { width:100%; min-width:0; font-family:monospace; font-size:.8rem; line-height:1.4; white-space:pre; overflow:auto; color:var(--foreground); }
+.codex-terminal > p { margin:7px 0; }

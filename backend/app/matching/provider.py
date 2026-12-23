@@ -132,7 +132,9 @@ async def run(args, cwd, env, data=b"", timeout=4, status=False):
 class Codex:
     def __init__(self):
         self.home = Path.home() / ".jobagent-codex"
-        self.binary = shutil.which(os.getenv("JOBAGENT_CODEX_BIN", "codex"))
+        self.install_root = Path.home() / ".local" / "jobagent-cli"
+        self.explicit_binary = os.getenv("JOBAGENT_CODEX_BIN")
+        self.binary = self.resolve_binary()
         self.model = os.getenv("JOBAGENT_CODEX_MODEL", "gpt-6.1-terra")
         if not re.fullmatch(r"gpt-[a-z0-9.-]{1,40}", self.model):
             self.model = "Invalid model setting"
@@ -144,6 +146,48 @@ class Codex:
         self.lock = asyncio.Lock()
         self.checked = 0
         self.ready = False
+
+    @property
+    def managed_prefix(self):
+        return self.install_root / ("managed-" + VERSION)
+
+    @property
+    def managed_binary(self):
+        return self.managed_prefix / "node_modules" / ".bin" / "codex"
+
+    @property
+    def legacy_binary(self):
+        return self.install_root / "node_modules" / ".bin" / "codex"
+
+    @property
+    def custom_override(self):
+        # The earlier documented JobAgent path may transition to the new dedicated
+        # installation; arbitrary owner-specified paths are never replaced.
+        return bool(self.explicit_binary and Path(self.explicit_binary) != self.legacy_binary
+                    and Path(self.explicit_binary) != self.managed_binary)
+
+    def resolve_binary(self):
+        if self.custom_override:
+            return shutil.which(self.explicit_binary)
+        try:
+            private(self.install_root, directory=True)
+            private(self.managed_prefix, directory=True)
+            if self.managed_binary.resolve(strict=True).is_relative_to(self.managed_prefix.resolve()):
+                candidate = shutil.which(str(self.managed_binary))
+                if candidate:
+                    return candidate
+        except (OSError, RuntimeError):
+            pass
+        if self.explicit_binary:
+            return shutil.which(self.explicit_binary)
+        return shutil.which("codex") or shutil.which(str(self.legacy_binary))
+
+    def refresh_binary(self):
+        binary = self.resolve_binary()
+        if binary != self.binary:
+            self.binary = binary
+            self.ready = False
+            self.checked = 0
 
     @property
     def env(self):
