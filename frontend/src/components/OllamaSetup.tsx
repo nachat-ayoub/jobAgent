@@ -4,6 +4,7 @@ import { ArrowUpRight, Download, Cpu, Copy } from "lucide-react"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Badge, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { ProfileError, profileRequest } from "@/lib/profile"
 import "./ollama-setup.css"
@@ -15,7 +16,7 @@ const models = [
 type Model = typeof models[number]["id"]
 type Pull = {model: Model; state: "downloading" | "complete" | "cancelled" | "failed"; phase: string; completed: number | null; total: number | null; known_completed?: number | null; known_total?: number | null; elapsed_seconds?: number; eta_seconds?: number | null}
 type Status = { binary_found: boolean; reachable: boolean; installed: string[]; supported: Record<Model, boolean>; configured_model: string; provider: string; busy: boolean; pull: Pull | null }
-type Action = { action: "pull" | "select"; model: Model } | { action: "cancel" }
+type Action = { action: "pull"; model: Model } | { action: "select"; model: string } | { action: "cancel" }
 const key = ["discovery", "ollama-setup"] as const
 const installCommand = "curl -fsSL https://ollama.com/install.sh | sh"
 const startCommand = "ollama serve"
@@ -32,6 +33,7 @@ function formatDuration(seconds: number) {
 export function OllamaSetup() {
   const client = useQueryClient()
   const [notice, setNotice] = useState("")
+  const [modelChoice, setModelChoice] = useState("")
   const refreshRequested = useRef(false)
   const query = useQuery({
     queryKey: key, retry: false, gcTime: 0,
@@ -63,14 +65,20 @@ export function OllamaSetup() {
   const data = query.data
   const pull = data?.pull
   const busy = !!data?.busy || pull?.state === "downloading" || change.isPending
-  function act(action: "pull" | "select", model: typeof models[number]) {
-    if (busy || !data?.reachable) return
-    const prompt = action === "pull"
-      ? "Download " + model.name + " (" + model.size + ") using your local Ollama server? This uses internet bandwidth and disk space; it will not activate the model."
-      : "Use " + model.name + " as your local CV provider? It will only run when you explicitly request an Ollama-assisted CV."
-    if (!window.confirm(prompt)) return
+  const selectedTag = data?.installed.includes(modelChoice) ? modelChoice
+    : data?.installed.includes(data.configured_model) ? data.configured_model : data?.installed[0] ?? ""
+  function selectInstalled(model: string) {
+    if (busy || !data?.reachable || !data.installed.includes(model)) return
+    if (!window.confirm("Use " + model + " for local CV generation? It will only run when you explicitly request an Ollama-assisted CV.")) return
     setNotice("")
-    change.mutate({ action, model: model.id })
+    change.mutate({action: "select", model})
+  }
+  function act(action: "pull" | "select", model: typeof models[number]) {
+    if (action === "select") { selectInstalled(model.id); return }
+    if (busy || !data?.reachable) return
+    if (!window.confirm("Download " + model.name + " (" + model.size + ") using your local Ollama server? This uses internet bandwidth and disk space; it will not activate the model.")) return
+    setNotice("")
+    change.mutate({ action: "pull", model: model.id })
   }
 
   async function copy(command: string) {
@@ -83,7 +91,7 @@ export function OllamaSetup() {
   }
 
   return <Card className="panel ollama-setup">
-    <SectionHeader title="Local models" description="Install and select a small Qwen model for optional local CV assistance." action={
+    <SectionHeader title="Local models" description="Choose an installed Ollama text model or download a recommended small model." action={
       data ? <Badge tone={data.reachable ? "success" : "warning"} dot>{data.reachable ? "Ollama connected" : "Ollama unavailable"}</Badge> : undefined
     }/>
     {query.isPending ? <Skeleton label="Checking Ollama setup"/> : query.isError ? <p role="alert">
@@ -101,6 +109,23 @@ export function OllamaSetup() {
         <p>Return here and refresh status; then download a model below.</p>
         <a href="https://docs.ollama.com/linux" target="_blank" rel="noopener noreferrer">Official Linux installation guide <ArrowUpRight size={14} aria-hidden="true"/></a>
       </div>}
+      {data.reachable && <div className="ollama-help">
+        <div className="toolbar"><h3>Installed model for CV generation</h3>
+          <Badge tone={data.provider === "ollama" && data.installed.includes(data.configured_model) ? "success" : "neutral"}>{data.provider === "ollama" ? "Ollama provider" : "Not active"}</Badge></div>
+        {data.installed.length ? <div className="ollama-model-select">
+          <label>Installed local model
+            <NativeSelect value={selectedTag} onChange={event => setModelChoice(event.target.value)} disabled={busy}>
+              {data.installed.map(name => <NativeSelectOption key={name} value={name}>{name}</NativeSelectOption>)}
+            </NativeSelect>
+          </label>
+          <Button onClick={() => selectInstalled(selectedTag)} disabled={busy || !selectedTag || data.provider === "ollama" && selectedTag === data.configured_model}>
+            {data.provider === "ollama" && selectedTag === data.configured_model ? "Selected for CV generation" : "Use selected model"}
+          </Button>
+        </div> : <p>No local models installed. Download a recommended model below or install another Ollama text model.</p>}
+        <p>Want another model? Run <code>ollama pull &lt;model&gt;</code> in your terminal, then select Refresh Ollama status. Only local text-generation models can be used; cloud models are excluded. Larger models may not fit your RAM.</p>
+        <Button variant="outline" size="sm" disabled={query.isFetching || change.isPending} onClick={() => { setNotice(""); change.reset(); refreshRequested.current = true; void query.refetch() }}>Refresh Ollama status</Button>
+      </div>}
+      <h3 className="ollama-recommend-title">Recommended downloads</h3>
       <div className="ollama-model-grid">
         {models.map(model => {
           const installed = data.supported[model.id]
@@ -136,6 +161,6 @@ export function OllamaSetup() {
     </>}
     {change.error && <p role="alert">{change.error.message}</p>}
     {notice && <p role="status">{notice}</p>}
-    <Button variant="outline" size="sm" disabled={query.isFetching || change.isPending} onClick={() => { setNotice(""); change.reset(); refreshRequested.current = true; void query.refetch() }}>Refresh Ollama status</Button>
+    {!data?.reachable && <Button variant="outline" size="sm" disabled={query.isFetching || change.isPending} onClick={() => { setNotice(""); change.reset(); refreshRequested.current = true; void query.refetch() }}>Refresh Ollama status</Button>}
   </Card>
 }

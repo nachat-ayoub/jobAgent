@@ -11,10 +11,10 @@ import signal
 import tempfile
 import time
 
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.workspace import private
 
@@ -36,7 +36,25 @@ LOCAL_INSTRUCTION = (
 )
 
 
+# The two curated downloads are deliberately fixed. Selection is separate:
+# accept a safe, exact identifier only from the local server's inventory.
 LocalModel = Literal["qwen3:0.6b", "qwen3:1.7b"]
+RECOMMENDED_MODELS = {"qwen3:0.6b", "qwen3:1.7b"}
+
+
+def local_model_name(value):
+    if (not isinstance(value, str) or not 1 <= len(value) <= 160
+            or "cloud" in value.lower()
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*(?:/[a-zA-Z0-9][a-zA-Z0-9_.-]*){0,2}(?::[a-zA-Z0-9][a-zA-Z0-9_.-]*)?", value)):
+        raise ValueError("Choose an installed local model identifier, not a cloud model or URL.")
+    return value
+
+
+def remote_model_metadata(row):
+    return any(row.get(key) for key in ("remote_model", "remote_host"))
+
+
+InstalledModel = Annotated[str, AfterValidator(local_model_name)]
 
 
 class ProviderChoice(BaseModel):
@@ -45,7 +63,7 @@ class ProviderChoice(BaseModel):
 
 
 class Preference(ProviderChoice):
-    ollama_model: LocalModel | None = None
+    ollama_model: InstalledModel | None = None
 
     @classmethod
     def read(cls, workspace):
@@ -291,7 +309,9 @@ class Ollama:
 
     def __init__(self):
         self.model = os.getenv("JOBAGENT_OLLAMA_MODEL", os.getenv("JOBAGENT_MATCH_MODEL", "qwen3:0.6b"))
-        if not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", self.model) or "cloud" in self.model.lower():
+        try:
+            self.model = local_model_name(self.model)
+        except ValueError:
             self.model = "Invalid local model"
         self._models = None
         self._models_until = 0.0
@@ -305,7 +325,7 @@ class Ollama:
                     data = bytearray()
                     async for chunk in response.aiter_bytes():
                         data.extend(chunk)
-                        if len(data) > (16384 if body else 262144):
+                        if len(data) > (262144 if route == "/api/show" or not body else 16384):
                             raise Unavailable
                     return json.loads(data)
         except (httpx.HTTPError, ValueError):
@@ -332,9 +352,14 @@ class Ollama:
                     if not isinstance(row, dict):
                         continue
                     name = row.get("name")
-                    if (isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", name)
-                            and "cloud" not in name.lower()
-                            and not row.get("remote_model") and not row.get("remote_host")):
+                    try:
+                        name = local_model_name(name)
+                    except ValueError:
+                        continue
+                    details = row.get("details")
+                    if (not remote_model_metadata(row)
+                            and not (isinstance(details, dict) and remote_model_metadata(details))
+                            and "cloud" not in str(row.get("model", "")).lower()):
                         models.add(name)
                 self._models = tuple(sorted(models))
                 self._models_until = time.monotonic() + 10
@@ -350,14 +375,42 @@ class Ollama:
     async def available(self, *, fresh=False):
         return self.model in await self.local_models(fresh=fresh)
 
+    async def inspect_installed_model(self, model):
+        """Verify model metadata without generating or sending candidate data."""
+        if model in RECOMMENDED_MODELS:
+            return {"think": False}
+        try:
+            async with asyncio.timeout(4):
+                metadata = await self.request("/api/show", {"model": model})
+            if not isinstance(metadata, dict) or remote_model_metadata(metadata):
+                raise ModelError
+            details = metadata.get("details")
+            if isinstance(details, dict) and remote_model_metadata(details):
+                raise ModelError
+            capabilities = metadata.get("capabilities")
+            # Older Ollama versions may not expose capabilities. Explicitly
+            # embedding/speech-only models cannot generate a CV selection.
+            if capabilities is not None and (not isinstance(capabilities, list) or "completion" not in capabilities):
+                raise ModelError
+            thinking = metadata.get("thinking")
+            values = thinking.get("values", []) if isinstance(thinking, dict) else []
+            if isinstance(values, list) and False in values:
+                return {"think": False}
+            if isinstance(values, list) and "low" in values:
+                return {"think": "low"}
+            return {}
+        except (Unavailable, OSError, ValueError, TimeoutError):
+            raise ModelError from None
+
     async def select(self, payload):
         try:
             async with asyncio.timeout(35):
                 if not await self.available(fresh=True):
                     raise Unavailable
+                thinking = await self.inspect_installed_model(self.model)
                 response = await self.request("/api/chat", {
                     "model": self.model, "format": Selection.model_json_schema(),
-                    "stream": False, "think": False, "keep_alive": 0,
+                    "stream": False, **thinking, "keep_alive": 0,
                     "options": {"num_ctx": 2048, "num_predict": 128, "temperature": 0},
                     "messages": [
                         {"role": "system", "content": LOCAL_INSTRUCTION},

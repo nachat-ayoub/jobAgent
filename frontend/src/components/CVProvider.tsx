@@ -55,12 +55,12 @@ export function Agent({ settings = false }: { settings?: boolean } = {}) {
             </NativeSelect>
           </label>}
           {change.error && <Failure error={change.error} />}
-          <p>Selected model · <strong>{a.model}</strong></p>
+          <p>Selected model · <strong>{a.model}</strong>{a.provider === "ollama" && <> · <Link to="/settings#settings-ollama">Choose installed model</Link></>}</p>
           {a.effort && <p>Reasoning · {a.effort} · Standard speed · {a.daily_cap} attempts per UTC day</p>}
           <p>Activity · {a.job ? "Analyzing opportunity " + a.job : a.busy ? "Processing" : "Idle"}</p>
           {a.error && <p role="alert">{a.error}</p>}
           <p>{a.provider === "codex" ? "Remote selection uses ChatGPT allowance. Status checks the CLI login only."
-            : a.provider === "ollama" ? "Uses an installed local model. Manage optional downloads in Settings → Local models."
+            : a.provider === "ollama" ? "Uses an installed local model. Select any compatible model in Settings → Local models."
             : "Uses local rules and templates without inference."} No automatic provider switching.</p>
         </>
       ) : (

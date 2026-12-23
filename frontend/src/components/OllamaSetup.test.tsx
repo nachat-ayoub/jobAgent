@@ -75,3 +75,28 @@ it("shows current layer progress and can cancel the local download request", asy
   fireEvent.click(screen.getByRole("button",{name:"Cancel download request"}))
   expect(await screen.findByText(/Ollama may retain partial data/)).toBeTruthy()
 })
+
+
+it("offers installed custom models without automatically downloading or running them", async () => {
+  let model = "qwen3:0.6b", provider = "template"
+  const requests: unknown[] = []
+  vi.spyOn(window, "confirm").mockReturnValue(true)
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (options.method === "POST") {
+      const body = JSON.parse(String(options.body))
+      requests.push([url, body])
+      model = body.model
+      provider = "ollama"
+    }
+    return Response.json({binary_found:true, reachable:true, installed:["custom/llama:small", "gemma:2b", "qwen3:0.6b"],
+      supported:{"qwen3:0.6b":true,"qwen3:1.7b":false}, configured_model:model, provider, busy:false, pull:null})
+  })
+  mount()
+  const picker = await screen.findByLabelText("Installed local model")
+  fireEvent.change(picker, {target:{value:"custom/llama:small"}})
+  expect(requests).toEqual([])
+  fireEvent.click(screen.getByRole("button",{name:"Use selected model"}))
+  expect(await screen.findByText("custom/llama:small selected for CV generation.")).toBeTruthy()
+  expect(requests).toEqual([["/api/profile/settings/ollama/select",{model:"custom/llama:small"}]])
+  await waitFor(()=>expect((screen.getByRole("button",{name:"Selected for CV generation"}) as HTMLButtonElement).disabled).toBe(true))
+})
