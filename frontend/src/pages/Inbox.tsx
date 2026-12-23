@@ -22,7 +22,7 @@ type Mail = {
   id: number
   category: string
   suggested_broadcast_category?: string | null
-  native_listing?: { title: string; company: string; location: string } | null
+  native_listing?: { title: string; company: string; location: string; url?: string } | null
   confirmed: boolean
   application_id: number | null
   sender: string
@@ -237,6 +237,8 @@ function Details({ mail, onReply }: { mail: Mail; onReply: (m: Mail, reply?: str
       {mail.category === "job_alert" && !mail.suggested_broadcast_category && (
         <div className="toolbar">
           {mail.native_listing ? <>
+            <span>{mail.native_listing.location} · Review the listing details before saving.</span>
+            {mail.native_listing.url?.startsWith("https://") && <a href={mail.native_listing.url} target="_blank" rel="noreferrer">Open original listing ↗</a>}
             <Button disabled={imported.isPending} onClick={() => imported.mutate()}>Save {mail.native_listing.title} at {mail.native_listing.company}</Button>
             {imported.data && <Link to={"/jobs/" + imported.data.id}>Review saved listing</Link>}
             {imported.error && <ErrorLine error={imported.error} />}

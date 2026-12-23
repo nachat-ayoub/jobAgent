@@ -61,7 +61,7 @@ def public_application(job):
     if job.source == JOOBLE:
         link = listing_link(job.jooble_url)
         return "Jooble listing: " + link if link else ""
-    if job.source in {"manual", "linkedin-manual", "indeed-manual", "hellowork"} or not safe_url(job.url):
+    if job.source in {"manual", "linkedin-manual", "indeed-manual", "hellowork", "wellfound"} or not safe_url(job.url):
         return ""
     parts = urlsplit(job.url)
     if parts.hostname not in {"jobs.smartrecruiters.com", "jobs.lever.co", "boards.greenhouse.io", "job-boards.greenhouse.io"}:

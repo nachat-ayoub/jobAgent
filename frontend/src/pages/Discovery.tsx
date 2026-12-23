@@ -46,7 +46,7 @@ const availabilityLabels = {
 }
 
 function sourceName(source?: string) {
-  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK" }[source] ??
+  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts" }[source] ??
     source[0].toUpperCase() + source.slice(1)) : "Source unspecified"
 }
 
@@ -740,6 +740,7 @@ function OtherSources() {
       <ul>
         <li><a href="https://www.linkedin.com/help/linkedin/answer/a511279" target="_blank" rel="noreferrer">LinkedIn native alerts</a> · manual import</li>
         <li><a href="https://www.indeed.com/help/job-seekers/articles/204488890-starting-stopping-and-managing-job-alerts" target="_blank" rel="noreferrer">Indeed native alerts</a> · manual import</li>
+        <li><a href="https://help.wellfound.com/article/782-saved-searches" target="_blank" rel="noreferrer">Wellfound saved searches and alerts</a> · reviewed direct job listings</li>
         <li>ReKrute, Emploi.ma, Stagiaires.ma, ANAPEC and other employer sites · manual import</li>
       </ul>
       <p>Direct job search requires authorized access. Inbox can save a listing you review when its alert includes a direct link, title, employer and location.</p>

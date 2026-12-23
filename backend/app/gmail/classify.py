@@ -19,7 +19,7 @@ ALERT = re.compile(
     r"\b(job alerts?|new jobs?|jobs matching|recommended jobs|"
     r"alertes? (?:d['’]emploi|emplois?|pour)|nouvelles? offres?(?: d['’]emploi)?)\b"
 )
-PROVIDER_DOMAINS = {"linkedin.com", "indeed.com", "indeedemail.com", "indeedmail.com", "jooble.org", "jooble.com"}
+PROVIDER_DOMAINS = {"linkedin.com", "indeed.com", "indeedemail.com", "indeedmail.com", "jooble.org", "jooble.com", "wellfound.com"}
 ALERT_SETUP = re.compile(
     r"\b(?:a ete creee?|cree avec succes|est active|a ete activee?|alert (?:has been )?(?:created|activated)|"
     r"(?:created|activated) (?:a |your )?job alert|confirm (?:your )?job alert|"

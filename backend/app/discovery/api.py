@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.models import Control, Policy
 from app.discovery import jooble
-from app.discovery.jobspy_catalog import JOBSPY, access
+from app.discovery.jobspy_catalog import CONTROLLED_SOURCES, access
 from app.discovery.duplicates import suggestions
 from app.discovery.enrichment import Enrichment, apply_owner_enrichment
 from app.discovery.models import DuplicateReview, Job, SavedSearch, Search, SourceLimit, SourceControl
@@ -116,8 +116,8 @@ def source_status(request: Request):
         }
         modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
     result[jooble.SOURCE] = request.app.state.discovery.jooble_status()
-    return {source: {**state, **(access(source) if source in JOBSPY else {"allowed": True}),
-                     "mode": modes.get(source, "disabled" if source in JOBSPY and not access(source)["configured"] else "active")}
+    return {source: {**state, **(access(source) if source in CONTROLLED_SOURCES else {"allowed": True}),
+                     "mode": modes.get(source, "disabled" if source in CONTROLLED_SOURCES and not access(source)["configured"] else "active")}
             for source, state in result.items()}
 
 
@@ -207,6 +207,20 @@ class ManualListing(BaseModel):
         return value
 
 
+def wellfound_link(url):
+    """Recognize only direct HTTPS job links, never tracking redirects or lookalikes."""
+    if not safe_url(url):
+        return None
+    parts = urlsplit(url)
+    if (parts.scheme != "https" or parts.hostname not in {"wellfound.com", "www.wellfound.com"}
+            or parts.port not in (None, 443)):
+        return None
+    path = parts.path.rstrip("/")
+    if not re.fullmatch(r"/jobs/[0-9]{1,18}-[a-zA-Z0-9][a-zA-Z0-9-]{0,249}", path):
+        return None
+    return "https://wellfound.com" + path
+
+
 def listing_identity(url):
     parts = urlsplit(url)
     host = parts.hostname or ""
@@ -219,6 +233,9 @@ def listing_identity(url):
         key = parse_qs(parts.query).get("jk", [""])[0]
         if parts.path == "/viewjob" and re.fullmatch(r"[a-fA-F0-9]{8,32}", key):
             return f"https://www.indeed.com/viewjob?jk={key.lower()}", "indeed-manual", key.lower()
+    if direct := wellfound_link(url):
+        key = re.match(r"/jobs/([0-9]+)-", urlsplit(direct).path)[1]
+        return f"https://wellfound.com/jobs/{key}", "wellfound", key
     return canonical_url(url), "manual", None
 
 
@@ -245,6 +262,7 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
                 original_company=company,
                 company_source=provenance if company else None,
                 description_source="native_alert" if provenance == "native_alert" else None,
+                **({"description_is_snippet": True} if source == "wellfound" and not body.description.strip() else {}),
                 location=location,
                 description=body.description,
                 original_description=body.description,
@@ -253,8 +271,8 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
                 skills=[],
                 identity=hashlib.sha256(identity.encode()).hexdigest(),
                 external_id=external_id,
-                url=body.url,
-                listing_url=url,
+                url=wellfound_link(body.url) if source == "wellfound" else body.url,
+                listing_url=wellfound_link(body.url) if source == "wellfound" else url,
                 canonical_url=url,
             ),
         )

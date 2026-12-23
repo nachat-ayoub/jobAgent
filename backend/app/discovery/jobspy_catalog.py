@@ -42,6 +42,14 @@ JOBSPY = {
                  reason="Licensed regional search interface; no TLS impersonation or internal detail queries."),
 }
 
+# Additional provider is independent of the pinned JobSpy enum.
+CONTROLLED_SOURCES = {
+    **JOBSPY,
+    "wellfound": dict(label="Wellfound", scope="Startup roles worldwide, including Morocco; verify remote eligibility",
+                      website="https://help.wellfound.com/article/782-saved-searches", license=None,
+                      reason="Native saved-search alerts and reviewed direct links. No authorized automated search interface verified."),
+}
+
 COUNTRY_ALIASES = {
     "USA": {"usa", "us", "united states", "united states of america"},
     "Canada": {"canada"},
@@ -64,13 +72,13 @@ def norm(value):
 
 
 def licensed(source):
-    key = JOBSPY[source]["license"]
+    key = CONTROLLED_SOURCES[source]["license"]
     return bool(key and os.getenv(key) == "1")
 
 
 def access(source):
     """Stable, owner-facing status; a license flag does not verify provider access."""
-    info = JOBSPY[source]
+    info = CONTROLLED_SOURCES[source]
     flag = info["license"]
     configured = licensed(source)
     if not flag:

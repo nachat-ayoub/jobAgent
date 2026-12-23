@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, PrivateAttr, field_validator
 from app.profile.store import verified_entries
-from app.discovery.jobspy_catalog import JOBSPY, licensed
+from app.discovery.jobspy_catalog import CONTROLLED_SOURCES, licensed
 
 KEYWORDS = [
     "Stage PFE",
@@ -71,7 +71,7 @@ SOURCES = {
     "remotive": "Remotive · Remote software jobs (24h delayed)",
     "forvismazars": "Forvis Mazars · SmartRecruiters",
     "jooble": "Jooble Morocco · official REST API",
-    **{source: entry["label"] for source, entry in JOBSPY.items()},
+    **{source: entry["label"] for source, entry in CONTROLLED_SOURCES.items()},
 }
 
 
@@ -79,7 +79,7 @@ def allowed():
     return [
         s
         for s in SOURCES
-        if s not in JOBSPY or licensed(s)
+        if s not in CONTROLLED_SOURCES or licensed(s)
     ]
 
 
