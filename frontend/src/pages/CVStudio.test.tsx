@@ -15,8 +15,9 @@ it("saves an edited French letter for the linked internship and opens its saved 
   const doc = { id: 1, version: 1, kind: "letter", language: "fr", job_id: 9 }
   let saved = false
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (url.endsWith("/discovery/jobs/9")) return Response.json({ id: 9, title: "Stage PFE", company: "Example", location: "Morocco" })
     if (url.includes("/discovery/jobs"))
-      return Response.json({ items: [{ id: 9, title: "Stage PFE", company: "Example" }] })
+      return Response.json({ items: [{ id: 9, title: "Stage PFE", company: "Example", location: "Morocco" }] })
     if (options.method === "POST") {
       requests.push(JSON.parse(String(options.body)))
       if (url.endsWith("/draft"))
@@ -46,7 +47,8 @@ it("saves an edited French letter for the linked internship and opens its saved 
   )
   fireEvent.change(screen.getByLabelText("Document"), { target: { value: "letter" } })
   fireEvent.change(screen.getByLabelText("Language"), { target: { value: "fr" } })
-  fireEvent.click(screen.getByRole("button", { name: "Prepare draft" }))
+  await screen.findByText("Selected opportunity")
+  fireEvent.click(screen.getByRole("button", { name: "Prepare template draft" }))
   fireEvent.change(await screen.findByLabelText("Edit draft"), {
     target: { value: "Candidature modifiée" },
   })
@@ -70,6 +72,7 @@ it.each(["codex", "ollama"])("requests one %s selection and waits for review", a
       return Response.json({ revision: "fictional", entries: [], selected: [], draft: null })
     }
     if (url.endsWith("/agent/provider")) return Response.json({ provider })
+    if (url.endsWith("/discovery/jobs/9")) return Response.json({ id: 9, title: "Stage PFE", company: "Example", location: "Morocco" })
     return Response.json(url.includes("/discovery/jobs") ? { items: [] } : [])
   })
   render(
@@ -80,8 +83,9 @@ it.each(["codex", "ollama"])("requests one %s selection and waits for review", a
     </QueryClientProvider>,
   )
   expect(posts).toEqual([])
+  await screen.findByText("Selected opportunity")
   fireEvent.click(await screen.findByRole("button", { name: provider === "codex" ? "Tailor CV with Codex" : "Tailor CV with Ollama" }))
-  expect(await screen.findByText("Edit CV content")).toBeDefined()
+  expect(await screen.findByText(/Edit CV content/)).toBeDefined()
   expect(posts).toEqual([`/api/profile/documents/${provider}-draft`])
 })
 
@@ -138,4 +142,36 @@ it("copies only the exact saved tailored CV version on explicit click, with a ma
     if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke)
     else Reflect.deleteProperty(URL, "revokeObjectURL")
   }
+})
+
+it("starts on tailored setup and requires a saved opportunity or explicitly chosen master mode", async () => {
+  const calls: unknown[] = []
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (options.method === "POST") {
+      calls.push(JSON.parse(String(options.body)))
+      return Response.json({ revision: "test", entries: [], selected: [], draft: null })
+    }
+    if (url.includes("/discovery/jobs")) return Response.json({items: [
+      {id: 9, title: "Backend internship", company: "Example", location: "Morocco"},
+    ]})
+    if (url.endsWith("/agent/provider")) return Response.json({provider: "template"})
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CVStudio/></MemoryRouter></QueryClientProvider>)
+  const prepare = screen.getByRole("button", {name: "Prepare template draft"}) as HTMLButtonElement
+  await screen.findByRole("option", {name: "Backend internship · Example · Morocco"})
+  expect(prepare.disabled).toBe(true)
+  expect(calls).toEqual([])
+  fireEvent.change(screen.getByLabelText("Saved opportunity"), {target: {value: "9"}})
+  await screen.findByText("Selected opportunity")
+  expect(prepare.disabled).toBe(false)
+  fireEvent.click(prepare)
+  await screen.findByRole("heading", {name: "Review the draft"})
+  expect(calls).toEqual([expect.objectContaining({job_id: 9})])
+  fireEvent.click(screen.getByRole("button", {name: /Master document/}))
+  expect(screen.queryByRole("heading", {name: "Review the draft"})).toBeNull()
+  expect(screen.queryByLabelText("Saved opportunity")).toBeNull()
+  fireEvent.click(prepare)
+  await screen.findByRole("heading", {name: "Review the draft"})
+  expect(calls).toEqual([expect.objectContaining({job_id: 9}), expect.objectContaining({job_id: null})])
 })

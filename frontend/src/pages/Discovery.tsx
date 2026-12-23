@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
-import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, Clock3, Compass, Copy, Grid2X2, Hourglass, List, LoaderCircle, Play, RotateCcw, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
+import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, Clock3, Compass, Copy, FileText, Grid2X2, Hourglass, List, LoaderCircle, Play, RotateCcw, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
@@ -123,6 +123,7 @@ export function JobDetails({ id }: { id: string }) {
           <Button disabled={action.isPending || (job.availability === "closed" && job.state !== "shortlisted")} onClick={() => action.mutate({
             path: "/jobs/" + id + "/state", body: { state: job.state === "shortlisted" ? "discovered" : "shortlisted" },
           })}><Bookmark size={15} aria-hidden="true" />{job.state === "shortlisted" ? "Remove from shortlist" : "Shortlist"}</Button>
+          <Link className="button" to={"/cv-studio?job=" + id}><FileText size={16} aria-hidden="true"/>Create tailored CV</Link>
           <details className="job-more"><summary>More actions</summary><div className="toolbar">
             <Button disabled={action.isPending} onClick={() => action.mutate({
               path: "/jobs/" + id + "/state", body: { state: job.state === "dismissed" ? "discovered" : "dismissed" },
@@ -135,7 +136,6 @@ export function JobDetails({ id }: { id: string }) {
                 action.mutate({ path: "/jobs/" + id + "/availability", body: { unavailable: false } })
               }
             }}>Confirm open from original posting</Button>
-            <Link className="button" to={"/cv-studio?job=" + id}>Open optional CV Studio</Link>
           </div></details>
         </div>
         {action.error && <Failure error={action.error} />}
