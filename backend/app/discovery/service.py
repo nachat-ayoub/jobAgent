@@ -126,16 +126,22 @@ def store_job(db, source, fields):
             # A weaker later query cannot clear previously unresolved criteria.
             prior = old.eligibility_review or {}
             new = fields["eligibility_review"]
-            old.eligibility_review = {
+            merged_review = {
                 **prior, **new,
                 "worldwide": prior.get("worldwide", False) or new.get("worldwide", False),
                 "minimum_months": max(prior.get("minimum_months", 0), new.get("minimum_months", 0)),
                 "exact_months": prior.get("exact_months", 0) or new.get("exact_months", 0),
                 "reasons": sorted(set(prior.get("reasons", []) + new["reasons"])),
             }
-            old.match_score = None
-            if old.analysis_version:
-                old.analysis_stale_reason = "Eligibility needs review"
+            # Order of reasons is not evidence. In particular, the first
+            # observation may list remote before duration whereas merging sorts
+            # them. Keep an unchanged review and its analysis/cache identity.
+            comparable_prior = {**prior, "reasons": sorted(set(prior.get("reasons", [])))}
+            if comparable_prior != merged_review:
+                old.eligibility_review = merged_review
+                if old.analysis_version or old.match_key or old.match_score is not None:
+                    old.match_key = old.match_score = None
+                    old.analysis_stale_reason = "Eligibility needs review"
         if source == "jobicy" and old.source == source:
             old.provider_status = fields.get("provider_status")
             old.provider_expires_at = fields.get("provider_expires_at")

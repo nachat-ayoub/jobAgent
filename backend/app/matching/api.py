@@ -103,7 +103,11 @@ async def analyze(key: int, request: Request):
         with Session(state.engine) as db:
             db.execute(text("BEGIN"))
             job, records, signature = inputs(db, key)
-            if job.match_key == signature and job.analysis:
+            # A matching cache key alone cannot clear an explicit stale marker.
+            # Older discovery runs could mark eligibility stale without changing
+            # that key. Re-evaluate these entries so Analyze actually recovers.
+            if (job.match_key == signature and job.analysis
+                    and job.analysis_version == VERSION and not job.analysis_stale_reason):
                 return job.analysis
             result = evaluate(job, records)
             if job.eligibility_review:
