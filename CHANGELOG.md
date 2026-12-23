@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 — 2026-12-23
+
+- Preserve current job analysis when repeated discovery returns unchanged eligibility evidence. Explicitly stale analyses now refresh when Analyze is selected. Meaningful eligibility changes still require reanalysis.
+- No new database migration or account configuration is required.
+
 ## 0.2.0 — 2026-12-23
 
 A substantial local career-workspace release focused on broader discovery, practical setup, trustworthy evidence and resource-conscious operation.

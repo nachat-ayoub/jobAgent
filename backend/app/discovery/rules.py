@@ -503,10 +503,15 @@ def recheck_eligibility_review(job):
         status = duration_eligibility(fold(job.title + " " + job.description), minimum, job.duration_months, job.duration_months, exact)
         if status != "confirmed":
             reasons.append("duration_conflict" if status == "conflict" else "unknown_duration" if status == "unknown" else "duration_incompatible")
-    job.eligibility_review = {**review, "reasons": reasons} if reasons else None
-    if job.analysis or job.match_score is not None:
-        job.analysis_stale_reason = "Eligibility evidence changed"
-        job.match_score = None
+    updated = {**review, "reasons": sorted(set(reasons))} if reasons else None
+    comparable_review = {**review, "reasons": sorted(set(review.get("reasons", [])))}
+    # Do not dirty an existing assessment on a no-op review (e.g. the
+    # owner adds an employer URL but no new eligibility evidence).
+    if updated != comparable_review:
+        job.eligibility_review = updated
+        if job.analysis_version or job.match_key or job.match_score is not None:
+            job.analysis_stale_reason = "Eligibility evidence changed"
+            job.match_key = job.match_score = None
 
 
 def normalize(row, config, skills, *, rejections=None):
