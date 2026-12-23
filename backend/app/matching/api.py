@@ -1,12 +1,14 @@
+import asyncio
 import hashlib
 import json
 from pathlib import Path
 
 from app.matching.provider import ProviderChoice
 from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import func, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 from app.discovery.models import Job
+from app.discovery.availability import active_opportunities
 from app.profile.store import verified_entries
 from app.matching.rules import VERSION, evaluate
 
@@ -94,53 +96,108 @@ async def status(request: Request):
     )
 
 
+def analyze_local(engine, key):
+    """Deterministic local analysis with an optimistic evidence snapshot."""
+    with Session(engine) as db:
+        db.execute(text("BEGIN"))
+        job, records, signature = inputs(db, key)
+        # A matching cache key alone cannot clear an explicit stale marker.
+        # Older discovery runs could mark eligibility stale without changing
+        # that key. Re-evaluate these entries so Analyze actually recovers.
+        if (job.match_key == signature and job.analysis
+                and job.analysis_version == VERSION and not job.analysis_stale_reason):
+            return job.analysis
+        result = evaluate(job, records)
+        if job.eligibility_review:
+            result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
+                          coverage_counts=None, assessment_scope="Provisional · eligibility review",
+                          basis="Discovery eligibility is not established.",
+                          eligibility="Verify duration or worldwide remote scope against the employer posting",
+                          priority_label="Insufficient information",
+                          recommendation="Resolve the eligibility review before treating this as a confirmed match.")
+        elif job.description_is_snippet or not job.description.strip():
+            result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
+                          coverage_counts=None, assessment_scope="Provisional · incomplete listing",
+                          basis="The available text does not establish the scope of the complete posting.",
+                          eligibility="Academic eligibility needs confirmation from the full listing",
+                          priority_label="Insufficient information",
+                          recommendation="Potential opportunity. Review the full listing for requirements and eligibility.")
+    result.update(status="Rules only", highlights=[], model=None,
+                  method="Deterministic section parsing and verified profile comparison. Matching uses no model.")
+    with Session(engine) as db, db.begin():
+        db.execute(text("BEGIN IMMEDIATE"))
+        job, _, current = inputs(db, key)
+        if current != signature:
+            raise HTTPException(
+                409, "Profile or opportunity changed. Analyze again."
+            )
+        if job.analysis and job.analysis_stale_reason:
+            job.previous_analysis = job.analysis
+        elif job.analysis and job.analysis.get("version") != VERSION:
+            job.previous_analysis = job.analysis
+        job.analysis_stale_reason = None
+        job.match_key, job.match_score, job.analysis = (
+            signature,
+            result["score"],
+            result,
+        )
+    return result
+
+
+BATCH_SIZE = 25
+
+
+def pending_analysis(db, ids=None):
+    query = select(Job.id).where(
+        *active_opportunities(), Job.has_description, ~Job.description_is_snippet,
+        or_(func.coalesce(Job.analysis_version, "") != VERSION,
+            Job.analysis_stale_reason.is_not(None), Job.match_key.is_(None)),
+    )
+    if ids is not None:
+        query = query.where(Job.id.in_(ids))
+    return query.order_by(Job.id)
+
+
+def analyze_pending(engine, ids=None):
+    """Process a small batch without network, model calls, or document generation.
+
+    Both discovery and the explicit bulk action use this path. Already current,
+    closed, dismissed or provisional listings are not re-scored.
+    """
+    with Session(engine) as db:
+        if not matching_records(db):
+            return {"analyzed": 0, "remaining": 0, "no_profile": True}
+        query = pending_analysis(db, ids)
+        keys = list(db.scalars(query.limit(BATCH_SIZE)))
+    analyzed = 0
+    for key in keys:
+        try:
+            analyze_local(engine, key)
+        except HTTPException as error:
+            # Listing or verified evidence changed since the snapshot. The next
+            # pass can retry; never claim a successful analysis for a conflict.
+            if error.status_code not in {404, 409}:
+                raise
+            continue
+        analyzed += 1
+    with Session(engine) as db:
+        remaining = db.scalar(select(func.count()).select_from(pending_analysis(db, ids).subquery()))
+    return {"analyzed": analyzed, "remaining": remaining, "no_profile": False}
+
+
+@router.post("/jobs/analyze-pending")
+async def analyze_all_pending(request: Request):
+    state = request.app.state
+    if state.suggestion_lock.locked():
+        raise HTTPException(409, "Local analysis is busy. Try again shortly.")
+    async with state.suggestion_lock:
+        return await asyncio.to_thread(analyze_pending, state.engine)
+
+
 @router.post("/jobs/{key}/analyze")
 async def analyze(key: int, request: Request):
     state = request.app.state
     if state.suggestion_lock.locked():
         raise HTTPException(409, "Local analysis is busy")
     async with state.suggestion_lock:
-        with Session(state.engine) as db:
-            db.execute(text("BEGIN"))
-            job, records, signature = inputs(db, key)
-            # A matching cache key alone cannot clear an explicit stale marker.
-            # Older discovery runs could mark eligibility stale without changing
-            # that key. Re-evaluate these entries so Analyze actually recovers.
-            if (job.match_key == signature and job.analysis
-                    and job.analysis_version == VERSION and not job.analysis_stale_reason):
-                return job.analysis
-            result = evaluate(job, records)
-            if job.eligibility_review:
-                result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
-                              coverage_counts=None, assessment_scope="Provisional · eligibility review",
-                              basis="Discovery eligibility is not established.",
-                              eligibility="Verify duration or worldwide remote scope against the employer posting",
-                              priority_label="Insufficient information",
-                              recommendation="Resolve the eligibility review before treating this as a confirmed match.")
-            elif job.description_is_snippet or not job.description.strip():
-                result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
-                              coverage_counts=None, assessment_scope="Provisional · incomplete listing",
-                              basis="The available text does not establish the scope of the complete posting.",
-                              eligibility="Academic eligibility needs confirmation from the full listing",
-                              priority_label="Insufficient information",
-                              recommendation="Potential opportunity. Review the full listing for requirements and eligibility.")
-        result.update(status="Rules only", highlights=[], model=None,
-                      method="Deterministic section parsing and verified profile comparison. Matching uses no model.")
-        with Session(state.engine) as db, db.begin():
-            db.execute(text("BEGIN IMMEDIATE"))
-            job, _, current = inputs(db, key)
-            if current != signature:
-                raise HTTPException(
-                    409, "Profile or opportunity changed. Analyze again."
-                )
-            if job.analysis and job.analysis_stale_reason:
-                job.previous_analysis = job.analysis
-            elif job.analysis and job.analysis.get("version") != VERSION:
-                job.previous_analysis = job.analysis
-            job.analysis_stale_reason = None
-            job.match_key, job.match_score, job.analysis = (
-                signature,
-                result["score"],
-                result,
-            )
-        return result
+        return await asyncio.to_thread(analyze_local, state.engine, key)

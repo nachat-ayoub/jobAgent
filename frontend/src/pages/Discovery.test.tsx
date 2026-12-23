@@ -538,3 +538,32 @@ it("shows Tavily free credit limits and tests only on explicit click", async () 
   expect(await screen.findByText("Tavily responded. No listings saved by this test.")).toBeTruthy()
   expect(posts).toEqual(["/api/profile/discovery/sources/tavily/test"])
 })
+
+it("analyzes all eligible saved listings in server batches, including other pages", async () => {
+  let requests = 0
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (url.endsWith("/jobs/analyze-pending") && options.method === "POST") {
+      requests++
+      return Response.json(requests === 1
+        ? {analyzed: 25, remaining: 2, no_profile: false}
+        : {analyzed: 2, remaining: 0, no_profile: false})
+    }
+    if (url.endsWith("/config")) return Response.json({
+      defaults: {keyword: "stage", location: "Morocco", kind: "internship", days: 30,
+        months: 0, skill: "", limit: 10, sources: ["alten"]},
+      sources: {alten: "Alten"}, locations: [], keywords: [], skills: [],
+    })
+    if (url.includes("/jobs?")) return Response.json({
+      items: [{id: 3, title: "Backend internship", company: "Example", state: "discovered",
+        analysis_state: requests >= 2 ? "current" : "pending"}],
+      total: 27,
+    })
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery/></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole("button", {name: "Analyze all pending"}))
+  expect(await screen.findByText("Analyzed 27 opportunities.")).toBeDefined()
+  expect(requests).toBe(2)
+  expect((await screen.findByRole("link", {name:"View analysis"})).getAttribute("href")).toBe("/jobs/3#job-overview")
+  expect(within(screen.getByRole("group", {name:"Actions for Backend internship"})).queryByRole("button", {name:"Analyze"})).toBeNull()
+})

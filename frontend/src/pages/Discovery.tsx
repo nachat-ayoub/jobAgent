@@ -166,7 +166,7 @@ export function JobDetails({ id }: { id: string }) {
           <Button className="secondary" disabled={action.isPending} onClick={() => action.mutate({
             path: "/jobs/" + id + "/analyze", body: {},
           })}><ScanSearch size={16} aria-hidden="true" />
-            {action.isPending ? "Working…" : "Analyze job"}
+            {action.isPending ? "Working…" : analysis ? "Refresh analysis" : "Analyze job"}
           </Button>
         } />
         {job.description_is_snippet && <p className="empty-copy">{job.source === "tavily" ? "Tavily supplied an indexed excerpt; freshness, location and employment details need independent review. Open the original listing." : "The provider supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility."}</p>}
@@ -771,10 +771,11 @@ function SearchProgress({ run, sources, action, stale }: {
   const current = run.current?.split(" · ")
   const provider = cooldownSource ?? (current && current.length > 1 ? current[0] : undefined)
   const providerName = provider ? sources[provider] ?? sourceName(provider) : undefined
-  const title = running ? cooldownSource ? "Waiting for provider" : "Discovery in progress" : paused ? "Discovery paused" : "Discovery interrupted"
+  const matching = run.current === "Analyzing saved listings locally"
+  const title = running ? cooldownSource ? "Waiting for provider" : matching ? "Analyzing matches" : "Discovery in progress" : paused ? "Discovery paused" : "Discovery interrupted"
   const status = running ? cooldownSource ? "Cooldown" : "Running" : paused ? "Paused" : "Interrupted"
   const note = running
-    ? cooldownSource ? "The search will continue when a provider is ready." : run.current ? "Fetching and evaluating listings. Results are saved as queries finish." : "Preparing the next provider request."
+    ? cooldownSource ? "The search will continue when a provider is ready." : matching ? "Comparing saved opportunities with your verified profile. No AI usage." : run.current ? "Fetching and evaluating listings. Results are saved as queries finish." : "Preparing the next provider request."
     : paused ? "Completed results are saved. Resume to continue unfinished queries." : "The search stopped before finishing. Saved results are available; resume to continue."
   const counts = run.reports.reduce((sum, r) => ({
     seen: sum.seen + r.seen, added: sum.added + r.added, existing: sum.existing + r.existing, filtered: sum.filtered + r.filtered,
@@ -801,7 +802,7 @@ function SearchProgress({ run, sources, action, stale }: {
       <progress aria-label="Discovery queries completed" max={total || undefined} value={total ? complete : undefined} />
     </div>
     <div className="search-progress-detail">
-      <div><span>Current activity</span><strong>{providerName ?? (running ? "Preparing search" : "Not running")}</strong>
+      <div><span>Current activity</span><strong>{providerName ?? (running ? matching ? "Local analysis" : "Preparing search" : "Not running")}</strong>
         {!!current && current.length > 1 && !cooldownSource && <small>{current.slice(1).join(" · ")}</small>}
         {!provider && run.current && <small>{run.current}</small>}
         {cooldownSource && <small>{cooldownEnd != null && cooldownEnd > now ? `Provider ready in about ${duration(cooldownEnd - now)}` : "Waiting for provider availability"}</small>}
@@ -857,10 +858,12 @@ function ListingActions({ job, action, disabled }: { job: Listing; action: Retur
   const analyzePath = "/jobs/" + job.id + "/analyze"
   const analyzing = action.isPending && action.variables?.path === analyzePath
   return <div className="listing-actions" role="group" aria-label={`Actions for ${job.title}`}>
-    <Button className="listing-analyze" variant="default" size="sm" disabled={disabled || action.isPending}
+    {job.analysis_state === "current" ? <Button asChild className="listing-analyze" variant="default" size="sm">
+      <Link to={"/jobs/" + job.id + "#job-overview"}><ScanSearch aria-hidden="true" />View analysis</Link>
+    </Button> : <Button className="listing-analyze" variant="default" size="sm" disabled={disabled || action.isPending}
       title="Analyze opportunity" onClick={() => action.mutate({ path: analyzePath, body: {} })}>
-      <ScanSearch aria-hidden="true" />{analyzing ? "Analyzing…" : "Analyze"}
-    </Button>
+      <ScanSearch aria-hidden="true" />{analyzing ? "Analyzing…" : job.analysis_state === "stale" ? "Refresh analysis" : "Analyze"}
+    </Button>}
     <div className="listing-secondary-actions">
       <Button type="button" variant="outline" size="icon-sm" title={shortlistLabel} aria-label={shortlistLabel}
         aria-pressed={shortlisted} disabled={action.isPending}
@@ -963,14 +966,21 @@ export function Discovery() {
     refetchInterval: 30000,
   })
   const cache = useQueryClient()
+  const [analyzedCount, setAnalyzedCount] = useState(0)
   const batch = useMutation({
-    mutationFn: async (jobs: Listing[]) => {
-      for (const job of jobs) await discover("/jobs/" + job.id + "/analyze", {})
-      return jobs.length
+    mutationFn: async () => {
+      setAnalyzedCount(0)
+      let analyzed = 0
+      let result: {analyzed: number; remaining: number; no_profile: boolean}
+      do {
+        result = await discover<typeof result>("/jobs/analyze-pending", {})
+        analyzed += result.analyzed
+        setAnalyzedCount(analyzed)
+      } while (result.remaining > 0 && result.analyzed > 0)
+      return { ...result, analyzed }
     },
     onSettled: () => cache.invalidateQueries({ queryKey: ["discovery"] }),
   })
-  const shortlist = results.data?.items.filter((j) => j.state === "shortlisted" && !j.eligibility_review) ?? []
   const cancel = useAction()
   if (settings.error)
     return (
@@ -1003,13 +1013,16 @@ export function Discovery() {
             <Button aria-pressed={view === "cards"} onClick={() => setView("cards")}><Grid2X2 size={16} aria-hidden="true" /> Cards</Button>
           </div>
         } />
-        {shortlist.length > 0 && (
-          <Button disabled={batch.isPending || cancel.isPending} onClick={() => batch.mutate(shortlist)}>
-            {batch.isPending ? "Analyzing shortlist…" : "Analyze shortlisted jobs on this page"}
+        <div className="toolbar">
+          <Button variant="outline" disabled={batch.isPending || cancel.isPending || !!active} onClick={() => batch.mutate()}>
+            <ScanSearch aria-hidden="true" />{batch.isPending ? `Analyzing… ${analyzedCount} done` : "Analyze all pending"}
           </Button>
-        )}
+          <small>Manual searches analyze complete, eligible listings locally. Analyze all pending includes every page; incomplete, closed and eligibility-review listings stay separate.</small>
+        </div>
         {batch.error && <Failure error={batch.error} />}
-        {batch.isSuccess && <p>Analyzed {batch.data} shortlisted opportunities.</p>}
+        {batch.isSuccess && <p role="status">{batch.data.no_profile ? "Add verified information in My profile before running bulk analysis." :
+          batch.data.remaining ? `Analyzed ${batch.data.analyzed} opportunities. ${batch.data.remaining} still need analysis; try again after the listing or profile changes settle.` :
+          batch.data.analyzed ? `Analyzed ${batch.data.analyzed} opportunities.` : "All eligible opportunities are up to date."}</p>}
         <div className="toolbar" aria-label="Eligibility result lane">
           <Button variant={filters.relevance === "useful" ? "default" : "outline"} aria-pressed={filters.relevance === "useful"} onClick={() => filter("relevance", "useful")}>Active opportunities</Button>
           <Button variant={filters.relevance === "eligibility_review" ? "default" : "outline"} aria-pressed={filters.relevance === "eligibility_review"} onClick={() => filter("relevance", "eligibility_review")}>Eligibility review</Button>
@@ -1089,7 +1102,7 @@ export function Discovery() {
             <p>{[job.company, job.location].filter(Boolean).join(" · ")}</p>
             <small><DateTime value={job.published} fallback="Date unknown" /> · {sourceName(job.source)}</small>
             <div className="toolbar"><ListingStatus job={job} /><MatchBadge job={job} /></div>
-            <ListingActions job={job} action={cancel} disabled={batch.isPending} />
+            <ListingActions job={job} action={cancel} disabled={batch.isPending || !!active} />
           </article>)}</div> : <div className="job-table discovery-table">
             <table>
               <colgroup>{[27, 12, 10, 12, 13, 12, 14].map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
@@ -1102,7 +1115,7 @@ export function Discovery() {
                 <td data-label="Source">{sourceName(job.source)}{job.last_seen && <small>Seen <DateTime value={job.last_seen} relative /></small>}</td>
                 <td data-label="Status"><ListingStatus job={job} /></td>
                 <td data-label="Match"><MatchBadge job={job} /></td>
-                <td data-label="Actions"><ListingActions job={job} action={cancel} disabled={batch.isPending} /></td>
+                <td data-label="Actions"><ListingActions job={job} action={cancel} disabled={batch.isPending || !!active} /></td>
               </tr>)}</tbody>
             </table>
           </div>}

@@ -246,7 +246,7 @@ class ResponseJobCache:
         return job, created
 
 
-def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=None, job_cache=None):
+def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=None, job_cache=None, accepted_ids=None):
     unit = (source, cfg.keyword, cfg.location)
     previous = (report_cache.get(unit) if report_cache is not None
                 else next((item for item in run.reports if report_key(item) == unit), None))
@@ -303,6 +303,8 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
                 continue
             job, created = (job_cache.store(db, source, fields) if job_cache is not None
                             else store_job(db, source, fields))
+            if accepted_ids is not None:
+                accepted_ids.add(job.id)
             if keep_ids and job.id in job_ids:
                 report["filtered"] += 1
                 report["rejections"]["duplicate"] = report["rejections"].get("duplicate", 0) + 1
@@ -347,12 +349,13 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
 
 
 class Discovery:
-    def __init__(self, engine, fetch=fetch_source):
+    def __init__(self, engine, fetch=fetch_source, analysis_lock=None):
         self.engine = engine
         self.fetch = fetch
         self.task = None
         self.active = None
         self.transport_lock = asyncio.Lock()
+        self.analysis_lock = analysis_lock or asyncio.Lock()
         self.workspace = Path(engine.url.database).parent
         self.logs = DiscoveryLogs(self.workspace)
         with Session(engine) as db, db.begin():
@@ -688,6 +691,7 @@ class Discovery:
                         )
                     )
                 ]
+                accepted_ids = set()
                 with Session(self.engine) as db, db.begin():
                     run = db.get(Search, key)
                     report_cache = {report_key(item): item for item in run.reports}
@@ -704,7 +708,7 @@ class Discovery:
                                 + response["error"]
                             }
                         saved[item] = record_batch(db, run, source, query, result, skills, found[source],
-                                                   report_cache=report_cache, job_cache=job_cache)
+                                                   report_cache=report_cache, job_cache=job_cache, accepted_ids=accepted_ids)
                         report = saved[item]
                         self.logs.write("query_results", source=source, run=key,
                                         seen=report["seen"], added=report["added"], existing=report["existing"],
@@ -717,6 +721,10 @@ class Discovery:
                             pending.remove(item)
                             pending.append(item)
                     run.reports = list(report_cache.values())
+                if accepted_ids and not yield_cooldown:
+                    with Session(self.engine) as db, db.begin():
+                        db.get_one(Search, key).current = "Analyzing saved listings locally"
+                    await self.analyze_saved(key, accepted_ids)
                 await asyncio.sleep(0)
                 if "error" in response:
                     failures += len(batch)
@@ -735,6 +743,26 @@ class Discovery:
         except Exception:
             self.logs.write("search_error", run=key, status="internal_error")
             self.finish(key, "partial" if len(pending) < total else "failed")
+
+    async def analyze_saved(self, key, ids):
+        # Manual searches get matching automatically; scheduled searches retain
+        # the owner's explicitly configured analysis schedule and limits.
+        from app.matching.api import analyze_pending
+        try:
+            # A source response can touch many jobs. Bound each request and
+            # release the write lock between chunks; no repeated scoring.
+            ordered = sorted(ids)
+            for offset in range(0, len(ordered), 400):
+                chunk = ordered[offset:offset + 400]
+                while True:
+                    async with self.analysis_lock:
+                        result = await asyncio.to_thread(analyze_pending, self.engine, chunk)
+                    if result["no_profile"] or not result["remaining"] or not result["analyzed"]:
+                        break
+        except Exception:
+            # Discovery has already committed the listings: analysis failure
+            # must not turn a successful fetch into a failed search.
+            self.logs.write("analysis_deferred", run=key, status="local_analysis_pending")
 
     def start(self, key, cfg, skills, *, yield_cooldown=False):
         self.active = key
