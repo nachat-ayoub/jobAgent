@@ -13,7 +13,7 @@ from test_profile import client, directory
 BASE = "/api/profile/discovery/agent/codex"
 
 
-def synthetic_setup(client, tmp_path, monkeypatch, version=None):
+def synthetic_setup(client, tmp_path, monkeypatch, version=None, node_version="24.15.0", npm_version="11.12.1"):
     """Fictional executables are never invoked; all probes and installs are mocked."""
     bin_dir = tmp_path / "synthetic-bin"
     bin_dir.mkdir()
@@ -36,9 +36,9 @@ def synthetic_setup(client, tmp_path, monkeypatch, version=None):
         assert args[1:] in (["--version"], ["login", "status"])
         name = Path(args[0]).name
         if name == "node":
-            return b"v24.15.0"
+            return f"v{node_version}".encode()
         if name == "npm":
-            return b"11.12.1"
+            return npm_version.encode()
         if args[1:] == ["login", "status"]:
             return b"Logged in using ChatGPT"
         return f"codex-cli {version if Path(args[0]).parent == bin_dir else VERSION}".encode()
@@ -230,3 +230,36 @@ def test_install_rechecks_node_tools_even_after_cached_ready_status(client, tmp_
     result = completed(client)
     assert result["stage"] == "Installation failed" and not called
     assert not provider.install_root.exists()
+
+def test_unsupported_older_cli_reports_node_blocker_without_installing(client, tmp_path, monkeypatch):
+    provider, _, probes = synthetic_setup(client, tmp_path, monkeypatch,
+                                         "0.173.0", "20.20.2", "10.8.2")
+    status = client.get(BASE + "/setup").raise_for_status().json()
+    assert status["installed_version"] == "0.173.0" and status["supported_version"] == VERSION
+    assert status["node_version"] == "20.20.2" and status["npm_version"] == "10.8.2"
+    assert status["connection"] == "unsupported" and not status["can_install"]
+    assert status["install_blocker"] == "node"
+    assert not provider.install_root.exists()
+    assert all(arg[1:] == ["--version"] for arg in probes)
+
+
+def test_supported_update_is_dedicated_and_original_cli_untouched(client, tmp_path, monkeypatch):
+    provider, bin_dir, probes = synthetic_setup(client, tmp_path, monkeypatch, "0.173.0")
+    status = client.get(BASE + "/setup").raise_for_status().json()
+    assert status["can_install"] and status["install_blocker"] is None
+    installed=[]
+    async def fake_install(npm, stage):
+        installed.append(npm)
+        binary = stage / "node_modules" / ".bin" / "codex"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("synthetic")
+        binary.chmod(0o700)
+    monkeypatch.setattr(setup, "install_npm", fake_install)
+    assert client.post(BASE + "/install", json={"confirm": False, "version": VERSION}).status_code == 422
+    assert not installed
+    client.post(BASE + "/install", json={"confirm": True, "version": VERSION}).raise_for_status()
+    result = completed(client)
+    assert result["installed_version"] == VERSION and result["install_blocker"] == "supported"
+    assert provider.binary == str(provider.managed_binary)
+    assert (bin_dir / "codex").read_text() == "fake" and len(installed) == 1
+    assert all(arg[1:] == ["--version"] for arg in probes)

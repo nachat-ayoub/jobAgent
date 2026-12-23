@@ -130,12 +130,14 @@ async def inspect_provider(provider, tools, *, refresh=False):
         provider.ready = False
     node, npm, _ = tools
     managed_exists = provider.managed_prefix.exists() or provider.managed_prefix.is_symlink()
+    blocker = ("supported" if connection not in {"missing", "unsupported", "unreadable"} else
+               "custom_override" if provider.custom_override else "managed_exists" if managed_exists else
+               "node" if not supported_node(node) else "npm" if not npm else None)
     return {
         "connection": connection, "installed_version": version, "supported_version": VERSION,
         "node_version": node, "npm_version": npm, "requires_node": not supported_node(node),
         "custom_override": provider.custom_override,
-        "can_install": connection in {"missing", "unsupported", "unreadable"} and supported_node(node)
-                       and bool(npm) and not managed_exists and not provider.custom_override,
+        "can_install": blocker is None, "install_blocker": blocker,
         "managed_exists": managed_exists,
         "login_command": login_command(provider) if version == VERSION else None,
     }
@@ -231,7 +233,14 @@ class CodexSetup:
                 tools = await self.tools.inspect(fresh=True)
                 snapshot = await inspect_provider(provider, tools, refresh=True)
                 if not snapshot["can_install"]:
-                    raise SetupError("The supported install is not available for the current setup. Refresh the status.")
+                    reason = {
+                        "node": "Node.js 24 or later is required on the JobAgent service PATH.",
+                        "npm": "npm is not available on the JobAgent service PATH.",
+                        "custom_override": "An owner-configured CLI path is active and will not be changed.",
+                        "managed_exists": "The dedicated release directory already exists. No files were replaced.",
+                        "supported": "The supported CLI is already installed.",
+                    }.get(snapshot["install_blocker"], "The supported install is not available.")
+                    raise SetupError(reason + " Refresh the setup status.")
                 _, _, npm = tools
                 if not npm:
                     raise SetupError("npm is not available to the JobAgent service.")
@@ -298,7 +307,7 @@ async def setup_status(request: Request, refresh: bool = False):
     operation = state.codex_setup
     provider = state.provider
     if operation.running or provider.lock.locked() or state.cv_lock.locked():
-        return {"connection": "busy", "supported_version": VERSION, "can_install": False, **operation.progress()}
+        return {"connection": "busy", "supported_version": VERSION, "can_install": False, "install_blocker": "busy", **operation.progress()}
     async with provider.lock:
         tools = await operation.tools.inspect(fresh=refresh)
         snapshot = await inspect_provider(provider, tools, refresh=refresh)

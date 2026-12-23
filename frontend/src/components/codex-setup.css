@@ -6,3 +6,10 @@
 .codex-terminal > summary { display:flex; align-items:center; gap:8px; font-weight:650; cursor:pointer; }
 .codex-terminal > textarea { width:100%; min-width:0; font-family:monospace; font-size:.8rem; line-height:1.4; white-space:pre; overflow:auto; color:var(--foreground); }
 .codex-terminal > p { margin:7px 0; }
+.codex-install-action { display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--background); }
+.codex-install-action > div { flex:1 1 220px;min-width:0; }
+.codex-install-action p { font-size:.8rem;color:var(--muted-foreground);margin-top:4px; }
+.codex-install-action > p { flex-basis:100%;margin:0; }
+.codex-command { display:grid;gap:6px;margin:7px 0;min-width:0; }
+.codex-command textarea { width:100%;min-width:0;resize:vertical;font-family:monospace;font-size:.78rem;line-height:1.45;white-space:pre;overflow:auto;color:var(--foreground); }
+.codex-terminal h4 { font-size:.88rem;margin:10px 0 4px;font-weight:650; }
