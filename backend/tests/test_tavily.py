@@ -97,6 +97,7 @@ def test_parser_rejects_nonlisting_wrong_region_conflict_and_keeps_unknown_date(
     "https://www.rekrute.com/offre-emploi-stagiaire-developpeur-backend-123456.html",
     "https://www.welcometothejungle.com/fr/companies/example/jobs/software-engineer-casablanca",
     "https://stagiaires.ma/stage-emploi-maroc/1234-recrutement-developpeur",
+    "https://www.stagiaires.ma/stage-emploi-maroc/1234",
     "https://pfedaba.ma/stages/stage-pfe-developpeur-example-e9e80ef9",
     "https://ma.linkedin.com/jobs/view/offre-de-stage-pr%C3%A9-embauche-123456",
 ])
@@ -119,6 +120,8 @@ def test_direct_job_path_variants(url):
     "https://example.com/blog/jobs/123456-backend-developer",
     "https://example.com/careers",
     "https://example.com/search/jobs/backend-intern",
+    "https://www.stagiaires.ma/stage-emploi-maroc",
+    "https://www.stagiaires.ma/stage-emploi-maroc/developpeur",
 ])
 def test_reject_non_direct_and_spoof_urls(url):
     assert tavily.direct_listing(url) is None
@@ -263,3 +266,15 @@ def test_tavily_preserves_shared_eligibility_review_opt_ins():
     too_short = remote | {"content": "Location: Remote\nEmployment type: Internship\nBuild Python APIs for 2 months."}
     row = tavily.parse_response({"results":[too_short]}, KEY)["rows"][0]
     assert normalize(row, remote_only.model_copy(update={"allow_unknown_duration": True}), []) is None
+
+
+
+def test_stagiaires_bare_numeric_and_slug_share_listing_identity():
+    bare = "https://www.stagiaires.ma/stage-emploi-maroc/123456"
+    slug = "https://stagiaires.ma/stage-emploi-maroc/123456-stage-developpeur-backend"
+    first, second = tavily.direct_listing(bare), tavily.direct_listing(slug + "?utm_source=search")
+    assert first is not None and second is not None
+    assert first[0] == bare and second[0] == slug
+    assert first[1:] == second[1:] and first[1] == bare
+    result = tavily.parse_response({"results": [FIXTURE | {"url": bare}, FIXTURE | {"url": slug}]}, KEY)
+    assert len(result["rows"]) == 1 and result["non_listing"] == 1
