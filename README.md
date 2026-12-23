@@ -19,6 +19,9 @@ JobAgent is a personal career workspace for students, graduates and early-career
 
 > JobAgent assists you with job searches and preparation. It never submits applications or sends recruitment emails on your behalf. You review the original listing, verify the evidence, and apply yourself.
 
+<p align="center"><img src="docs/images/overview.webp" alt="JobAgent overview dashboard showing fictional opportunities and automation status" width="900" /></p>
+<p align="center"><em>Example workspace using synthetic data.</em></p>
+
 ## What you can do
 
 | Feature | Capability |
