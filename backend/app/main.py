@@ -38,6 +38,7 @@ from app.discovery.api import router as discovery_router
 from app.discovery.service import Discovery
 from app.matching.api import router as matching_router
 from app.matching.provider import Codex, Ollama, Preference
+from app.matching.ollama_setup import OllamaSetup, router as ollama_setup_router
 from app.documents.api import router as document_router
 from app.applications.api import router as applications_router
 from app.database import Activity, make_engine
@@ -81,6 +82,9 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             app.state.ollama = Ollama()
             app.state.cv_preference = Preference.read(workspace)
             app.state.cv_lock = asyncio.Lock()
+            if app.state.cv_preference.ollama_model:
+                app.state.ollama.model = app.state.cv_preference.ollama_model
+            app.state.ollama_setup = OllamaSetup(app.state)
             app.state.match_job = app.state.match_error = None
             app.state.suggestion_lock = asyncio.Lock()
             app.state.browser_session = BrowserSession(workspace, app.state.profile_key)
@@ -95,6 +99,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
                     session.add(Activity(message="Workspace service started", created_at=datetime.now(UTC)))
                 yield
             finally:
+                await app.state.ollama_setup.stop()
                 await app.state.agent.stop()
                 await app.state.discord.stop()
                 await app.state.discovery.stop()
@@ -142,6 +147,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
     app.include_router(discord_router)
     app.include_router(discovery_router)
     app.include_router(matching_router)
+    app.include_router(ollama_setup_router)
     app.include_router(document_router)
     app.include_router(applications_router)
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET"])

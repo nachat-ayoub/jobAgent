@@ -36,9 +36,16 @@ LOCAL_INSTRUCTION = (
 )
 
 
-class Preference(BaseModel):
+LocalModel = Literal["qwen3:0.6b", "qwen3:1.7b"]
+
+
+class ProviderChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     provider: Literal["codex", "ollama", "template"] = "template"
+
+
+class Preference(ProviderChoice):
+    ollama_model: LocalModel | None = None
 
     @classmethod
     def read(cls, workspace):
@@ -235,7 +242,7 @@ def validate(raw, payload):
 
 
 class Ollama:
-    """Fixed loopback only. Never download models or switch to a cloud tag."""
+    """Fixed loopback inference only; never auto-download or switch to a cloud tag."""
     base = "http://127.0.0.1:11434"
 
     def __init__(self):

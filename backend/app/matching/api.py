@@ -2,7 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from app.matching.provider import Preference
+from app.matching.provider import ProviderChoice
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
@@ -63,13 +63,14 @@ def cv_preference(request: Request):
 
 
 @router.post("/agent/provider")
-async def choose_provider(body: Preference, request: Request):
+async def choose_provider(body: ProviderChoice, request: Request):
     state = request.app.state
     if state.cv_lock.locked():
         raise HTTPException(409, "Wait for the current CV selection to finish.")
-    body.save(Path(state.engine.url.database).parent)
-    state.cv_preference = body
-    return body
+    preference = state.cv_preference.model_copy(update={"provider": body.provider})
+    preference.save(Path(state.engine.url.database).parent)
+    state.cv_preference = preference
+    return preference
 
 
 @router.get("/agent")
