@@ -45,7 +45,8 @@ it("old system CLI with Node20 has actionable terminal instructions",async()=>{
   expect(screen.getByText(/Node 16\+ are needed/)).toBeTruthy()
   fireEvent.click(screen.getByRole("button",{name:"Check for Codex CLI updates"}))
   expect(await screen.findByText(/0.180.0 is available/)).toBeTruthy()
-  expect((screen.getByRole("button",{name:"Update Codex CLI to 0.180.0"}) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.queryByRole("button",{name:"Update Codex CLI to 0.180.0"})).toBeNull()
+  expect(screen.getByRole("button",{name:"Copy npm update command"})).toBeTruthy()
   expect(screen.queryByText(/Update JobAgent CLI/)).toBeNull()
 })
 it("updates the actual verified npm CLI to latest only with explicit confirmation",async()=>{

@@ -123,9 +123,9 @@ export function CodexSetup() {
       </div>
       {latest && installed && <p role="status">{newer(latest, installed) ? `Codex CLI ${latest} is available (installed ${installed}).` : "Your Codex CLI is up to date with the stable release."}</p>}
       {updates.error && <Failure error={updates.error}/>}
-      {data.connection !== "busy" && targets.length > 0 && <section className="codex-install-action">
+      {data.connection !== "busy" && targets.length > 0 && canDirect && <section className="codex-install-action">
         <div><strong>Update the existing Codex CLI</strong>
-          <p>{canDirect ? "JobAgent detected a writable npm global installation. A confirmed update replaces that package in its existing location, not a new CLI." : directReason + " Use the commands below for your original installation method."}</p></div>
+          <p>JobAgent detected a writable npm global installation. A confirmed update replaces that package in its existing location, not a new CLI.</p></div>
         <div className="toolbar">
           {targets.map(version => <Button key={version} type="button" variant={version === latest ? "default" : "outline"} disabled={!canDirect}
             onClick={() => setConfirming(version)}><Download size={16} aria-hidden="true"/>Update Codex CLI to {version}{version === supported ? " (CV compatible)" : ""}</Button>)}
