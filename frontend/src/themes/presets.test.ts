@@ -16,6 +16,14 @@ const mix = (a: string, b: string, amount: number) => "#" + channels(a).map((v, 
 const tokens = (block: string) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6})(?:;|\s)/gi)].map(m => [m[1], m[2].toLowerCase()]))
 
 describe("Curated TweakCN color presets", () => {
+  it("keeps company initials opaque and table row hover translucent", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/style.css"), "utf8")
+    expect(css).toMatch(/\.icon-tile, \.company-mark\s*\{[^}]*background:\s*var\(--highlight\)/)
+    const hoverRules = [...css.matchAll(/\.job-table tbody tr:hover\s*\{([^}]*)\}/g)]
+    expect(hoverRules).toHaveLength(1)
+    expect(hoverRules[0][1]).toMatch(/background:\s*color-mix\(in srgb,var\(--highlight\) 70%,transparent\)/)
+    expect(css).toMatch(/\.job-table \.company-mark\s*\{\s*border-color:color-mix\(in srgb,var\(--primary\) 80%,var\(--card\)\)/)
+  })
   for (const preset of themePresets) {
     const isDefault = preset.id === "catppuccin"
     const css = readFileSync(resolve(process.cwd(), isDefault ? "src/theme.css" : `src/themes/${preset.id}.css`), "utf8")
@@ -46,7 +54,17 @@ describe("Curated TweakCN color presets", () => {
           expect(contrast(colors[bg], colors[fg]), `${bg}/${fg}`).toBeGreaterThanOrEqual(4.5)
         }
         expect(contrast(mix(colors.primary, colors.foreground, .9), colors["primary-foreground"]), "primary hover").toBeGreaterThanOrEqual(4.5)
-        expect(contrast(mix(colors.primary, colors.card, .11), colors.primary), "primary highlight").toBeGreaterThanOrEqual(4.5)
+        const highlight = mix(colors.primary, colors.card, .11)
+        expect(contrast(highlight, colors.primary), "primary highlight").toBeGreaterThanOrEqual(4.5)
+        // Standard desktop tables sit on the card; narrow discovery rows
+        // have their own background. Check the boundary against both.
+        const companyBorder = mix(colors.primary, colors.card, .8)
+        for (const surface of [colors.card, colors.background]) {
+          const rowHover = mix(highlight, surface, .7)
+          expect(rowHover, "hover retains a different fill from the badge").not.toBe(highlight)
+          expect(contrast(companyBorder, rowHover), "company badge boundary on hovered row").toBeGreaterThanOrEqual(3)
+          expect(contrast(colors.foreground, rowHover), "hovered row text").toBeGreaterThanOrEqual(4.5)
+        }
         expect(contrast(mix(colors.primary, colors.card, .11), colors["muted-foreground"]), "selected theme description").toBeGreaterThanOrEqual(4.5)
         expect(contrast(mix(colors["muted-foreground"], colors.card, .75), colors.card), "theme control boundary").toBeGreaterThanOrEqual(3)
         expect(contrast(mix(colors.destructive, colors.card, .12), colors.destructive), "destructive alert").toBeGreaterThanOrEqual(4.5)

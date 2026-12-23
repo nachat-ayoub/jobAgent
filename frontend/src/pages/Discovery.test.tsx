@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
 import { Agent, Discovery, JobDetails } from "./Discovery"
@@ -365,4 +365,107 @@ it("shows source permission separately from independent owner controls", async (
   expect((screen.getByRole("checkbox", {name:"Jobicy"}) as HTMLInputElement).checked).toBe(true)
   fireEvent.change(screen.getByLabelText("LinkedIn status"), {target: {value: "paused"}})
   await waitFor(() => expect(posts).toEqual([[expect.stringContaining("/sources/linkedin/mode"), {mode:"paused"}]]))
+})
+
+it("shows live discovery progress, provider cooldown, saved counts, and resumable/cancelled states", async () => {
+  const config = { keyword:"stage", location:"Morocco", keywords:["stage", "Backend Intern"], locations:["Morocco"], sources:["jooble", "jobicy"], days:7, months:0, limit:10, kind:"internship", skill:"" }
+  const initial = {
+    id: 42, started: new Date(Date.now() - 65000).toISOString(), status:"running", current:"jooble · stage · Morocco",
+    planned:4, config,
+    reports:[{source:"jobicy", keyword:"stage", location:"Morocco", seen:8, added:2, existing:1, filtered:5},
+      {source:"jooble", keyword:"stage", location:"Morocco", seen:3, added:1, existing:0, filtered:2, next_offset:10}],
+  }
+  let history = [{...initial}]
+  const requests:string[] = []
+  const client = new QueryClient()
+  vi.stubGlobal("fetch", async (url:string, options:RequestInit) => {
+    if (options.method === "POST") {
+      requests.push(url)
+      if (url.endsWith("/resume")) history = [{...initial, status:"running", current:"jooble · stage · Morocco"}]
+      if (url.endsWith("/cancel")) history = [{...initial, status:"cancelled", current:""}]
+      return Response.json({})
+    }
+    if (url.endsWith("/config")) return Response.json({defaults:config, previous:null, locations:[], keywords:[], skills:[], sources:{jooble:"Jooble Morocco", jobicy:"Jobicy"}})
+    if (url.includes("/searches?")) return Response.json(history)
+    if (url.endsWith("/sources")) return Response.json({jooble:{mode:"active", configured:true, available: Date.now()/1000+120}})
+    if (url.includes("/jobs?")) return Response.json({items:[], total:0})
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={client}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+  const card = await screen.findByLabelText("Current discovery search")
+  expect(card.textContent).toContain("1 of 4 queries completed")
+  expect(card.textContent).toContain("25%")
+  expect(card.textContent).toContain("Jooble Morocco")
+  expect(card.textContent).toContain("stage · Morocco")
+  expect(card.textContent).toContain("Unknown")
+  expect(card.textContent).toContain("Elapsed since start")
+  expect(card.textContent).toContain("Examined11")
+  expect(card.textContent).toContain("New listings3")
+  history = [{...initial, current:"Queued for jooble cooldown"}]
+  await client.invalidateQueries({queryKey:["discovery","runs"]})
+  expect(await screen.findByText(/Provider ready in about/)).toBeDefined()
+  history = [{...initial, status:"paused", current:""}]
+  await client.invalidateQueries({queryKey:["discovery","runs"]})
+  expect(await screen.findByRole("heading", {name:"Discovery paused"})).toBeDefined()
+  fireEvent.click(screen.getByRole("button", {name:"Resume search"}))
+  expect(await screen.findByRole("heading", {name:"Discovery in progress"})).toBeDefined()
+  fireEvent.click(card.querySelector(".search-progress-actions button")!)
+  expect(await screen.findByText("Last search cancelled")).toBeDefined()
+  expect(requests).toEqual(["/api/profile/discovery/searches/42/resume", "/api/profile/discovery/searches/42/cancel"])
+})
+
+it("offers direct, accessible opportunity actions in both results layouts", async () => {
+  let state = "discovered"
+  const posts: [string, unknown][] = []
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (options.method === "POST") {
+      const body = JSON.parse(String(options.body))
+      posts.push([url, body])
+      if (url.endsWith("/state")) state = body.state
+      return Response.json({})
+    }
+    if (url.endsWith("/config")) return Response.json({
+      defaults: { keyword: "stage", location: "Morocco", sources: ["alten"], days: 7, months: 0,
+        limit: 2, kind: "internship", skill: "" },
+      previous: null, sources: { alten: "ALTEN" }, locations: [], keywords: [], skills: [],
+    })
+    if (url.includes("/jobs?")) return Response.json({
+      items: [
+        { id: 7, title: "Example internship", company: "Example", state, url: "https://example.org/intern" },
+        { id: 8, title: "No link internship", state: "discovered" },
+      ], total: 2,
+    })
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter><Discovery /></MemoryRouter>
+  </QueryClientProvider>)
+  const actions = () => within(screen.getByRole("group", { name: "Actions for Example internship" }))
+  await screen.findByRole("group", { name: "Actions for Example internship" })
+  expect(actions().queryByText("More")).toBeNull()
+  expect(actions().getByRole("button", { name: "Analyze" }).getAttribute("data-variant")).toBe("default")
+  expect(actions().getByRole("link", { name: "Open listing (opens in new tab)" }).getAttribute("href")).toBe("https://example.org/intern")
+  expect(actions().getByRole("link", { name: /Open listing/ }).getAttribute("rel")).toBe("noopener noreferrer")
+  expect(within(screen.getByRole("group", { name: "Actions for No link internship" })).queryByRole("link")).toBeNull()
+  fireEvent.click(actions().getByRole("button", { name: "Shortlist" }))
+  expect((await actions().findByRole("button", { name: "Remove from shortlist" })).getAttribute("aria-pressed")).toBe("true")
+  await waitFor(() => expect((actions().getByRole("button", { name: "Remove from shortlist" }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(actions().getByRole("button", { name: "Remove from shortlist" }))
+  await actions().findByRole("button", { name: "Shortlist" })
+  await waitFor(() => expect((actions().getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(actions().getByRole("button", { name: "Dismiss" }))
+  await actions().findByRole("button", { name: "Restore" })
+  fireEvent.click(screen.getByRole("button", { name: "Cards" }))
+  await waitFor(() => expect((actions().getByRole("button", { name: "Restore" }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(actions().getByRole("button", { name: "Restore" }))
+  await actions().findByRole("button", { name: "Dismiss" })
+  await waitFor(() => expect((actions().getByRole("button", { name: "Analyze" }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(actions().getByRole("button", { name: "Analyze" }))
+  await waitFor(() => expect(posts).toEqual([
+    ["/api/profile/discovery/jobs/7/state", {state: "shortlisted"}],
+    ["/api/profile/discovery/jobs/7/state", {state: "discovered"}],
+    ["/api/profile/discovery/jobs/7/state", {state: "dismissed"}],
+    ["/api/profile/discovery/jobs/7/state", {state: "discovered"}],
+    ["/api/profile/discovery/jobs/7/analyze", {}],
+  ]))
 })

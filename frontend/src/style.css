@@ -276,7 +276,7 @@ meter::-moz-meter-bar { background: var(--primary); border-radius: 8px; }
 .job-hero-content .company-mark { width: 54px; height: 54px; font-size: 1.05rem; border-radius: 15px; }
 .job-hero h1 { font-size: clamp(26px, 3.2vw, 44px); margin: 7px 0 5px; }
 .job-hero .company-line { font-size: .9rem; }
-.job-more summary, .listing-actions summary { color: var(--ui-accent); font-size: .78rem; font-weight: 650; padding: 5px; }
+.job-more summary { color: var(--ui-accent); font-size: .78rem; font-weight: 650; padding: 5px; }
 .job-more[open] { flex-basis: 100%; }
 .back-link { display: inline-flex; width: fit-content; align-items: center; gap: 4px; color: var(--ui-accent); font-size: .82rem; font-weight: 640; }
 .section-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
@@ -334,11 +334,23 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .table-opportunity { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .job-table { max-width: 100%; }
 .job-table th { font-size: .75rem; font-weight: 660; color: var(--muted-foreground); background: var(--paper); }
-.job-table tbody tr:hover { background: color-mix(in srgb,var(--highlight) 35%, transparent); }
 .job-table td small { display: block; }
-.listing-actions { min-width: 0; }
-.listing-actions details[open] { flex-basis: 100%; }
-.listing-actions details[open] > .toolbar { padding: 5px 0; }
+/* Direct actions avoid menus expanding or clipping inside the scrollable results table. */
+.listing-actions { display: grid; gap: 5px; min-width: 0; justify-items: start; }
+.listing-actions .listing-analyze { width: 100%; min-height: 32px; padding-inline: 6px; white-space: nowrap; }
+.listing-secondary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.listing-secondary-actions [data-slot=button] { width: 32px; min-width: 32px; height: 32px; padding: 0; flex: 0 0 auto; }
+.listing-secondary-actions [data-slot=button] > span { display: none; }
+.listing-secondary-actions [data-slot=button][aria-pressed=true] { color: var(--primary); background: var(--highlight); border-color: var(--primary); }
+.listing-secondary-actions [data-slot=button].listing-dismiss { color: var(--destructive); }
+.listing-secondary-actions [data-slot=button].listing-dismiss:hover:not(:disabled) { color: var(--destructive); background: var(--danger-bg); }
+.result-card .listing-actions { justify-items: stretch; margin-top: 4px; }
+.result-card .listing-secondary-actions [data-slot=button] { width: auto; flex: 1 1 auto; min-height: 32px; padding: 5px 8px; height: auto; font-size: .75rem; }
+.result-card .listing-secondary-actions [data-slot=button] > span { display: inline; }
+@media (pointer: coarse) {
+  .listing-actions .listing-analyze, .listing-secondary-actions [data-slot=button] { min-height: 44px; }
+  .listing-secondary-actions [data-slot=button] { min-width: 44px; }
+}
 .run-disclosure { border-top: 1px solid var(--line); padding: 10px 0; }
 .run-disclosure summary { color: var(--ink); font-size: .84rem; }
 .run-details { padding: 10px 0 1px 24px; }
@@ -346,7 +358,42 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .run-details > .history-copy { margin:8px 0; }
 .history-copy > span { font-size:.78rem; color:var(--muted-foreground); }
 .history-copy > [role="alert"] { color:var(--destructive); }
-.search-progress progress { margin: 10px 0; }
+/* Live discovery progress: use native progress semantics and theme tokens. */
+.search-progress { gap: 13px; }
+.search-progress-result p { margin: 3px 0 0; font-size: .8rem; }
+.search-progress-heading { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.search-progress-icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; background: var(--highlight); color: var(--ui-accent); border-radius: calc(var(--radius) + 3px); }
+.search-progress-icon svg { width: 20px; height: 20px; }
+.search-progress-copy { flex: 1 1 215px; min-width: 0; }
+.search-progress-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search-progress-title h2 { font-size: 1rem; margin: 0; }
+.search-progress-copy p { font-size: .8rem; margin: 3px 0 0; }
+.search-progress-actions { flex: 0 1 auto; margin: 0; }
+.search-progress-track { padding: 10px 12px; background: var(--background); border-radius: var(--radius); }
+.search-progress-track > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .8rem; }
+.search-progress-track span { font-weight: 650; font-variant-numeric: tabular-nums; }
+.search-progress progress { margin: 9px 0 2px; height: 10px; accent-color: var(--primary); }
+.search-progress progress[value] { appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: var(--muted); }
+.search-progress progress[value]::-webkit-progress-bar { background: var(--muted); }
+.search-progress progress[value]::-webkit-progress-value { background: var(--primary); border-radius: 99px; }
+.search-progress progress[value]::-moz-progress-bar { background: var(--primary); border-radius: 99px; }
+.search-progress-detail { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); gap: 10px; }
+.search-progress-detail > div { display: grid; align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; background: var(--background); border-radius: var(--radius); padding: 10px; }
+.search-progress-detail span, .search-progress-counts dt { color: var(--muted-foreground); font-size: .72rem; font-weight: 600; }
+.search-progress-detail span svg { width: .8rem; height: .8rem; display: inline-block; vertical-align: -2px; }
+.search-progress-detail strong { font-size: .87rem; font-variant-numeric: tabular-nums; }
+.search-progress-detail small { font-size: .72rem; line-height: 1.4; }
+.search-progress-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-block: 1px solid var(--line); padding: 10px 0; }
+.search-progress-counts > div { min-width: 0; padding-inline: 8px; overflow-wrap: anywhere; }
+.search-progress-counts dd { font-size: 1.2rem; font-weight: 650; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.discovery-spinner { animation: discovery-spin 1.4s linear infinite; }
+@keyframes discovery-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .discovery-spinner { animation: none; } }
+@media (max-width: 680px) {
+  .search-progress-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-progress-detail > div:first-child { grid-column: 1 / -1; }
+  .search-progress-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .segmented { gap: 4px; }
 .segmented button { min-height: 33px; }
 
@@ -373,8 +420,7 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .discovery-table table { table-layout: fixed; }
 .discovery-table :is(th,td,.badge,button) { overflow-wrap: normal; word-break: normal; }
 .discovery-table .table-opportunity > div:last-child { min-width: 0; overflow-wrap: anywhere; }
-.discovery-table .listing-actions { flex-direction: column; align-items: flex-start; }
-.discovery-table .listing-actions button { white-space: nowrap; padding-inline: 8px; }
+
 @container (max-width: 960px) {
   .discovery-table colgroup { display: none; }
   .discovery-table table, .discovery-table tbody, .discovery-table tr, .discovery-table td { display: block; }
@@ -387,6 +433,11 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
   .discovery-table td:first-child::before { display: none; }
   .discovery-table td small { grid-column: 2; }
   .discovery-table .table-opportunity { align-items: flex-start; }
+  .discovery-table .listing-secondary-actions [data-slot=button] { width: auto; min-height: 36px; padding: 5px 8px; height: auto; font-size: .75rem; }
+  .discovery-table .listing-secondary-actions [data-slot=button] > span { display: inline; }
+  @media (pointer: coarse) {
+    .discovery-table .listing-secondary-actions [data-slot=button] { min-height: 44px; }
+  }
 }
 @media (max-width: 960px) {
   .section-header { flex-wrap: wrap; }
@@ -503,7 +554,9 @@ main a[data-slot=button]:hover {text-decoration:none;}
 .job-table th { padding:10px 11px;white-space:nowrap;background:var(--muted);font-size:.76rem;font-weight:650;color:var(--foreground); }
 .job-table td { padding:11px;color:var(--foreground);vertical-align:middle;border-bottom:1px solid var(--border);line-height:1.35; }
 .job-table tr:last-child td { border-bottom:0; }
-.job-table tbody tr:hover { background:var(--highlight); }
+/* Keep the opaque company mark distinct from the softer row hover. */
+.job-table tbody tr:hover { background:color-mix(in srgb,var(--highlight) 70%,transparent); }
+.job-table .company-mark { border-color:color-mix(in srgb,var(--primary) 80%,var(--card)); }
 .job-table td a { text-decoration:none;color:var(--foreground);font-weight:650; }
 .job-table td a:hover { color:var(--primary);text-decoration:underline; }
 .job-table td small { margin-top:4px; }
