@@ -120,13 +120,22 @@ Start JobAgent, unlock your profile and open **Internship discovery → Configur
 
 The [source registry](knowledge/DISCOVERY_SOURCES.md) records employer access decisions and live probe results.
 
-JobSpy’s bundled scrapers include LinkedIn, Indeed, Glassdoor and Bayt. The MIT license covers the library. Each provider sets its own rules for automated access, so the dashboard exposes only the sources configured above. **Import a job URL** accepts a listing link and optional title, company, location or description. It saves those fields locally without fetching the page. A duplicate opens the existing record. [JobSpy repository](https://github.com/speedyapply/JobSpy)
+All ten sites provided by pinned JobSpy 1.5.0 have individual dashboard cards and active/paused/disabled settings. The library's MIT license does not grant access to a provider. An active mode alone does not authorize requests: optional adapters start unconfigured until you obtain explicit permission covering the interface, local storage and processing. Add the matching flag from `.env.example` to your ignored local `.env`, then restart. If you do not have permission, use native alerts or **Import a job URL**, which saves your supplied fields locally without fetching the page. A duplicate opens the existing record. [JobSpy repository](https://github.com/speedyapply/JobSpy)
 
-| Source | Access decision |
+Licensed adapters use a fixed identifiable HTTP client, no impersonation, proxy rotation, authentication bypass or CAPTCHA handling. Each licensed query reads one search page, up to ten listing cards, and LinkedIn/Bayt at most three sequential listing details. Results may be incomplete; listing snippets do not establish an overall match score. A configured flag does not mean the provider is reachable or the live access is verified. Access errors stop requests and appear in history. Regional sites are skipped for incompatible locations rather than counted as successful empty searches. Worldwide remote requires worldwide location evidence, never simply a remote flag.
+
+| Source | Geography and access |
 |---|---|
-| LinkedIn | Native alerts and manual import. The documented job-posting API serves partner posting workflows. [Native alerts](https://www.linkedin.com/help/linkedin/answer/a511279) · [Prohibited software policy](https://www.linkedin.com/help/linkedin/answer/a1341387) · [Posting API](https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview) |
-| Indeed Morocco | Native alerts and manual import. The publisher integration requires approved access. [Alerts](https://www.indeed.com/help/job-seekers/articles/204488890-starting-stopping-and-managing-job-alerts) · [Morocco terms](https://ma.indeed.com/legal?hl=en) · [Publisher documentation](https://docs.indeed.com/indeed-plus/publisher-js-plugin) |
-| Glassdoor and Bayt | Manual links. Permission for the bundled JobSpy scrapers was not established. [Glassdoor terms](https://www.glassdoor.com/about/terms/) · [Bayt terms](https://www.bayt.com/en/pages/terms/) |
+| LinkedIn | Global search, including Morocco. `JOBAGENT_LINKEDIN_LICENSED` enables licensed guest-search and listing pages. Otherwise native alerts/manual import. [Native alerts](https://www.linkedin.com/help/linkedin/answer/a511279) |
+| Indeed | Regional listings including Morocco; manual-only because the pinned client uses a mobile application key and impersonation. [Publisher documentation](https://docs.indeed.com/indeed-plus/publisher-js-plugin) |
+| ZipRecruiter | US/Canada; `JOBAGENT_ZIP_RECRUITER_LICENSED` enables a licensed search-page parser. |
+| Glassdoor | Regional listings; manual-only because pinned code uses an internal browser/GraphQL interface. |
+| Google Jobs | Global search; manual-only because pinned code uses internal search callbacks and browser-style requests. |
+| Bayt | Middle East and North Africa incl. Morocco; `JOBAGENT_BAYT_LICENSED` enables licensed search and detail pages. [Bayt terms](https://www.bayt.com/en/pages/terms/) |
+| Naukri | India; manual-only because pinned code generates a protected request token. |
+| BDJobs | Bangladesh; `JOBAGENT_BDJOBS_LICENSED` enables a licensed search API page. |
+| HelloWork | France; existing `JOBAGENT_HELLOWORK_LICENSED` flag still applies. |
+| SEEK | Selected Asia-Pacific markets; `JOBAGENT_SEEK_LICENSED` enables a licensed market-specific search interface. |
 | ReKrute | Manual links. Candidate alerts and partner distribution do not establish access to a public listings API. [ReKrute terms](https://www.rekrute.com/fr/conditions-utilisation.html) |
 | Stagiaires.ma, Emploi.ma, ANAPEC and MarocAnnonces | Manual links. No permitted public automated listings interface was verified. [Stagiaires.ma](https://www.stagiaires.ma/) · [Emploi.ma terms](https://www.emploi.ma/conditions-generales-utilisation) · [MarocAnnonces FAQ](https://www.marocannonces.com/faq.html) |
 | Welcome to the Jungle | Manual links. Its terms restrict scraping and the documented Welcome Kit interface requires recruiter credentials. [Terms](https://www.welcometothejungle.com/en/pages/terms) · [Welcome Kit API](https://developers.welcomekit.co/) |

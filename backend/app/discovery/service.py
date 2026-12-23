@@ -17,6 +17,7 @@ from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer, employ
 from app.discovery.enrichment import workday_reference
 from app.discovery.models import Job, JoobleUsage, Search, SourceLimit, SourceControl
 from app.discovery.logs import DiscoveryLogs, error_category
+from app.discovery.jobspy_catalog import JOBSPY, access, location_problem
 from app.discovery.rules import (
     COUNTRIES, FIXED_FEEDS, SMART_TENANTS, SOURCE_COOLDOWNS, Config, canonical_url, fold, normalize, safe_url,
 )
@@ -130,7 +131,15 @@ def store_job(db, source, fields):
             old.last_seen = observed
         if automated and old.source == source:
             old.contract_kind = fields.get('contract_kind') or old.contract_kind
-            if old.description_source != "owner" and (source != jooble.SOURCE or old.description_is_snippet):
+            if old.description_source != "owner" and source in JOBSPY:
+                if fields["description"] and not fields.get("description_is_snippet", False):
+                    old.description = fields["description"]
+                    old.description_source = source
+                    old.description_is_snippet = False
+                    old.skills, old.priority = fields["skills"], fields["priority"]
+                elif old.description_is_snippet:
+                    old.skills, old.priority = fields["skills"], fields["priority"]
+            elif old.description_source != "owner" and (source != jooble.SOURCE or old.description_is_snippet):
                 old.skills, old.priority = fields["skills"], fields["priority"]
                 if fields["description"]:
                     old.description = fields["description"]
@@ -386,16 +395,20 @@ class Discovery:
                     for item in pending[:]:
                         source, term, location = item
                         mode = modes.get(source, "active")
-                        if mode == "active":
+                        authorization = access(source) if source in JOBSPY else None
+                        blocked = authorization and not authorization["allowed"]
+                        wrong_market = location_problem(source, location) if not blocked else None
+                        if mode == "active" and not blocked and not wrong_market:
                             continue
                         skipped = True
                         query = cfg.model_copy(update={"keyword": term, "location": location})
                         report = record_batch(db, run, source, query, {"rows": []}, skills, found[source])
-                        report["limit_reason"] = f"Source {mode} by owner"
+                        report["limit_reason"] = (f"Source {mode} by owner" if mode != "active" else
+                                                  authorization["setup"] if blocked else wrong_market)
                         saved[item] = report
                         run.reports = [report if report_key(row) == item else row for row in run.reports]
                         pending.remove(item)
-                        self.logs.write("source_skipped", source=source, run=key, status=mode)
+                        self.logs.write("source_skipped", source=source, run=key, status=mode if mode != "active" else "not_authorized" if blocked else "unsupported_location")
                     if not pending:
                         break
                     unit = next(

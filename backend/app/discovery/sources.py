@@ -2,17 +2,20 @@
 
 import html
 import json
+import re
 import sys
 import time
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from uuid import UUID
+from urllib.parse import urlsplit
 
 import httpx
 from bs4 import BeautifulSoup
 from jobspy.hellowork import HelloWork
-from jobspy.model import JobPost, JobType, Location, Scraper, ScraperInput
-from app.discovery.rules import LEVER_BOARDS, SMART_TENANTS, SOURCE_COOLDOWNS, Config, allowed, fold, safe_url
+from jobspy.model import Country, JobPost, JobType, Location, Scraper, ScraperInput
+from app.discovery.rules import LEVER_BOARDS, SMART_TENANTS, SOURCE_COOLDOWNS, Config, allowed, fold, safe_url, WORLDWIDE, REMOTE, CITIES, COUNTRIES
+from app.discovery.jobspy_catalog import JOBSPY, explicit_country, location_problem, SEEK_MARKETS
 
 
 class SourceError(Exception):
@@ -33,7 +36,7 @@ class PublicBoard(Scraper):
         self.limited = False
 
     def read(self, url, params=None, html=False):
-        with self.client.stream("GET", url, params=params) as response:
+        with self.client.stream("GET", url, params=params, follow_redirects=False) as response:
             if response.status_code != 200:
                 delay = response.headers.get("retry-after", "")
                 try:
@@ -398,9 +401,244 @@ class LicensedHelloWork(PublicBoard):
         ]
 
 
+
+class LicensedBoard(PublicBoard):
+    """Use only source-specific upstream parsing on fixed provider interfaces.
+
+    Never invoke upstream scrape(), sessions, impersonation, proxy rotation,
+    cookies, generated tokens or retry paths. One search page per work unit,
+    at most ten cards and three sequential details from fixed provider hosts.
+    """
+    card_limit = 10
+    detail_limit = 3
+
+    def collect(self, rows, parser, *, more=False):
+        cap = min(self.card_limit, self.config.limit)
+        self.limited = more or len(rows) > cap
+        results = []
+        malformed = 0
+        for index, row in enumerate(rows[:cap]):
+            try:
+                job = parser(row, index)
+            except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
+                malformed += 1
+                continue
+            if job is not None:
+                results.append(job)
+        if malformed:
+            self.limited = True
+            if not results:
+                raise SourceError("No recognizable licensed listing records; provider structure may have changed")
+        return results
+
+    def detail(self, url):
+        # The caller must construct or validate an exact provider-owned URL.
+        time.sleep(1)
+        try:
+            return self.read(url, html=True)
+        except SourceError as exc:
+            if exc.status == 404:
+                return None
+            raise  # Permission errors and rate limits stop the entire source.
+
+
+def published_date(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+class LicensedLinkedIn(LicensedBoard):
+    def scrape(self, scraper_input):
+        from jobspy.linkedin import LinkedIn
+        from jobspy.linkedin.util import criteria
+        from jobspy.linkedin.constant import empty_page
+        from jobspy.util import get_enum_from_job_type
+
+        adapter = LinkedIn()
+        location = "Worldwide" if fold(self.config.location) in WORLDWIDE | REMOTE else self.config.location
+        adapter.scraper_input = scraper_input.model_copy(update={"location": location, "fetch_description": False})
+        page = self.read(adapter.base_url + "/jobs-guest/jobs/api/seeMoreJobPostings/search",
+                         adapter._search_params() | {"start": 0}, html=True)
+        soup = BeautifulSoup(page, "html.parser")
+        cards = soup.find_all(class_="base-search-card")
+        if not cards and page.decode("utf-8", errors="replace").strip() != empty_page.strip():
+            raise SourceError("No recognizable LinkedIn listings page; access or structure may have changed")
+        seen = set()
+
+        def parse(card, index):
+            key = str(card.get("data-entity-urn", "")).split(":")[-1]
+            if not key.isdecimal():
+                raise ValueError("Invalid listing ID")
+            if key in seen:
+                return None
+            seen.add(key)
+            job = adapter._process_job(card, key)
+            # Avoid the upstream location parser's US-state inference on two
+            # letter country suffixes such as MA. Keep the provider's text.
+            raw_location = card.find("span", class_="job-search-card__location").get_text(strip=True)
+            if any(fold(raw_location.split(",")[0]) in cities for cities in CITIES.values()) or any(
+                    fold(raw_location.split(",")[-1]) in aliases - {"ma", "fr"} for aliases in COUNTRIES.values()):
+                job = job.model_copy(update={"location": Location(city=raw_location)})
+            elif job.location and job.location.country == Country.USA and fold(job.location.state or "") == "ma":
+                job = job.model_copy(update={"location": Location(city=job.location.city, state="Massachusetts", country=Country.USA)})
+            if index < self.detail_limit:
+                detail = self.detail(adapter.base_url + "/jobs/view/" + key)
+                if detail is not None:
+                    body = BeautifulSoup(detail, "html.parser")
+                    block = body.find("div", class_="show-more-less-html__markup")
+                    employment = criteria(body, "Employment type")
+                    kind = get_enum_from_job_type(re.sub(r"[ -]", "", employment.lower())) if employment else None
+                    if block is None and not employment:
+                        raise SourceError("No recognizable LinkedIn listing detail; access or structure may have changed")
+                    job = job.model_copy(update={
+                        "description": str(block)[:30000] if block else None,
+                        "job_type": [kind] if kind else None,
+                        "job_level": criteria(body, "Seniority level"),
+                    })
+            return job
+
+        return self.collect(cards, parse, more=len(cards) >= 10)
+
+
+class LicensedBayt(LicensedBoard):
+    def scrape(self, scraper_input):
+        from jobspy.bayt import Bayt
+        from jobspy.bayt.constant import job_type_labels, jobs_per_page
+
+        adapter = Bayt()
+        place = self.config.location
+        if fold(place) in WORLDWIDE | REMOTE:
+            place = ""
+        elif fold(place) in COUNTRIES["Morocco"]:
+            place = "Morocco"
+        elif fold(place) in CITIES["Morocco"]:
+            place += ", Morocco"
+        elif fold(place) in CITIES["France"]:
+            place += ", France"
+        adapter.scraper_input = scraper_input.model_copy(update={"location": place, "fetch_description": False,
+                                                                  "is_remote": False})
+        adapter.country, adapter.city = adapter._location(place)
+        adapter.hybrid_ids = None
+        page = self.read(adapter._search_url(1, False), html=True)
+        soup = BeautifulSoup(page, "html.parser")
+        cards = soup.select("li[data-js-job]")
+        if not cards:
+            # Do not mistake a block, challenge or unknown page for 0 jobs.
+            title = fold(soup.title.get_text() if soup.title else "")
+            if not ("bayt" in title and "no jobs found" in fold(soup.get_text(" ", strip=True))):
+                raise SourceError("No recognizable Bayt listings page; access or structure may have changed")
+        seen = set()
+
+        def parse(card, index):
+            key = str(card.get("data-job-id", ""))
+            if not key.isdecimal():
+                raise ValueError("Invalid listing ID")
+            if key in seen:
+                return None
+            seen.add(key)
+            job = adapter._process_job(card)
+            if job is None:
+                return None
+            # Card timestamp is an active/modification date, not established publication.
+            job = job.model_copy(update={"date_posted": None})
+            parts = urlsplit(job.job_url)
+            if (parts.scheme != "https" or parts.hostname != "www.bayt.com"
+                    or parts.username is not None or parts.password is not None
+                    or parts.port not in (None, 443) or not parts.path.startswith("/en/")
+                    or "/jobs/" not in parts.path or not re.search(rf"(?:-|/){re.escape(key)}/?$", parts.path)):
+                raise ValueError("Unexpected listing URL")
+            if index < self.detail_limit:
+                detail = self.detail("https://www.bayt.com" + parts.path)
+                if detail is not None:
+                    body = BeautifulSoup(detail, "html.parser")
+                    posting = None
+                    for script in body.select('script[type="application/ld+json"]'):
+                        try:
+                            value = json.loads(script.string or "")
+                        except ValueError:
+                            continue
+                        if isinstance(value, dict) and value.get("@type") == "JobPosting":
+                            posting = value
+                            break
+                    if posting is None:
+                        raise SourceError("No recognizable Bayt listing detail; access or structure may have changed")
+                    type_tag = body.select_one('[data-automation-id="id_type_level_experience"]')
+                    label = type_tag.get_text().split("·")[0].strip() if type_tag else ""
+                    kind = job_type_labels.get(label)
+                    # Do not infer full-time from schema employmentType or worldwide
+                    # eligibility from TELECOMMUTE (can describe hybrid work).
+                    desc = posting.get("description")
+                    job = job.model_copy(update={"description": desc[:30000] if isinstance(desc, str) else None,
+                                                 "date_posted": published_date(posting.get("datePosted")),
+                                                 "job_type": [kind] if kind else None})
+            return job
+
+        return self.collect(cards, parse, more=len(cards) >= jobs_per_page)
+
+
+class LicensedZipRecruiter(LicensedBoard):
+    def scrape(self, scraper_input):
+        from jobspy.ziprecruiter import ZipRecruiter
+        from jobspy.ziprecruiter.model import JobSearch
+        from jobspy.ziprecruiter.util import page_values
+
+        adapter = ZipRecruiter()
+        adapter.scraper_input = scraper_input.model_copy(update={"fetch_description": False})
+        page = self.read(adapter.base_url + "/jobs-search", adapter._search_params(), html=True)
+        search = JobSearch.model_validate(page_values(page.decode("utf-8"), "jobKeysMap", "jobCards", "jobCount"))
+        # The upstream parser assumes missing country = USA. Require explicit
+        # market metadata and preserve the original provider location.
+        rows = [row for row in search.jobs if isinstance(row.get("location"), dict)
+                and row["location"].get("countryCode") in {"US", "CA"}]
+        if search.jobs and not rows:
+            raise SourceError("ZipRecruiter results did not identify a supported market")
+        return self.collect(rows, lambda row, _: adapter._process_job(row),
+                            more=search.jobCount > len(rows))
+
+
+class LicensedBDJobs(LicensedBoard):
+    def scrape(self, scraper_input):
+        from jobspy.bdjobs import BDJobs
+        from jobspy.bdjobs.model import JobSearch
+
+        adapter = BDJobs()
+        # BDJobs only understands a known city or the Bangladesh market.
+        adapter.scraper_input = scraper_input.model_copy(update={"fetch_description": False})
+        response = self.read(adapter.search_url, adapter._search_params() | {"pg": 1})
+        search = JobSearch.model_validate(response)
+        rows = [*(search.premiumData or []), *search.data]
+        unique = list({str(row.get("Jobid")): row for row in rows}.values())
+        return self.collect(unique, lambda row, _: adapter._process_job(row), more=search.totalpages > 1)
+
+
+class LicensedSEEK(LicensedBoard):
+    def scrape(self, scraper_input):
+        from jobspy.seek import Seek
+        from jobspy.seek.constant import markets
+        from jobspy.seek.model import JobSearch
+
+        adapter = Seek()
+        market = explicit_country(self.config.location, SEEK_MARKETS)
+        if not market:
+            raise SourceError("SEEK requires an explicit supported regional market")
+        adapter.country = Country(market)
+        adapter.market = markets[adapter.country]
+        adapter.scraper_input = scraper_input.model_copy(update={"country_indeed": adapter.country,
+                                                                  "fetch_description": False})
+        result = JobSearch.model_validate(self.read(adapter.search_url, adapter._search_params() | {"page": 1}))
+        return self.collect(result.data, lambda row, _: adapter._process_job(row),
+                            more=result.totalCount > len(result.data))
+
+
 def fetch_page(source, cfg, client):
     if source not in allowed():
-        raise SourceError("Source is unavailable")
+        raise SourceError("Automated source is not authorized; use native alerts or manual import")
+    if problem := location_problem(source, cfg.location):
+        raise SourceError(problem)
     if source in SMART_TENANTS:
         board = SmartRecruiters(client, cfg, SMART_TENANTS[source])
     elif source in LEVER_BOARDS:
@@ -413,6 +651,11 @@ def fetch_page(source, cfg, client):
             "jobicy": Jobicy,
             "remotive": Remotive,
             "hellowork": LicensedHelloWork,
+            "linkedin": LicensedLinkedIn,
+            "bayt": LicensedBayt,
+            "zip_recruiter": LicensedZipRecruiter,
+            "bdjobs": LicensedBDJobs,
+            "seek": LicensedSEEK,
         }[source](client, cfg)
     inputs = ScraperInput(
         search_term=cfg.keyword,
@@ -429,6 +672,9 @@ def fetch_page(source, cfg, client):
             row["plain"] = row.pop("plain_description")
         else:
             row["plain"] = BeautifulSoup(row["description"] or "", "html.parser").get_text("\n", strip=True)
+        if source in JOBSPY:
+            row["licensed_jobspy"] = True
+            row["description_complete"] = bool(job.description)
         if isinstance(job, DatedInternship):
             low, high = job.min_months, job.max_months
             row.update(min_months=low or high or 0, max_months=high or low or -1)
