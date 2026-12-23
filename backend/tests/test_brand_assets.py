@@ -23,13 +23,20 @@ def test_brand_assets_are_deterministic_and_self_contained():
         assert root.find(SVG_NS + "title").text.startswith("JobAgent")
         assert root.attrib["viewBox"] == ("0 0 178 40" if name.startswith("wordmark") else "0 0 40 40")
         for node in root.iter():
-            assert node.tag in {SVG_NS + tag for tag in ("svg", "title", "g", "path", "style")}
+            assert node.tag in {SVG_NS + tag for tag in ("svg", "title", "g", "path", "style", "rect")}
             assert not any(key.endswith("href") or key.startswith("on") for key in node.attrib)
         assert "<text" not in svg and "font-family" not in svg and "url(" not in svg
         if name == "favicon.svg":
-            assert "prefers-color-scheme: dark" in svg
-        # Every variant reuses the original J and match geometry.
-        mark, match = root.findall(SVG_NS + "path")[:2]
+            assert "prefers-color-scheme" not in svg
+            ground = root.find(SVG_NS + "rect")
+            assert ground.attrib["fill"] == "#242a31"
+            mark, match = root.find(SVG_NS + "g").findall(SVG_NS + "path")[:2]
+            assert mark.attrib["fill"] == "#f8f5ed" and match.attrib["stroke"] == "#d8c7a1"
+            assert contrast(mark.attrib["fill"], ground.attrib["fill"]) >= 4.5
+            assert contrast(match.attrib["stroke"], ground.attrib["fill"]) >= 4.5
+        else:
+            # Every variant reuses the original J and match geometry.
+            mark, match = root.findall(SVG_NS + "path")[:2]
         assert mark.attrib["d"] == generator["MONOGRAM"]
         assert match.attrib["d"] == generator["MATCH"]
 
