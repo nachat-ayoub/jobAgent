@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { MATCH, MONOGRAM } from "@/assets/brand/geometry"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -11,6 +14,7 @@ afterEach(() => {
   delete document.documentElement.dataset.preset
   delete document.documentElement.dataset.theme
   document.querySelector('meta[name="theme-color"]')?.remove()
+  document.querySelector('link[rel="icon"]')?.remove()
   vi.unstubAllGlobals()
 })
 
@@ -54,4 +58,28 @@ it("allows appearance changes before unlocking and retains both preferences acro
   mount()
   expect(screen.getByRole("radio", { name: "Supabase" })).toHaveProperty("checked", true)
   expect(screen.getByRole("radio", { name: "Light" })).toHaveProperty("checked", true)
+})
+
+it("keeps the fixed favicon unchanged across every dashboard palette and mode", async () => {
+  const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8")
+  const icon = new DOMParser().parseFromString(html, "text/html").querySelector<HTMLLinkElement>('link[rel="icon"]')!
+  expect(icon.getAttribute("href")).toBe("/src/assets/brand/favicon.svg?no-inline")
+  document.head.append(icon)
+  const href = icon.getAttribute("href")
+  const svgSource = readFileSync(resolve(process.cwd(), "src/assets/brand/favicon.svg"), "utf8")
+  const svg = new DOMParser().parseFromString(svgSource, "image/svg+xml")
+  expect(svg.querySelector("style")).toBeNull()
+  expect(svgSource).not.toMatch(/prefers-color-scheme|currentColor|var\(/)
+  expect(svg.querySelector("rect")?.getAttribute("fill")).toBe("#242a31")
+  expect([...svg.querySelectorAll("path")].map(path => path.getAttribute("d"))).toEqual([MONOGRAM, MATCH])
+  mount()
+  await screen.findByRole("link", { name: "Appearance" })
+  for (const name of ["Catppuccin", "Elegant Luxury", "Twitter", "Supabase", "Amber Minimal", "Solar Dusk"]) {
+    fireEvent.click(screen.getByRole("radio", { name }))
+    for (const mode of ["Light", "Dark"]) {
+      fireEvent.click(screen.getByRole("radio", { name: mode }))
+      expect(document.querySelector('link[rel="icon"]')).toBe(icon)
+      expect(icon.getAttribute("href")).toBe(href)
+    }
+  }
 })

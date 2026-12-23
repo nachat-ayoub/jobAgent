@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-labelledby="title">
   <title id="title">JobAgent</title>
-  <style>@media (prefers-color-scheme: dark) {.mark { fill: #cba6f7 } .match { stroke: #89b4fa }}</style>
-  <path class="mark" fill="#8839ef" d="M6 4H30L25 12H19V22A15 15 0 0 1 4 37H2V30H4A8 8 0 0 0 12 22V12H6Z"/>
-  <path class="match" d="M23 20L28 25L37 14" fill="none" stroke="#1e66f5" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9" fill="#242a31" stroke="#9299a1" stroke-width="1.5"/>
+  <g transform="translate(3.6 3.6) scale(0.82)">
+  <path fill="#f8f5ed" d="M6 4H30L25 12H19V22A15 15 0 0 1 4 37H2V30H4A8 8 0 0 0 12 22V12H6Z"/>
+  <path d="M23 20L28 25L37 14" fill="none" stroke="#d8c7a1" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>

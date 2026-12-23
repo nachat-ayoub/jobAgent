@@ -14,7 +14,7 @@ PALETTES = {
     "dark": ("#cba6f7", "#89b4fa", "#cdd6f4"),
 }
 
-# The forward-cut J is a single filled silhouette. The open blue match tick
+# The forward-cut J is a single filled silhouette. The open match tick
 # sits in its negative space, keeping the symbol readable at favicon sizes.
 MONOGRAM = "M6 4H30L25 12H19V22A15 15 0 0 1 4 37H2V30H4A8 8 0 0 0 12 22V12H6Z"
 MATCH = "M23 20L28 25L37 14"
@@ -35,12 +35,10 @@ AGENT = (
 )
 
 
-def mark(primary: str, accent: str, *, adaptive: bool = False) -> str:
-    css = ' class="mark"' if adaptive else ""
-    match_css = ' class="match"' if adaptive else ""
+def mark(primary: str, accent: str) -> str:
     return (
-        f'  <path{css} fill="{primary}" d="{MONOGRAM}"/>\n'
-        f'  <path{match_css} d="{MATCH}" fill="none" stroke="{accent}" stroke-width="4.5"'
+        f'  <path fill="{primary}" d="{MONOGRAM}"/>\n'
+        f'  <path d="{MATCH}" fill="none" stroke="{accent}" stroke-width="4.5"'
         ' stroke-linecap="round" stroke-linejoin="round"/>\n'
     )
 
@@ -71,14 +69,17 @@ def assets() -> dict[str, str]:
             wordmark += "    </g>\n"
         wordmark += "  </g>\n"
         result[f"wordmark-{mode}.svg"] = document("0 0 178 40", icon + wordmark, "JobAgent")
-    light = PALETTES["light"]
-    dark = PALETTES["dark"]
-    adaptive_style = (
-        '  <style>@media (prefers-color-scheme: dark) {'
-        f'.mark {{ fill: {dark[0]} }} .match {{ stroke: {dark[1]} }}'
-        '}</style>\n'
+    # A fixed graphite ground, cream J and warm silver tick are deliberately
+    # independent of dashboard and browser themes. The outline keeps the
+    # silhouette visible against dark browser chrome at small icon sizes.
+    favicon = (
+        '  <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="9"'
+        ' fill="#242a31" stroke="#9299a1" stroke-width="1.5"/>\n'
+        '  <g transform="translate(3.6 3.6) scale(0.82)">\n'
+        + mark("#f8f5ed", "#d8c7a1")
+        + '  </g>\n'
     )
-    result["favicon.svg"] = document("0 0 40 40", adaptive_style + mark(*light[:2], adaptive=True), "JobAgent")
+    result["favicon.svg"] = document("0 0 40 40", favicon, "JobAgent")
     return result
 
 
