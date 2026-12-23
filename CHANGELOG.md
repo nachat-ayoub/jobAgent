@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 — 2026-12-23
+
+- Manual discovery now analyzes complete, eligible opportunities automatically using deterministic local matching. A bulk Analyze all pending action covers every saved-results page. Current listings link to their analysis. Scheduled discovery retains its existing separate analysis policy.
+- Restored the original transparent JobAgent favicon shape in fixed, theme-independent neutral gray.
+- No new database migration or external API usage is required.
+
 ## 0.2.1 — 2026-12-23
 
 - Preserve current job analysis when repeated discovery returns unchanged eligibility evidence. Explicitly stale analyses now refresh when Analyze is selected. Meaningful eligibility changes still require reanalysis.
