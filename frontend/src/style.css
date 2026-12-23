@@ -633,7 +633,7 @@ main a[data-slot=button]:hover {text-decoration:none;}
 .settings-nav a:hover { background:var(--highlight);text-decoration:none!important; }
 .settings-content { display:grid;gap:13px;min-width:0; }
 .settings-content>section { min-width:0;scroll-margin-top:68px; }
-.agent-control { grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start; }
+.agent-control { grid-template-columns:minmax(0,1fr);align-items:start;gap:12px; }
 .agent-hero { grid-column:1/-1; }
 .agent-summary { gap:8px; }
 .agent-summary>div { display:grid;grid-template-columns:30px minmax(0,1fr);gap:3px 8px;align-items:center; }
@@ -688,4 +688,61 @@ main a[data-slot=button]:hover {text-decoration:none;}
   .summary-item:last-child:nth-child(odd) { grid-column:1/-1; }
   .summary-item { padding:10px; }.summary-item strong { font-size:1.45rem; }
   .search-query-fields,.search-config-summary { grid-template-columns:minmax(0,1fr); }
+}
+
+/* AI Agent: full-width sections and grids sized to the actual available workspace. */
+.agent-control > * { min-width:0; }
+.agent-control .agent-hero, .agent-control .agent-settings { container-type:inline-size; }
+.agent-control h3 { margin:0 0 6px;font-size:.86rem;font-weight:650; }
+.agent-control .agent-summary { grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px; }
+.agent-control .agent-summary > div { border-radius:var(--radius);padding:10px;min-width:0; }
+.agent-control .agent-summary strong,.agent-control .agent-summary p { overflow-wrap:normal; }
+.agent-control .agent-summary small { color:var(--muted-foreground); }
+.agent-control-bar { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;padding:12px 0;border-block:1px solid var(--border); }
+.agent-command-section { min-width:0; }
+.agent-run-actions { display:flex;flex-wrap:wrap;gap:8px;align-items:end; }
+.agent-control .agent-run-actions label { flex:1 1 180px;margin:0;min-width:0; }
+.agent-overview-details { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px; }
+.agent-overview-details p,.agent-overview-details a { font-size:.8rem; }
+.agent-overview-details p + p { margin-top:3px; }
+.agent-integrations .toolbar { margin-bottom:5px; }
+.agent-inference > .panel { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;align-items:start; }
+.agent-inference .section-header,.agent-inference > .panel > p:last-child,.agent-inference > .panel > [role=alert] { grid-column:1/-1; }
+.agent-inference .section-header { margin-bottom:3px; }
+.agent-inference > .panel > p { font-size:.82rem; }
+.agent-inference > .panel > p:last-child { color:var(--muted-foreground); }
+.agent-control .agent-settings form { display:grid;gap:0; }
+.agent-settings-section { padding:13px 0;border-top:1px solid var(--border);min-width:0; }
+.agent-settings-section > p { font-size:.8rem;color:var(--muted-foreground); }
+.agent-control .agent-settings-section h3 { margin:0 0 7px; }
+.agent-settings-fields,.agent-preset-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px; }
+.agent-settings-fields > label { margin:2px 0;min-width:0; }
+.agent-settings-fields input,.agent-settings-fields select { min-width:0; }
+.agent-section-heading { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px; }
+.agent-section-heading a { font-size:.8rem; }
+.agent-control .agent-preset-grid > label { margin:0;padding:9px;border:1px solid var(--border);border-radius:var(--radius);min-width:0; }
+.agent-control .agent-preset-grid:empty { display:none; }
+.agent-control .schedule-grid { grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:9px 0 0; }
+.agent-control .schedule-card { padding:12px;border-radius:var(--radius);gap:6px;min-width:0; }
+.agent-control .schedule-card-title { align-items:flex-start;line-height:1.4;margin:0;min-height:2.1em;font-size:.83rem; }
+.agent-control input[type=checkbox] { flex:none; }
+.agent-control .schedule-card > label:not(.schedule-card-title) { margin:0; }
+.schedule-meta { display:grid;gap:4px;padding-top:6px;border-top:1px solid var(--border);font-size:.75rem; }
+.schedule-meta > div { display:grid;grid-template-columns:minmax(70px,auto) minmax(0,1fr);gap:6px;align-items:start; }
+.schedule-meta dt { color:var(--muted-foreground); }
+.schedule-meta dd { text-align:right;overflow-wrap:normal; }
+.agent-settings-footer { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border); }
+.agent-settings-footer p { font-size:.8rem;color:var(--muted-foreground); }
+.agent-execution-history summary .disclosure-label { flex-wrap:wrap; }
+@container (max-width:850px) {
+  .agent-control .agent-control-bar { grid-template-columns:minmax(0,1fr); }
+  .agent-control .agent-settings-fields,.agent-control .agent-preset-grid,.agent-control .schedule-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container (max-width:520px) {
+  .agent-control .agent-summary,.agent-overview-details,.agent-control .agent-settings-fields,
+  .agent-control .agent-preset-grid,.agent-control .schedule-grid { grid-template-columns:minmax(0,1fr); }
+  .agent-control .schedule-card-title { min-height:0; }
+}
+@media (max-width:550px) {
+  .agent-inference > .panel { grid-template-columns:minmax(0,1fr);gap:5px; }
 }
