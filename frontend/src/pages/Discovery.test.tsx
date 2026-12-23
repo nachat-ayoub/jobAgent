@@ -330,3 +330,50 @@ it("copies full discovery reports without expanding sources and supports retry a
     else Reflect.deleteProperty(navigator, "clipboard")
   }
 })
+
+it("shows live discovery progress, provider cooldown, saved counts, and resumable/cancelled states", async () => {
+  const config = { keyword:"stage", location:"Morocco", keywords:["stage", "Backend Intern"], locations:["Morocco"], sources:["jooble", "jobicy"], days:7, months:0, limit:10, kind:"internship", skill:"" }
+  const initial = {
+    id: 42, started: new Date(Date.now() - 65000).toISOString(), status:"running", current:"jooble · stage · Morocco",
+    planned:4, config,
+    reports:[{source:"jobicy", keyword:"stage", location:"Morocco", seen:8, added:2, existing:1, filtered:5},
+      {source:"jooble", keyword:"stage", location:"Morocco", seen:3, added:1, existing:0, filtered:2, next_offset:10}],
+  }
+  let history = [{...initial}]
+  const requests:string[] = []
+  const client = new QueryClient()
+  vi.stubGlobal("fetch", async (url:string, options:RequestInit) => {
+    if (options.method === "POST") {
+      requests.push(url)
+      if (url.endsWith("/resume")) history = [{...initial, status:"running", current:"jooble · stage · Morocco"}]
+      if (url.endsWith("/cancel")) history = [{...initial, status:"cancelled", current:""}]
+      return Response.json({})
+    }
+    if (url.endsWith("/config")) return Response.json({defaults:config, previous:null, locations:[], keywords:[], skills:[], sources:{jooble:"Jooble Morocco", jobicy:"Jobicy"}})
+    if (url.includes("/searches?")) return Response.json(history)
+    if (url.endsWith("/sources")) return Response.json({jooble:{mode:"active", configured:true, available: Date.now()/1000+120}})
+    if (url.includes("/jobs?")) return Response.json({items:[], total:0})
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={client}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+  const card = await screen.findByLabelText("Current discovery search")
+  expect(card.textContent).toContain("1 of 4 queries completed")
+  expect(card.textContent).toContain("25%")
+  expect(card.textContent).toContain("Jooble Morocco")
+  expect(card.textContent).toContain("stage · Morocco")
+  expect(card.textContent).toContain("Unknown")
+  expect(card.textContent).toContain("Elapsed since start")
+  expect(card.textContent).toContain("Examined11")
+  expect(card.textContent).toContain("New listings3")
+  history = [{...initial, current:"Queued for jooble cooldown"}]
+  await client.invalidateQueries({queryKey:["discovery","runs"]})
+  expect(await screen.findByText(/Provider ready in about/)).toBeDefined()
+  history = [{...initial, status:"paused", current:""}]
+  await client.invalidateQueries({queryKey:["discovery","runs"]})
+  expect(await screen.findByRole("heading", {name:"Discovery paused"})).toBeDefined()
+  fireEvent.click(screen.getByRole("button", {name:"Resume search"}))
+  expect(await screen.findByRole("heading", {name:"Discovery in progress"})).toBeDefined()
+  fireEvent.click(card.querySelector(".search-progress-actions button")!)
+  expect(await screen.findByText("Last search cancelled")).toBeDefined()
+  expect(requests).toEqual(["/api/profile/discovery/searches/42/resume", "/api/profile/discovery/searches/42/cancel"])
+})
