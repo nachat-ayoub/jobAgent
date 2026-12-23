@@ -346,7 +346,42 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .run-details > .history-copy { margin:8px 0; }
 .history-copy > span { font-size:.78rem; color:var(--muted-foreground); }
 .history-copy > [role="alert"] { color:var(--destructive); }
-.search-progress progress { margin: 10px 0; }
+/* Live discovery progress: use native progress semantics and theme tokens. */
+.search-progress { gap: 13px; }
+.search-progress-result p { margin: 3px 0 0; font-size: .8rem; }
+.search-progress-heading { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.search-progress-icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; background: var(--highlight); color: var(--ui-accent); border-radius: calc(var(--radius) + 3px); }
+.search-progress-icon svg { width: 20px; height: 20px; }
+.search-progress-copy { flex: 1 1 215px; min-width: 0; }
+.search-progress-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search-progress-title h2 { font-size: 1rem; margin: 0; }
+.search-progress-copy p { font-size: .8rem; margin: 3px 0 0; }
+.search-progress-actions { flex: 0 1 auto; margin: 0; }
+.search-progress-track { padding: 10px 12px; background: var(--background); border-radius: var(--radius); }
+.search-progress-track > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .8rem; }
+.search-progress-track span { font-weight: 650; font-variant-numeric: tabular-nums; }
+.search-progress progress { margin: 9px 0 2px; height: 10px; accent-color: var(--primary); }
+.search-progress progress[value] { appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: var(--muted); }
+.search-progress progress[value]::-webkit-progress-bar { background: var(--muted); }
+.search-progress progress[value]::-webkit-progress-value { background: var(--primary); border-radius: 99px; }
+.search-progress progress[value]::-moz-progress-bar { background: var(--primary); border-radius: 99px; }
+.search-progress-detail { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); gap: 10px; }
+.search-progress-detail > div { display: grid; align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; background: var(--background); border-radius: var(--radius); padding: 10px; }
+.search-progress-detail span, .search-progress-counts dt { color: var(--muted-foreground); font-size: .72rem; font-weight: 600; }
+.search-progress-detail span svg { width: .8rem; height: .8rem; display: inline-block; vertical-align: -2px; }
+.search-progress-detail strong { font-size: .87rem; font-variant-numeric: tabular-nums; }
+.search-progress-detail small { font-size: .72rem; line-height: 1.4; }
+.search-progress-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-block: 1px solid var(--line); padding: 10px 0; }
+.search-progress-counts > div { min-width: 0; padding-inline: 8px; overflow-wrap: anywhere; }
+.search-progress-counts dd { font-size: 1.2rem; font-weight: 650; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.discovery-spinner { animation: discovery-spin 1.4s linear infinite; }
+@keyframes discovery-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .discovery-spinner { animation: none; } }
+@media (max-width: 680px) {
+  .search-progress-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-progress-detail > div:first-child { grid-column: 1 / -1; }
+  .search-progress-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .segmented { gap: 4px; }
 .segmented button { min-height: 33px; }
 

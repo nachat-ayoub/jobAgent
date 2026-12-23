@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { ArrowUpRight, Bookmark, ChevronLeft, Compass, Copy, Grid2X2, List, ScanSearch, SlidersHorizontal, X } from "lucide-react"
+import { ArrowUpRight, Bookmark, ChevronLeft, Clock3, Compass, Copy, Grid2X2, Hourglass, List, LoaderCircle, Play, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
@@ -336,7 +336,7 @@ function SearchForm({
       <SectionHeader title="Search configuration" description={`${terms.length * places.length * form.sources.length} possible query combinations`} action={
         <div className="toolbar">
           {!configurationOpen && <Button variant="default" disabled={running || action.isPending || !valid}
-            onClick={() => action.mutate({path:"/searches",body},{onSuccess:onStart})}>Search now</Button>}
+            onClick={() => action.mutate({path:"/searches",body},{onSuccess:onStart})}>{action.isPending ? "Starting search…" : "Search now"}</Button>}
           <Button aria-expanded={configurationOpen} aria-controls="discovery-configuration" onClick={() => setConfigurationOpen(!configurationOpen)}>
             <SlidersHorizontal size={16} aria-hidden="true" />{configurationOpen ? "Collapse filters" : "Configure search"}
           </Button>
@@ -476,7 +476,7 @@ function SearchForm({
           {terms.length * places.length * form.sources.length} possible query combinations. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
         </p>
         <Button className="primary" disabled={running || action.isPending || !valid}>
-          Search now
+          {action.isPending ? "Starting search…" : "Search now"}
         </Button>
         {action.error && <Failure error={action.error} />}
       </form>
@@ -748,6 +748,87 @@ function completedQueries(run: Run) {
   return run.reports.filter(report => report.next_offset == null).length
 }
 
+function duration(seconds: number) {
+  const total = Math.max(0, Math.floor(seconds))
+  const hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60), secs = total % 60
+  return hours ? `${hours}h ${minutes}m` : minutes ? `${minutes}m ${secs}s` : `${secs}s`
+}
+
+function SearchProgress({ run, sources, action, stale }: {
+  run: Run; sources: Settings["sources"]; action: ReturnType<typeof useAction>; stale: boolean
+}) {
+  const [now, setNow] = useState(() => Date.now() / 1000)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now() / 1000), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const running = run.status === "running"
+  const paused = run.status === "paused"
+  const cooldownSource = run.current?.match(/^Queued for (.+) cooldown$/)?.[1]
+  const states = useQuery({
+    queryKey: ["discovery", "sources"],
+    queryFn: () => discover<Record<string, SourceStatus>>("/sources"),
+    enabled: !!cooldownSource,
+    refetchInterval: cooldownSource ? 2000 : false,
+  })
+  const total = Math.max(0, plannedQueries(run))
+  const complete = Math.min(total, completedQueries(run))
+  const percent = total ? Math.floor(complete / total * 100) : 0
+  const start = Date.parse(run.started) / 1000
+  const elapsed = Number.isFinite(start) ? duration(now - start) : "Unknown"
+  const cooldownEnd = cooldownSource ? states.data?.[cooldownSource]?.available : undefined
+  const deferred = run.reports.flatMap(r => r.deferred_until != null && r.deferred_until > now ? [r.deferred_until] : [])
+  const retryAt = deferred.length ? Math.min(...deferred) : undefined
+  const current = run.current?.split(" · ")
+  const provider = cooldownSource ?? (current && current.length > 1 ? current[0] : undefined)
+  const providerName = provider ? sources[provider] ?? sourceName(provider) : undefined
+  const title = running ? cooldownSource ? "Waiting for provider" : "Discovery in progress" : paused ? "Discovery paused" : "Discovery interrupted"
+  const status = running ? cooldownSource ? "Cooldown" : "Running" : paused ? "Paused" : "Interrupted"
+  const note = running
+    ? cooldownSource ? "The search will continue when a provider is ready." : run.current ? "Fetching and evaluating listings. Results are saved as queries finish." : "Preparing the next provider request."
+    : paused ? "Completed results are saved. Resume to continue unfinished queries." : "The search stopped before finishing. Saved results are available; resume to continue."
+  const counts = run.reports.reduce((sum, r) => ({
+    seen: sum.seen + r.seen, added: sum.added + r.added, existing: sum.existing + r.existing, filtered: sum.filtered + r.filtered,
+  }), {seen: 0, added: 0, existing: 0, filtered: 0})
+  const cancelPath = "/searches/" + run.id + "/cancel"
+  const resumePath = "/searches/" + run.id + "/resume"
+  return <Card className="panel search-progress" aria-label="Current discovery search">
+    <div className="search-progress-heading">
+      <span className="search-progress-icon" aria-hidden="true">{running && !cooldownSource ? <LoaderCircle className="discovery-spinner" /> : <Hourglass />}</span>
+      <div className="search-progress-copy">
+        <div className="search-progress-title"><h2>{title}</h2><Badge tone={running && !cooldownSource ? "info" : "warning"} dot>{status}</Badge></div>
+        <p role="status">{note}</p>
+      </div>
+      <div className="toolbar search-progress-actions">
+        {!running && <Button variant="default" disabled={action.isPending} onClick={() => action.mutate({path:resumePath, body:{}})}>
+          <Play aria-hidden="true" />{action.isPending && action.variables?.path === resumePath ? "Resuming…" : "Resume search"}</Button>}
+        <Button disabled={action.isPending} onClick={() => action.mutate({path:cancelPath, body:{}})}>
+          <Square aria-hidden="true" />{action.isPending && action.variables?.path === cancelPath ? "Cancelling…" : "Cancel search"}</Button>
+      </div>
+    </div>
+    {stale && <p role="status" className="empty-copy">Live status refresh failed. Showing the last known progress.</p>}
+    <div className="search-progress-track">
+      <div><strong>{complete} of {total} queries completed</strong><span>{total ? percent + "%" : "—"}</span></div>
+      <progress aria-label="Discovery queries completed" max={total || undefined} value={total ? complete : undefined} />
+    </div>
+    <div className="search-progress-detail">
+      <div><span>Current activity</span><strong>{providerName ?? (running ? "Preparing search" : "Not running")}</strong>
+        {!!current && current.length > 1 && !cooldownSource && <small>{current.slice(1).join(" · ")}</small>}
+        {!provider && run.current && <small>{run.current}</small>}
+        {cooldownSource && <small>{cooldownEnd != null && cooldownEnd > now ? `Provider ready in about ${duration(cooldownEnd - now)}` : "Waiting for provider availability"}</small>}
+        {!running && retryAt != null && <small>Earliest known retry in {duration(retryAt - now)}</small>}
+      </div>
+      <div><span><Clock3 aria-hidden="true" /> Elapsed since start</span><strong>{elapsed}</strong><small>Includes any waiting or pause time</small></div>
+      <div><span>Estimated remaining</span><strong>Unknown</strong><small>{running ? "Provider limits and pagination vary." : "Available after resuming and checking provider limits."}</small></div>
+    </div>
+    <dl className="search-progress-counts">
+      {([["Examined", counts.seen], ["New listings", counts.added], ["Already saved", counts.existing], ["Filtered", counts.filtered]] as const).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count.toLocaleString()}</dd></div>)}
+    </dl>
+    <small className="empty-copy">Counts are per query; a listing may be examined more than once. Completed queries include errors and skipped sources.</small>
+    {action.error && <Failure error={action.error} />}
+  </Card>
+}
+
 function ListingStatus({ job }: { job: Listing }) {
   return <Badge tone={job.freshness === "unknown" || job.freshness === "stale" || job.availability === "closed" ? "warning" :
     job.state === "shortlisted" ? "success" : "neutral"}>{
@@ -841,6 +922,7 @@ export function Discovery() {
   })
   const runs = historyPage === 1 ? latest : older
   const active = latest.data?.find((r) => r.status === "running")
+  const unfinished = active ?? (latest.data?.[0] && ["paused", "interrupted"].includes(latest.data[0].status) ? latest.data[0] : undefined)
   const params = new URLSearchParams({ ...filters, page: String(page) })
   const results = useQuery({
     queryKey: [
@@ -881,12 +963,14 @@ export function Discovery() {
       {importFromAlert && <ManualImport key="alert" expanded />}
       <SearchForm settings={settings.data} running={!!active} onStart={() => setHistory(1)} />
 
-      {active && <Card className="panel search-progress">
-        <SectionHeader title="Discovery in progress" description={active.current ?? "Preparing provider queries"}
-          action={<Button disabled={cancel.isPending} onClick={() => cancel.mutate({ path: "/searches/" + active.id + "/cancel", body: {} })}>Cancel search</Button>} />
-        <progress aria-label="Discovery queries completed" max={plannedQueries(active)} value={completedQueries(active)} />
-        <p>{completedQueries(active)} of {plannedQueries(active)} queries completed</p>
+      {unfinished && <SearchProgress run={unfinished} sources={settings.data.sources} action={cancel} stale={latest.isError} />}
+      {!unfinished && latest.data?.[0] && <Card className="panel search-progress-result">
+        <div role="status"><strong>Last search {latest.data[0].status === "partial" ? "finished with gaps" : latest.data[0].status}</strong>
+          <p>{completedQueries(latest.data[0])} of {plannedQueries(latest.data[0])} queries completed · {latest.data[0].reports.reduce((sum, r) => sum + r.added, 0)} new listings saved</p>
+        </div>
       </Card>}
+      {!latest.data && latest.isPending && <Card className="panel"><Skeleton label="Checking discovery status" /></Card>}
+      {!latest.data && latest.isError && <Card className="panel"><Failure error={latest.error} /></Card>}
       <Card className="panel opportunities-panel">
         <SectionHeader title="Discovered internships" description={results.data ? `${results.data.total.toLocaleString()} results` : undefined} action={
           <div className="toolbar segmented" aria-label="Result layout">
@@ -1045,7 +1129,7 @@ export function Discovery() {
             )}
             </div></details>
         ))}
-        {cancel.error && <Failure error={cancel.error} />}
+        {cancel.error && !unfinished && <Failure error={cancel.error} />}
         <div className="profile-actions">
           <Button disabled={historyPage === 1} onClick={() => setHistory(historyPage - 1)}>
             Newer searches
