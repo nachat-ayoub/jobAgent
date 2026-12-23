@@ -276,7 +276,7 @@ meter::-moz-meter-bar { background: var(--primary); border-radius: 8px; }
 .job-hero-content .company-mark { width: 54px; height: 54px; font-size: 1.05rem; border-radius: 15px; }
 .job-hero h1 { font-size: clamp(26px, 3.2vw, 44px); margin: 7px 0 5px; }
 .job-hero .company-line { font-size: .9rem; }
-.job-more summary, .listing-actions summary { color: var(--ui-accent); font-size: .78rem; font-weight: 650; padding: 5px; }
+.job-more summary { color: var(--ui-accent); font-size: .78rem; font-weight: 650; padding: 5px; }
 .job-more[open] { flex-basis: 100%; }
 .back-link { display: inline-flex; width: fit-content; align-items: center; gap: 4px; color: var(--ui-accent); font-size: .82rem; font-weight: 640; }
 .section-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
@@ -335,9 +335,22 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .job-table { max-width: 100%; }
 .job-table th { font-size: .75rem; font-weight: 660; color: var(--muted-foreground); background: var(--paper); }
 .job-table td small { display: block; }
-.listing-actions { min-width: 0; }
-.listing-actions details[open] { flex-basis: 100%; }
-.listing-actions details[open] > .toolbar { padding: 5px 0; }
+/* Direct actions avoid menus expanding or clipping inside the scrollable results table. */
+.listing-actions { display: grid; gap: 5px; min-width: 0; justify-items: start; }
+.listing-actions .listing-analyze { width: 100%; min-height: 32px; padding-inline: 6px; white-space: nowrap; }
+.listing-secondary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.listing-secondary-actions [data-slot=button] { width: 32px; min-width: 32px; height: 32px; padding: 0; flex: 0 0 auto; }
+.listing-secondary-actions [data-slot=button] > span { display: none; }
+.listing-secondary-actions [data-slot=button][aria-pressed=true] { color: var(--primary); background: var(--highlight); border-color: var(--primary); }
+.listing-secondary-actions [data-slot=button].listing-dismiss { color: var(--destructive); }
+.listing-secondary-actions [data-slot=button].listing-dismiss:hover:not(:disabled) { color: var(--destructive); background: var(--danger-bg); }
+.result-card .listing-actions { justify-items: stretch; margin-top: 4px; }
+.result-card .listing-secondary-actions [data-slot=button] { width: auto; flex: 1 1 auto; min-height: 32px; padding: 5px 8px; height: auto; font-size: .75rem; }
+.result-card .listing-secondary-actions [data-slot=button] > span { display: inline; }
+@media (pointer: coarse) {
+  .listing-actions .listing-analyze, .listing-secondary-actions [data-slot=button] { min-height: 44px; }
+  .listing-secondary-actions [data-slot=button] { min-width: 44px; }
+}
 .run-disclosure { border-top: 1px solid var(--line); padding: 10px 0; }
 .run-disclosure summary { color: var(--ink); font-size: .84rem; }
 .run-details { padding: 10px 0 1px 24px; }
@@ -407,8 +420,7 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
 .discovery-table table { table-layout: fixed; }
 .discovery-table :is(th,td,.badge,button) { overflow-wrap: normal; word-break: normal; }
 .discovery-table .table-opportunity > div:last-child { min-width: 0; overflow-wrap: anywhere; }
-.discovery-table .listing-actions { flex-direction: column; align-items: flex-start; }
-.discovery-table .listing-actions button { white-space: nowrap; padding-inline: 8px; }
+
 @container (max-width: 960px) {
   .discovery-table colgroup { display: none; }
   .discovery-table table, .discovery-table tbody, .discovery-table tr, .discovery-table td { display: block; }
@@ -421,6 +433,11 @@ main button.chip { min-height: 27px; padding: 2px 8px; border-radius: 30px; back
   .discovery-table td:first-child::before { display: none; }
   .discovery-table td small { grid-column: 2; }
   .discovery-table .table-opportunity { align-items: flex-start; }
+  .discovery-table .listing-secondary-actions [data-slot=button] { width: auto; min-height: 36px; padding: 5px 8px; height: auto; font-size: .75rem; }
+  .discovery-table .listing-secondary-actions [data-slot=button] > span { display: inline; }
+  @media (pointer: coarse) {
+    .discovery-table .listing-secondary-actions [data-slot=button] { min-height: 44px; }
+  }
 }
 @media (max-width: 960px) {
   .section-header { flex-wrap: wrap; }

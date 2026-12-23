@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { ArrowUpRight, Bookmark, ChevronLeft, Clock3, Compass, Copy, Grid2X2, Hourglass, List, LoaderCircle, Play, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
+import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, Clock3, Compass, Copy, Grid2X2, Hourglass, List, LoaderCircle, Play, RotateCcw, ScanSearch, SlidersHorizontal, Square, X } from "lucide-react"
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
@@ -848,13 +848,36 @@ function MatchBadge({ job }: { job: Listing }) {
 
 function ListingActions({ job, action, disabled }: { job: Listing; action: ReturnType<typeof useAction>; disabled: boolean }) {
   const decide = (state: string) => action.mutate({ path: "/jobs/" + job.id + "/state", body: { state } })
-  return <div className="toolbar listing-actions">
-    <Button disabled={disabled || action.isPending} title="Analyze opportunity" onClick={() => action.mutate({ path: "/jobs/" + job.id + "/analyze", body: {} })}>Analyze</Button>
-    <details><summary title="Opportunity actions">More</summary><div className="toolbar">
-      <Button disabled={action.isPending} onClick={() => decide(job.state === "shortlisted" ? "discovered" : "shortlisted")}>{job.state === "shortlisted" ? "Unshortlist" : "Shortlist"}</Button>
-      <Button disabled={action.isPending} onClick={() => decide(job.state === "dismissed" ? "discovered" : "dismissed")}>{job.state === "dismissed" ? "Restore" : "Dismiss"}</Button>
-      {job.url && <a className="button" href={job.url} target="_blank" rel="noopener noreferrer">Open listing <ArrowUpRight size={14} aria-hidden="true" /></a>}
-    </div></details>
+  const shortlisted = job.state === "shortlisted"
+  const dismissed = job.state === "dismissed"
+  const shortlistLabel = shortlisted ? "Remove from shortlist" : "Shortlist"
+  const dismissLabel = dismissed ? "Restore" : "Dismiss"
+  const analyzePath = "/jobs/" + job.id + "/analyze"
+  const analyzing = action.isPending && action.variables?.path === analyzePath
+  return <div className="listing-actions" role="group" aria-label={`Actions for ${job.title}`}>
+    <Button className="listing-analyze" variant="default" size="sm" disabled={disabled || action.isPending}
+      title="Analyze opportunity" onClick={() => action.mutate({ path: analyzePath, body: {} })}>
+      <ScanSearch aria-hidden="true" />{analyzing ? "Analyzing…" : "Analyze"}
+    </Button>
+    <div className="listing-secondary-actions">
+      <Button type="button" variant="outline" size="icon-sm" title={shortlistLabel} aria-label={shortlistLabel}
+        aria-pressed={shortlisted} disabled={action.isPending}
+        onClick={() => decide(shortlisted ? "discovered" : "shortlisted")}>
+        {shortlisted ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
+        <span>{shortlistLabel}</span>
+      </Button>
+      {job.url && <Button asChild variant="outline" size="icon-sm">
+        <a href={job.url} target="_blank" rel="noopener noreferrer" title="Open listing" aria-label="Open listing (opens in new tab)">
+          <ArrowUpRight aria-hidden="true" /><span>Open listing</span>
+        </a>
+      </Button>}
+      <Button type="button" variant="outline" size="icon-sm" title={dismissLabel} aria-label={dismissLabel}
+        className={dismissed ? undefined : "listing-dismiss"} disabled={action.isPending}
+        onClick={() => decide(dismissed ? "discovered" : "dismissed")}>
+        {dismissed ? <RotateCcw aria-hidden="true" /> : <X aria-hidden="true" />}
+        <span>{dismissLabel}</span>
+      </Button>
+    </div>
   </div>
 }
 
