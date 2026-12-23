@@ -140,14 +140,20 @@ export function CodexSetup() {
       </div>}
       {!busy && <details className="codex-terminal" open={!data.can_update_existing || data.connection === "missing"}>
         <summary><Terminal size={16} aria-hidden="true"/>Install or update Codex in your terminal</summary>
-        <p>Use the same installation method as your original Codex CLI. These are the official update commands, not JobAgent CLI installation commands. Finish any active Codex sessions first. If your installation is system-owned, follow your original package manager's instructions; JobAgent never requests administrator access.</p>
-        <div><h4>If you installed Codex using npm</h4><Command label="npm update command" value={npmLatest}/></div>
-        {supported && <div><h4>For the version validated for CV generation ({supported})</h4>
+        {data.connection !== "missing" && !data.can_update_existing && <p>{directReason} Update in your terminal using the original installation method.</p>}
+        <p>Finish any active Codex sessions first. These are the official Codex update commands. JobAgent never requests administrator access.</p>
+        <div><h4>npm installation</h4><Command label="npm update command" value={npmLatest}/></div>
+        {latest && latest !== supported && <p>Latest {latest} is not yet validated for JobAgent CV generation. Updating the CLI itself is fine; use template or Ollama until compatibility is verified.</p>}
+        <details className="codex-terminal">
+          <summary>Standalone Linux installer</summary>
+          <p>Use this if you originally installed with the standalone script, or are installing for the first time. It does not require Node/npm. See the <a href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener noreferrer">official instructions</a>.</p>
+          <Command label="standalone installer command" value={standaloneLatest}/>
+        </details>
+        {supported && <details className="codex-terminal">
+          <summary>Install the CV-compatible version ({supported}) instead</summary>
           <p>Use this only if you want the exact currently compatible npm version; it may downgrade a newer CLI.</p>
-          <Command label="compatible npm command" value={`npm install -g @openai/codex@${supported}\ncodex --version`}/></div>}
-        <div><h4>If you used the official standalone Linux installer (or are installing for the first time)</h4>
-          <p>Review the <a href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener noreferrer">official Codex installation instructions</a>. This method does not require Node/npm.</p>
-          <Command label="standalone installer command" value={standaloneLatest}/></div>
+          <Command label="compatible npm command" value={`npm install -g @openai/codex@${supported}\ncodex --version`}/>
+        </details>}
         <p>For npm, a working npm and Node 16+ are needed for the currently published package. Node 24 is a separate JobAgent development/build requirement, not a requirement to update Codex. After updating, run <code>codex --version</code> in your terminal and refresh here. If JobAgent sees a different executable, finish current work and restart the service from the correct environment or set <code>JOBAGENT_CODEX_BIN</code> to the actual executable in your private .env.</p>
         <Command label="CLI path check" value={"command -v codex\ncodex --version"}/>
       </details>}
