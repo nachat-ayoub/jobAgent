@@ -43,9 +43,14 @@ export function CodexSetup() {
   const [copyMessage, setCopyMessage] = useState("")
   const command = useRef<HTMLTextAreaElement>(null)
   const wasInstalling = useRef(false)
+  const refreshRequested = useRef(false)
   const query = useQuery({
     queryKey: ["discovery", "codex-setup"],
-    queryFn: () => discover<SetupStatus>("/agent/codex/setup"),
+    queryFn: () => {
+      const refresh = refreshRequested.current
+      refreshRequested.current = false
+      return discover<SetupStatus>("/agent/codex/setup" + (refresh ? "?refresh=true" : ""))
+    },
     retry: false,
     refetchOnWindowFocus: false,
     refetchInterval: q => q.state.data?.installing ? 1000 : false,
@@ -66,6 +71,7 @@ export function CodexSetup() {
     wasInstalling.current = !!data?.installing
   }, [data, client])
   function refresh() {
+    refreshRequested.current = true
     void query.refetch().then(() => client.invalidateQueries({ queryKey: ["discovery", "agent"] }))
   }
   async function copyCommand() {

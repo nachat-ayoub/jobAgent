@@ -293,6 +293,9 @@ class Ollama:
         self.model = os.getenv("JOBAGENT_OLLAMA_MODEL", os.getenv("JOBAGENT_MATCH_MODEL", "qwen3:0.6b"))
         if not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", self.model) or "cloud" in self.model.lower():
             self.model = "Invalid local model"
+        self._models = None
+        self._models_until = 0.0
+        self._models_lock = asyncio.Lock()
 
     async def request(self, route, body=None):
         try:
@@ -308,16 +311,49 @@ class Ollama:
         except (httpx.HTTPError, ValueError):
             raise Unavailable from None
 
-    async def available(self):
-        async with asyncio.timeout(4):
-            tags = await self.request("/api/tags")
-            return any(row.get("name") == self.model and not row.get("remote_model")
-                       and not row.get("remote_host") for row in tags["models"])
+    async def local_models(self, *, fresh=True):
+        """Inventory is shared by setup and badges, but cached only for display.
+
+        Generation and owner actions always contact the loopback server again.
+        Never treat cached availability as authorization to invoke a model.
+        """
+        async with self._models_lock:
+            if not fresh and time.monotonic() < self._models_until:
+                if self._models is None:
+                    raise Unavailable
+                return self._models
+            try:
+                async with asyncio.timeout(4):
+                    data = await self.request("/api/tags")
+                if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+                    raise Unavailable
+                models = set()
+                for row in data["models"]:
+                    if not isinstance(row, dict):
+                        continue
+                    name = row.get("name")
+                    if (isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", name)
+                            and "cloud" not in name.lower()
+                            and not row.get("remote_model") and not row.get("remote_host")):
+                        models.add(name)
+                self._models = tuple(sorted(models))
+                self._models_until = time.monotonic() + 10
+                return self._models
+            except (Unavailable, OSError, ValueError, TimeoutError):
+                self._models = None
+                self._models_until = time.monotonic() + 3
+                raise Unavailable from None
+
+    def invalidate_models(self):
+        self._models_until = 0
+
+    async def available(self, *, fresh=False):
+        return self.model in await self.local_models(fresh=fresh)
 
     async def select(self, payload):
         try:
             async with asyncio.timeout(35):
-                if not await self.available():
+                if not await self.available(fresh=True):
                     raise Unavailable
                 response = await self.request("/api/chat", {
                     "model": self.model, "format": Selection.model_json_schema(),

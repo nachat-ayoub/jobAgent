@@ -85,25 +85,12 @@ class OllamaSetup:
         self.progress: PullProgress | None = None
         self.transfer: Transfer | None = None
 
-    async def installed(self) -> list[str]:
-        # Reuse the inference adapter's bounded, non-redirected local tags request.
-        async with asyncio.timeout(4):
-            data = await self.state.ollama.request("/api/tags")
-        if not isinstance(data, dict) or not isinstance(data.get("models"), list):
-            raise Unavailable
-        models = []
-        for row in data["models"]:
-            if not isinstance(row, dict):
-                continue
-            name = row.get("name")
-            if (isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,80}", name)
-                    and "cloud" not in name.lower() and not row.get("remote_model") and not row.get("remote_host")):
-                models.append(name)
-        return sorted(set(models))
+    async def installed(self, *, fresh=True) -> list[str]:
+        return list(await self.state.ollama.local_models(fresh=fresh))
 
-    async def status(self):
+    async def status(self, *, refresh=False):
         try:
-            models = await self.installed()
+            models = await self.installed(fresh=refresh)
             reachable = True
         except (Unavailable, OSError, ValueError, TimeoutError):
             models, reachable = [], False
@@ -180,6 +167,8 @@ class OllamaSetup:
         except (Unavailable, OSError, ValueError, TimeoutError, httpx.HTTPError):
             self.progress = PullProgress(model=model, state="failed",
                                          phase="Download did not finish or could not be verified. Check Ollama, disk space and connectivity.")
+        finally:
+            self.state.ollama.invalidate_models()
 
     def progress_line(self, model: LocalModel, line: bytes) -> bool:
         if len(line) > MAX_LINE:
@@ -208,6 +197,7 @@ class OllamaSetup:
         if self.task and not self.task.done():
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
+            self.state.ollama.invalidate_models()
             if self.progress and self.progress.state == "downloading":
                 self.progress = PullProgress(model=self.progress.model, state="cancelled",
                                              phase="Download request cancelled. Ollama may retain partial data.")
@@ -233,8 +223,8 @@ router = APIRouter(prefix="/api/profile/settings/ollama", tags=["Ollama setup"])
 
 
 @router.get("")
-async def status(request: Request):
-    return await request.app.state.ollama_setup.status()
+async def status(request: Request, refresh: bool = False):
+    return await request.app.state.ollama_setup.status(refresh=refresh)
 
 
 @router.post("/pull", status_code=202)

@@ -190,3 +190,43 @@ def test_npm_command_sanitized_fixed_and_no_shell(tmp_path, monkeypatch):
     assert setup.REGISTRY in args and kw["cwd"] == tmp_path
     assert "NPM_TOKEN" not in kw["env"] and "OPENAI_API_KEY" not in kw["env"]
     assert kw["stdout"] == asyncio.subprocess.DEVNULL and kw["stderr"] == asyncio.subprocess.DEVNULL
+
+
+def test_display_caches_only_node_tools_and_refreshes_changed_executable(client, tmp_path, monkeypatch):
+    provider, bin_dir, probes = synthetic_setup(client, tmp_path, monkeypatch, VERSION)
+    provider.home.mkdir(mode=0o700)
+    auth = provider.home / "auth.json"
+    auth.write_text("fictional")
+    auth.chmod(0o600)
+    for _ in range(10):
+        assert client.get(BASE + "/setup").json()["connection"] == "ready"
+    # 10 status views: Node/npm inspected once, exact CLI version and login every time.
+    assert sum(Path(args[0]).name in {"node", "npm"} for args in probes) == 2
+    assert sum(args[1:] == ["login", "status"] for args in probes) == 10
+    auth.chmod(0o644)
+    assert client.get(BASE + "/setup").json()["connection"] == "unsafe_auth"
+    assert sum(args[1:] == ["login", "status"] for args in probes) == 10
+    assert client.get(BASE + "/setup?refresh=true").is_success
+    assert sum(Path(args[0]).name in {"node", "npm"} for args in probes) == 4
+    (bin_dir / "npm").write_text("changed executable")
+    assert client.get(BASE + "/setup").is_success
+    assert sum(Path(args[0]).name in {"node", "npm"} for args in probes) == 6
+
+
+def test_install_rechecks_node_tools_even_after_cached_ready_status(client, tmp_path, monkeypatch):
+    provider, _, _ = synthetic_setup(client, tmp_path, monkeypatch)
+    assert client.get(BASE + "/setup").json()["can_install"]
+
+    async def unavailable_tools(binary, pattern):
+        return None
+
+    monkeypatch.setattr(setup, "local_version", unavailable_tools)
+    # A stale display cache cannot authorize installation after prerequisites changed.
+    called = []
+    async def forbidden_install(*args):
+        called.append(args)
+    monkeypatch.setattr(setup, "install_npm", forbidden_install)
+    assert client.post(BASE + "/install", json={"confirm": True, "version": VERSION}).status_code == 202
+    result = completed(client)
+    assert result["stage"] == "Installation failed" and not called
+    assert not provider.install_root.exists()

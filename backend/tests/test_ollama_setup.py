@@ -140,3 +140,46 @@ def test_transfer_deduplicates_layers_and_estimates_only_measured_bytes(monkeypa
     transfer.record(one, 300, 500)
     counts = transfer.counts()
     assert counts == dict(known_completed=600, known_total=1500, elapsed_seconds=5, eta_seconds=18)
+
+
+def test_status_inventory_shared_and_refresh_selection_recheck(directory, server):
+    with local(directory) as client:
+        authorize(client, directory)
+        assert client.get(PATH).json()["installed"] == []
+        for _ in range(19):
+            assert client.get(PATH).json()["installed"] == []
+        assert server["calls"].count(("GET", "/api/tags")) == 1
+        server["models"] = ["qwen3:0.6b"]
+        assert client.get(PATH + "?refresh=true").json()["installed"] == ["qwen3:0.6b"]
+        assert server["calls"].count(("GET", "/api/tags")) == 2
+        server["models"] = []
+        assert client.post(PATH + "/select", json={"model": "qwen3:0.6b"}).status_code == 409
+        assert server["calls"].count(("GET", "/api/tags")) == 3
+        assert client.get(PATH).json()["installed"] == []
+
+
+def test_generation_never_uses_cached_model_inventory(monkeypatch):
+    from app.matching.provider import Ollama, Unavailable
+    adapter = Ollama()
+    adapter.model = "qwen3:0.6b"
+    calls = []
+    rows = [{"name": adapter.model}]
+
+    async def request(route, body=None):
+        calls.append(route)
+        assert route == "/api/tags"  # no inference must be reached
+        return {"models": rows}
+
+    monkeypatch.setattr(adapter, "request", request)
+
+    async def exercise():
+        assert await adapter.available()
+        assert await adapter.available()
+        assert calls == ["/api/tags"]
+        rows[0] = {"name": adapter.model, "remote_host": "external.test"}
+        with pytest.raises(Unavailable):
+            await adapter.select({"facts": [[1, "synthetic"]]})
+        assert not await adapter.available()
+        assert calls == ["/api/tags", "/api/tags"]
+
+    asyncio.run(exercise())

@@ -88,3 +88,16 @@ it("requires unlocked profile access", async () => {
   expect(await screen.findByRole("link",{name:"Unlock My profile to configure Codex CLI."})).toHaveProperty("pathname","/profile")
   expect(screen.queryByRole("button",{name:"Install Codex CLI"})).toBeNull()
 })
+
+it("explicit refresh bypasses local setup inventory caches", async () => {
+  const calls: string[] = []
+  vi.stubGlobal("fetch", async (url: string) => {
+    calls.push(url)
+    return Response.json(missing)
+  })
+  mount(<CodexSetup/>)
+  await screen.findByText("CLI not found")
+  fireEvent.click(screen.getByRole("button", {name:"Refresh status"}))
+  await waitFor(() => expect(calls.some(url => url.endsWith("/codex/setup?refresh=true"))).toBe(true))
+  expect(calls.filter(url => url.endsWith("/codex/setup"))).toHaveLength(1)
+})
