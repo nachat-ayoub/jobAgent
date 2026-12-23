@@ -9,5 +9,5 @@ export const modules = [
   {path:"/interviews", title:"Interviews", icon:CalendarClock, group:"Communications", phase:8, detail:"Review interview plans, recruiter invitations and technical test deadlines."},
   {path:"/agent", title:"AI agent", icon:Bot, group:"System", phase:9, detail:"Manage automation schedules, review workflow runs and monitor CV provider settings."},
   {path:"/activity", title:"Activity logs", icon:History, group:"System", phase:1, detail:"A chronological journal of workspace events."},
-  {path:"/settings", title:"Settings", icon:Settings, group:"System", phase:7, detail:"Customize appearance and manage Gmail, Calendar, Telegram and CV provider settings."}
+  {path:"/settings", title:"Settings", icon:Settings, group:"System", phase:7, detail:"Customize appearance and manage Gmail, Calendar, Discord and CV provider settings."}
 ]

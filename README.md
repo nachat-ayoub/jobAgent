@@ -15,7 +15,7 @@ JobAgent helps students and early-career developers find internships, understand
 | Application tracker | Organize applications, statuses and follow-ups. |
 | Gmail integration | Review recruitment-related messages and possible interview information. |
 | Google Calendar | View interviews and prepare calendar events for confirmation. |
-| Telegram | Receive private opportunity notifications, reminders and workflow updates. |
+| Discord | Receive private opportunity notifications, reminders and workflow updates. |
 | Scheduled workflows | Run discovery, analysis and synchronization in the background while the local service is running. |
 
 JobAgent keeps the applicant in control. You submit applications and send recruitment emails yourself.
@@ -26,7 +26,7 @@ JobAgent keeps the applicant in control. You submit applications and send recrui
 - **Backend** — Python 3.12, FastAPI
 - **Database** — SQLite with Alembic migrations
 - **Optional CV selection** — signed-in Codex CLI, local Ollama or templates alone, with local PDF rendering
-- **Integrations** — Documented public recruitment APIs, Jooble, Gmail API, Google Calendar API and Telegram Bot API
+- **Integrations** — Documented public recruitment APIs, Jooble, Gmail API, Google Calendar API and Discord Bot API
 - **Deployment** — Fedora/Linux user service with systemd
 
 Matching uses structured candidate evidence and deterministic rules. Only an explicit **Tailor CV with Codex** request sends verified evidence and job text to OpenAI.
@@ -133,7 +133,7 @@ See the [CV Studio](USER_GUIDE.md#phase-5-cv-studio) and [application tracking](
 
 ## Optional integrations
 
-These integrations use your own accounts and credentials. Internship discovery and matching work independently of Gmail, Calendar and Telegram.
+These integrations use your own accounts and credentials. Internship discovery and matching work independently of Gmail, Calendar and Discord.
 
 ### Gmail
 
@@ -162,29 +162,31 @@ install -m 600 "$HOME/Downloads/YOUR-CALENDAR-CLIENT.json" data/calendar/client.
 
 Open **Settings → Google Calendar**, connect your account and select an owned calendar. Set your timezone and review interview plans under **Interviews**. Confirm events explicitly before publishing. Events created outside JobAgent appear as read-only agenda entries. [Calendar setup and confirmation workflow](USER_GUIDE.md#google-calendar-setup)
 
-### Telegram
+### Discord (optional)
 
-1. Create a private-use bot and save its token in a private local file outside the repository. [BotFather](https://t.me/BotFather)
-2. Install the token into your private workspace.
+1. Create a private Discord server **you own**, then create an application at the [Discord Developer Portal](https://discord.com/developers/applications). Under **Bot**, generate/reset its bot token.
+2. Under **Installation**, choose Guild Install with the `bot` and `applications.commands` scopes. Invite the bot to your private server; no Administrator permission or privileged intents are required. Leave the Interactions Endpoint URL blank.
+3. Enable Developer Mode in Discord (**User Settings → Advanced**), right-click your own user and server icons and copy the two IDs. Keep the bot token private. Install it on your local machine:
 
    ```bash
-   install -d -m 700 data/telegram
-   install -m 600 /path/to/private-token-file data/telegram/token
+   install -d -m 700 "$HOME/.local/share/jobagent/private/discord"
+   (umask 077; read -rsp "Discord bot token: " token; printf '\n'; printf '%s\n' "$token" > "$HOME/.local/share/jobagent/private/discord/token")
+   chmod 600 "$HOME/.local/share/jobagent/private/discord/token"
    ```
 
-3. Open the bot’s private chat and send `/start`. Obtain your numeric private chat ID using the Telegram Bot API’s `getUpdates` method before enabling polling. [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)
-4. In **Settings → Telegram bot**, save the ID and select **Send test notification**.
-5. Choose notification categories, enable polling and save.
+   Use your configured private workspace path if different (see [local setup](LOCAL_SETUP.md#discord)).
+4. Unlock **My profile**, open **Settings → Discord bot**, enter your user and server IDs, save with the bot disabled, and select **Send test notification**. Allow direct messages from members of your private server if needed.
+5. Choose notification categories and enable the bot. JobAgent registers DM-only slash commands using an outbound connection; no public port is needed.
 
 | Command | Purpose |
 | --- | --- |
 | `/status` | View service status and workload |
-| `/jobs` | Review recent internship opportunities |
+| `/jobs` | Review recent opportunities |
 | `/applications` | Review application progress |
 | `/interviews` | Access the interview agenda |
-| `/help` | List available bot commands |
+| `/help` | List bot commands |
 
-The bot accepts commands from the configured private chat. Dashboard links use the local address and require access to the computer running JobAgent. [Telegram setup and delivery behavior](USER_GUIDE.md#telegram-bot-setup)
+Only the configured server owner receives direct messages and may invoke commands in their bot DM. Dashboard links remain local. [Discord setup and delivery behavior](USER_GUIDE.md#discord-bot-setup). The older Telegram integration is retired; upgrading preserves its historical records but disables sending.
 
 ## Schedule automatic discovery
 
@@ -201,7 +203,7 @@ Open **AI Agent** and review **Automation settings**. These settings are a start
 | Gmail synchronization | 30 minutes, if connected |
 | Calendar synchronization | 60 minutes, if connected |
 | Interview reminders | 30 minutes |
-| Telegram notifications | 15 minutes, if connected |
+| Discord notifications | 15 minutes, if connected |
 
 Choose saved searches, set your timezone, save, then select **Start agent**. **Idle** is normal between scheduled tasks. For **Partial** or **Paused** discovery, expand **Search history** to check quota, cooldown or pagination. The computer must be awake and the backend running for scheduled work. [Scheduling and manual tracking](USER_GUIDE.md#autonomous-discovery-and-manual-tracking)
 
@@ -250,7 +252,7 @@ Open the address printed by the development server, normally [localhost:5173](ht
 - Keep the dashboard on loopback and keep the workspace under your control.
 - Keep API keys, OAuth client files, authorization tokens and bot tokens private.
 - Keep candidate profiles, private CVs, databases, recruiter messages, application packages and backups out of Git.
-- Discovery, Google and Telegram integrations communicate with their external providers. Check terms and respect request limits.
+- Discovery, Google and Discord integrations communicate with their external providers. Check terms and respect request limits.
 - Review AI-assisted suggestions before using them.
 
 See the [security audit](SECURITY_AUDIT.md) for setup and review details.
@@ -261,7 +263,7 @@ See the [security audit](SECURITY_AUDIT.md) for setup and review details.
 - Cross-source duplicates can require manual review.
 - Matching depends on verified profile details and the original job description.
 - Review all model selections. The profile records qualifications you verify.
-- Google, Telegram and Jooble require separate accounts or credentials and may enforce limits.
+- Google, Discord and Jooble require separate accounts or credentials and may enforce limits.
 - Fedora is the primary tested deployment environment. Background workflows require a running local service.
 
 ## Troubleshooting
@@ -274,7 +276,7 @@ See the [security audit](SECURITY_AUDIT.md) for setup and review details.
 | No new opportunities | Check provider coverage, dates, keywords, filters and previously stored listings. |
 | Matching evidence is missing | Review your profile and the original description, then rerun analysis. |
 | Gmail or Calendar cannot connect | Check API enablement, Desktop OAuth credentials, consent and test-user settings. |
-| Telegram notifications are missing | Check the chat ID, token, polling and enabled notification categories. |
+| Discord notifications are missing | Check the user/server IDs, private token, server ownership, DM permissions and notification categories. |
 | Codex unavailable | Check [CLI version, dedicated ChatGPT login and usage](CODEX_CV.md). |
 
 ## Contributing

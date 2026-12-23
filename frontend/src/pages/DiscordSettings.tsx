@@ -9,7 +9,8 @@ import { profileRequest, ProfileError } from "@/lib/profile"
 type Status = {
   token_configured: boolean
   connected: boolean
-  chat_id: number | null
+  user_id: string | null
+  guild_id: string | null
   enabled: boolean
   minimum_score: number
   notifications: string[]
@@ -18,8 +19,8 @@ type Status = {
   deliveries: Record<string, number>
 }
 
-async function telegram<T>(path: string, body?: unknown): Promise<T> {
-  const response = await profileRequest("/telegram" + path, body === undefined ? {} : {
+async function discord<T>(path: string, body?: unknown): Promise<T> {
+  const response = await profileRequest("/discord" + path, body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   })
   return response.json()
@@ -31,39 +32,42 @@ function Failure({ error }: { error: Error }) {
 }
 
 function Preferences({ status }: { status: Status }) {
-  const [chat, setChat] = useState(status.chat_id?.toString() ?? "")
+  const [user, setUser] = useState(status.user_id ?? "")
+  const [guild, setGuild] = useState(status.guild_id ?? "")
   const [enabled, enable] = useState(status.enabled)
   const [score, setScore] = useState(status.minimum_score)
   const [selected, select] = useState(status.notifications)
   const cache = useQueryClient()
   const save = useMutation({
-    mutationFn: () => telegram("/settings", {
-      chat_id: Number(chat), enabled, minimum_score: score, notifications: selected,
+    mutationFn: () => discord("/settings", {
+      user_id: user, guild_id: guild, enabled, minimum_score: score, notifications: selected,
     }),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["telegram"] }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["discord"] }),
   })
   const test = useMutation({
-    mutationFn: () => telegram<{ state: string; error?: string }>("/test", {}),
-    onSettled: () => cache.invalidateQueries({ queryKey: ["telegram"] }),
+    mutationFn: () => discord<{ state: string; error?: string }>("/test", {}),
+    onSettled: () => cache.invalidateQueries({ queryKey: ["discord"] }),
   })
-  const draftChanged = status.chat_id?.toString() !== chat || status.enabled !== enabled ||
+  const draftChanged = status.user_id !== user || status.guild_id !== guild || status.enabled !== enabled ||
     status.minimum_score !== score || status.notifications.join() !== selected.join()
   return <>
-    <p>{status.connected ? "Bot API reached" : status.enabled ? "Waiting for the bot connection" : "Polling disabled"}</p>
+    <p>{status.connected ? "Bot connected" : status.enabled ? "Waiting for the bot connection" : "Bot disabled"}</p>
     <p>{status.token_configured ? "Private bot token file found." :
-      <>Place the token in the private workspace file <code>telegram/token</code> with permissions 0600.</>}</p>
+      <>Place the token in the private workspace file <code>discord/token</code> with permissions 0600.</>}</p>
     <form onSubmit={(event) => {
       event.preventDefault()
-      if (enabled && (!status.enabled || status.chat_id?.toString() !== chat) &&
-          !window.confirm("Enable Telegram commands and selected notifications for this personal chat?")) return
+      if (enabled && (!status.enabled || status.user_id !== user || status.guild_id !== guild) &&
+          !window.confirm("Enable Discord commands and private notifications for this server owner?")) return
       save.mutate()
     }}>
       <div className="discovery-fields">
-        <label>Authorized personal chat ID<Input required inputMode="numeric" pattern="[0-9]+" maxLength={16} value={chat}
-          onChange={(e) => setChat(e.target.value)} /></label>
+        <label>Your Discord user ID<Input required inputMode="numeric" pattern="[1-9][0-9]{16,19}" maxLength={20} value={user}
+          onChange={(e) => setUser(e.target.value)} /></label>
+        <label>Private Discord server ID<Input required inputMode="numeric" pattern="[1-9][0-9]{16,19}" maxLength={20} value={guild}
+          onChange={(e) => setGuild(e.target.value)} /></label>
         <label>High-match threshold<Input type="number" required min={1} max={100} value={score} onChange={(e) => setScore(Number(e.target.value))} /></label>
       </div>
-      <label><input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} /> Enable Telegram polling and notifications</label>
+      <label><input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} /> Enable Discord bot and notifications</label>
       <fieldset>
         <legend>Notifications</legend>
         {Object.entries(status.categories).map(([key, label]) => <label key={key}>
@@ -72,14 +76,14 @@ function Preferences({ status }: { status: Status }) {
         </label>)}
       </fieldset>
       <div className="profile-actions">
-        <Button disabled={save.isPending || !chat || (enabled && !status.token_configured)}>Save Telegram settings</Button>
-        <Button type="button" disabled={test.isPending || draftChanged || !status.chat_id || !status.token_configured}
-          onClick={() => { if (window.confirm("Send a test notification to the configured personal chat?")) test.mutate() }}>
+        <Button disabled={save.isPending || !user || !guild || (enabled && !status.token_configured)}>Save Discord settings</Button>
+        <Button type="button" disabled={test.isPending || draftChanged || !status.user_id || !status.guild_id || !status.token_configured}
+          onClick={() => { if (window.confirm("Send a test notification to the Discord server owner’s private direct messages?")) test.mutate() }}>
           Send test notification
         </Button>
       </div>
     </form>
-    {save.isSuccess && <p>Telegram settings saved.</p>}
+    {save.isSuccess && <p>Discord settings saved.</p>}
     {save.error && <Failure error={save.error} />}
     {test.error && <Failure error={test.error} />}
     {test.data?.state === "sent" && <p>Test notification delivered.</p>}
@@ -91,12 +95,13 @@ function Preferences({ status }: { status: Status }) {
   </>
 }
 
-export function TelegramSettingsCard() {
+export function DiscordSettingsCard() {
   const status = useQuery({
-    queryKey: ["telegram", "status"], queryFn: () => telegram<Status>("/status"), retry: false, refetchInterval: 15000,
+    queryKey: ["discord", "status"], queryFn: () => discord<Status>("/status"), retry: false, refetchInterval: 15000,
   })
   return <Card className="panel profile">
-    <h2>Telegram bot</h2>
+    <h2>Discord bot</h2>
+    <p>Use your own private server. The server is only for authorization. Notifications and slash commands work in your private Discord direct messages.</p>
     {status.error && <Failure error={status.error} />}
     {status.data && <Preferences status={status.data} />}
   </Card>

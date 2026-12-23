@@ -145,9 +145,9 @@ export function Dashboard({ entries, loading, error, connected }: {entries:Entry
           </ul> : <p className="quiet">{interviews.isError ? "Local agenda unavailable" : "No upcoming interviews or deadlines."}</p>}
         </Card>
         <Card className="panel"><SectionHeader title="Integration health" action={<Link to="/settings">Settings <ArrowUpRight size={14} aria-hidden="true" /></Link>} />
-          <ul className="integration-list">{["gmail", "calendar", "telegram"].map(key => {
+          <ul className="integration-list">{["gmail", "calendar", "discord"].map(key => {
             const status = agent.data?.integrations?.[key]
-            return <li key={key}><span>{{gmail:"Gmail", calendar:"Google Calendar", telegram:"Telegram"}[key]}</span>
+            return <li key={key}><span>{{gmail:"Gmail", calendar:"Google Calendar", discord:"Discord"}[key]}</span>
               <Badge dot tone={status === "Connected" || status === "Authorized" ? "success" : status === "Configuration error" ? "warning" : "neutral"}>
                 {status || "Unavailable"}</Badge></li>
           })}</ul>

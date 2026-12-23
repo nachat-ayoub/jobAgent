@@ -168,7 +168,7 @@ async def execute(ctx, task):
             if task == "gmail" and result.get("more"):
                 ctx.note("More mail remains for the next scheduled batch.")
     elif task in {"reminders", "notifications"}:
-        worker = state.telegram
+        worker = state.discord
         cfg = worker.config()
         if cfg and cfg.enabled:
             if ctx.dry:
@@ -178,4 +178,4 @@ async def execute(ctx, task):
                 worker.wake.set()
         else:
             ctx.skipped = True
-            ctx.note("Telegram disabled or unconfigured")
+            ctx.note("Discord disabled or unconfigured")

@@ -18,7 +18,7 @@ from app.gmail.models import Mailbox, Message
 from app.gmail.classify import BROADCAST, broadcast_category
 from app.matching.rules import VERSION
 from app.matching.api import strong_assessment
-from app.telegram.models import Delivery
+from app.discord_bot.models import Delivery
 
 LOCAL = "http://127.0.0.1:" + ("8000" if os.getenv("JOBAGENT_PRODUCTION") == "1" else "5173")
 CATEGORY_BY_PREFIX = {

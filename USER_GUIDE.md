@@ -108,7 +108,7 @@ Open **Discovery logs → View logs** to inspect recent search start/finish, req
 
 ### Jooble Morocco
 
-Jooble is optional and stays out of default searches. Check the grant accompanying your Morocco API key before installation. The public guide describes search, display and field extraction. It does not specify a retention period or grant for local analysis, scheduled storage and private Telegram delivery. Enable the provider only if your grant covers the uses you plan to enable and the workspace’s local retention. JobAgent currently keeps saved excerpts alongside the opportunity record. [Morocco API portal](https://ma.jooble.org/api/about) · [Connection guide and API terms notice](https://help.jooble.org/en/support/solutions/articles/60000922689-how-to-connect-to-the-jooble-rest-api)
+Jooble is optional and stays out of default searches. Check the grant accompanying your Morocco API key before installation. The public guide describes search, display and field extraction. It does not specify a retention period or grant for local analysis, scheduled storage and private Discord delivery. Enable the provider only if your grant covers the uses you plan to enable and the workspace’s local retention. JobAgent currently keeps saved excerpts alongside the opportunity record. [Morocco API portal](https://ma.jooble.org/api/about) · [Connection guide and API terms notice](https://help.jooble.org/en/support/solutions/articles/60000922689-how-to-connect-to-the-jooble-rest-api)
 
 From your own terminal, with production stopped and the current revision built, run `./jobagent jooble-install`. Confirm after checking your grant, then enter the key at the hidden prompt. The command saves it in the private workspace as `jooble.key` with mode 0600. Use the same command to replace it. Keep the key out of `.env`, command arguments, shell history and Git.
 
@@ -251,19 +251,13 @@ In **Interviews**, create a local plan manually or use recruiter message evidenc
 
 **Synchronize Calendar** reads the next 90 days, with a bounded scan. Google Calendar supplies the selected calendar’s reminders. A technical test deadline without an end time uses a one-minute marker. Live consent and real event operations await owner configuration. [Google Calendar event management](https://developers.google.com/workspace/calendar/api/guides/create-events)
 
-## Telegram bot setup
+## Discord bot setup
 
-1. Create a bot with **@BotFather**. Save its token in a local file, then install it into the private workspace. Use the configured workspace path if it differs from `data`.
+Follow the [private Discord setup instructions](LOCAL_SETUP.md#discord) to create a bot in a private server you own and install the owner-only token file `discord/token` (0600). In **Settings → Discord bot**, save your user ID and server ID (as copied in Discord Developer Mode), keeping the bot disabled until **Send test notification** succeeds.
 
-   ```sh
-   install -d -m 700 data/telegram
-   install -m 600 /path/to/private-token-file data/telegram/token
-   ```
+Select categories and the high-match threshold, then enable the bot and save. The bot sends notifications only by direct message to the configured server owner after validating ownership. The `/jobs`, `/status`, `/applications`, `/interviews`, and `/help` commands are restricted to a one-to-one bot DM with that owner, and return private, read-only responses. No public callback server or privileged Discord intent is required.
 
-2. Open a private conversation with your bot and send `/start`. In **Settings → Telegram bot**, save your numeric personal chat ID. Leave polling disabled until you have verified the ID. If needed, read the private chat ID from a Bot API `getUpdates` response before enabling JobAgent polling. [Telegram Bot API](https://core.telegram.org/bots/api#getupdates)
-3. Select **Send test notification**. Then choose the notification categories and high-match threshold, enable polling and save. Use `/help` for the command list. JobAgent accepts commands only from the configured private chat and matching sender ID.
-
-Telegram sends short job, application, recruiter, reminder and error summaries. Review links point to the loopback dashboard and require your local unlock. The bot needs a running backend. Upcoming interview reminders cover the next 24 hours, and repeated source events are deduplicated. Telegram rate limits and connection failures before dispatch are retried up to three attempts. If delivery is uncertain, JobAgent preserves that outcome and avoids replay. Real bot authorization, polling and delivery await owner configuration.
+Discord sends short job, application, recruiter, reminder and error summaries. Review links point to the loopback dashboard and require your local unlock. The bot needs a running backend. Upcoming interview reminders cover the next 24 hours, and repeated source events are deduplicated. Rate limits and connection failures before dispatch are retried up to three attempts. If delivery is uncertain, JobAgent preserves the outcome and avoids replay. Live bot authorization and delivery await owner configuration.
 
 ## Autonomous discovery and manual tracking
 
@@ -273,7 +267,7 @@ The scheduler searches, filters, deduplicates and scores results. Analysis leave
 
 Open **Applications** to track an internship. After submitting with your own documents, choose **Record external submission** and confirm. Existing generated packages use their version-bound approval workflow. Generate documents manually in **CV Studio** when useful.
 
-Telegram uses the existing owner-only bot allowlist. Enable new internship alerts, strong match alerts or the optional previous-day digest with up to three opportunities and public application links when available. The bot can include a public employer application link and summarized overlap with the posting. Gmail remains read-only. Automatic alert extraction stays gated pending provider and Google API authorization.
+Discord uses the existing owner-only bot allowlist. Enable new internship alerts, strong match alerts or the optional previous-day digest with up to three opportunities and public application links when available. The bot can include a public employer application link and summarized overlap with the posting. Gmail remains read-only. Automatic alert extraction stays gated pending provider and Google API authorization.
 
 ## Fedora production service
 
@@ -315,7 +309,7 @@ Open **Internship discovery** to add Scalian, TRIGO, Digital Virgo or Wavestone 
 
 If port 8000 is occupied, stop the development server or identify the listener with `ss -ltnp 'sport = :8000'`. JobAgent leaves existing listeners alone. After fixing repeated startup failures, run `systemctl --user reset-failed jobagent.service` and start again. If the user bus is unavailable, run management commands from a logged-in Fedora session. The scheduler never invokes Codex.
 
-Owner setup remains required for [Gmail OAuth](#gmail-setup-and-recruiter-communication), [Google Calendar OAuth](#google-calendar-setup), and [Telegram](#telegram-bot-setup). Then choose [execution modes and schedules](#autonomous-discovery-and-manual-tracking) in AI Agent. Fresh workspaces start with automation disabled.
+Owner setup remains required for [Gmail OAuth](#gmail-setup-and-recruiter-communication), [Google Calendar OAuth](#google-calendar-setup), and [Discord](#discord-bot-setup). Then choose [execution modes and schedules](#autonomous-discovery-and-manual-tracking) in AI Agent. Fresh workspaces start with automation disabled.
 
 ### Private backups and restore
 
@@ -332,7 +326,7 @@ Stop JobAgent and the development server before workspace maintenance. The works
 
 Snapshots under `data/backups/` contain an SQLite online-backup copy, generated files and a checksum manifest. The database includes verified profile facts, source uploads, saved opportunities, packages, approvals, settings and retained scheduler history. Validation checks checksums, SQLite integrity, foreign keys and document references. Restore requires typing the snapshot name, verifies schema compatibility and saves a safety snapshot before replacement. If a restore is interrupted, validate and restore the original snapshot again or choose the safety snapshot. The backend stays blocked while recovery is pending. If the existing workspace fails validation, restore preserves its original files in a private `damaged-*` directory for recovery. Backups from older schemas require the matching checkout for restore, then a normal update. Keep selected snapshots on an encrypted local drive if you need protection from disk failure. Remove obsolete backup directories manually once newer copies have been validated.
 
-The workspace backup excludes `profile.key`, the local dashboard session, Google client files and tokens under `gmail/` and `calendar/`, and `telegram/token`. To back them up, copy them separately to encrypted, owner-only local storage while the service is stopped, retaining 0700 directories and 0600 files. You can also reconnect accounts from Settings. Restore turns agent automation and Telegram polling off, and cancels pending scheduler and Telegram work. Reconcile Gmail Sent, Calendar and Telegram with any activity that took place after the snapshot before resuming automation or approving actions.
+The workspace backup excludes `profile.key`, the local dashboard session, Google client files and tokens under `gmail/` and `calendar/`, and `discord/token` (plus any legacy `telegram/token`). To back them up, copy them separately to encrypted, owner-only local storage while the service is stopped, retaining 0700 directories and 0600 files. You can also reconnect accounts from Settings. Restore turns agent automation and Discord off, and cancels pending scheduler and notification work. Reconcile Gmail Sent, Calendar and Discord with any activity that took place after the snapshot before resuming automation or approving actions.
 
 ### LinkedIn, Indeed and Moroccan listings
 
