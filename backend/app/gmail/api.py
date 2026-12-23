@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.calendar.invitations import LINK
 from app.applications.models import Application
 from app.applications.workflow import write
-from app.discovery.api import ManualListing, listing_identity, save_manual_listing
+from app.discovery.api import ManualListing, listing_identity, save_manual_listing, wellfound_link
 from app.discovery.rules import INTERN, fold, normalized_employer, safe_url
 from app.discovery.models import Job
 from app.documents.api import read_document, filename, metadata, recruiter_filename
@@ -259,13 +259,14 @@ def native_lead(message):
     if not provider or message.category != "job_alert" or broadcast_category(
             message.sender, message.subject, message.excerpt, {}) != "job_alert":
         return None
-    links = set()
+    links = {}
     for match in LINK.findall(message.excerpt):
         if url := safe_url(match.rstrip(".,;)")):
             canonical, source, external = listing_identity(url)
             if external and (source == "linkedin-manual" and provider == "linkedin.com"
-                             or source == "indeed-manual" and provider.startswith("indeed")):
-                links.add(canonical)
+                             or source == "indeed-manual" and provider.startswith("indeed")
+                             or source == "wellfound" and provider == "wellfound.com"):
+                links[canonical] = wellfound_link(url) if source == "wellfound" else canonical
     if len(links) != 1:
         return None
     labels = {
@@ -282,9 +283,9 @@ def native_lead(message):
             return None
         fields[field] = matches[0].strip()
     company, _ = normalized_employer(fields["company"], fields["title"], "")
-    if not company or not INTERN.search(fold(fields["title"])):
+    if not company or (provider != "wellfound.com" and not INTERN.search(fold(fields["title"]))):
         return None
-    return ManualListing(url=links.pop(), **(fields | {"company": company}))
+    return ManualListing(url=next(iter(links.values())), **(fields | {"company": company}))
 
 
 @router.post("/messages/{key}/import-listing")
@@ -293,7 +294,7 @@ def import_native_listing(key: int, request: Request):
         message = owned(db, Message, key, account(request))
         lead = native_lead(message)
         if not lead:
-            raise HTTPException(422, "The alert excerpt needs one direct posting link, internship title, employer and location. Use manual import for other alerts.")
+            raise HTTPException(422, "The alert excerpt needs one direct posting link, explicit role title, employer and location. Use manual import for other alerts.")
     return save_manual_listing(lead, request, provenance="native_alert")
 
 

@@ -17,7 +17,7 @@ from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer, employ
 from app.discovery.enrichment import workday_reference
 from app.discovery.models import Job, JoobleUsage, Search, SourceLimit, SourceControl
 from app.discovery.logs import DiscoveryLogs, error_category
-from app.discovery.jobspy_catalog import JOBSPY, access, location_problem
+from app.discovery.jobspy_catalog import JOBSPY, CONTROLLED_SOURCES, access, location_problem
 from app.discovery.rules import (
     COUNTRIES, FIXED_FEEDS, SMART_TENANTS, SOURCE_COOLDOWNS, Config, canonical_url, fold, normalize, safe_url,
 )
@@ -104,7 +104,7 @@ def store_job(db, source, fields):
         for candidate in db.scalars(select(Job).where(Job.requisition == reference).limit(20)):
             if employer_name(candidate.company) == employer_name(fields["company"]):
                 keys.append(Job.id == candidate.id)
-    automated = source not in {"manual", "linkedin-manual", "indeed-manual"}
+    automated = source not in {"manual", "linkedin-manual", "indeed-manual", "wellfound"}
     observed = datetime.now(UTC).replace(tzinfo=None) if automated else None
     old = db.scalar(select(Job).where(or_(*keys)).order_by(Job.id).limit(1))
     closed = explicit_closure(fields["description"])
@@ -395,7 +395,7 @@ class Discovery:
                     for item in pending[:]:
                         source, term, location = item
                         mode = modes.get(source, "active")
-                        authorization = access(source) if source in JOBSPY else None
+                        authorization = access(source) if source in CONTROLLED_SOURCES else None
                         blocked = authorization and not authorization["allowed"]
                         wrong_market = location_problem(source, location) if not blocked else None
                         if mode == "active" and not blocked and not wrong_market:
