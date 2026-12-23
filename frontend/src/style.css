@@ -777,3 +777,16 @@ main a[data-slot=button]:hover {text-decoration:none;}
 .quality-query-list li { display:grid; gap:4px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:7px; min-width:0; }
 .quality-query-issue { display:grid; gap:3px; justify-items:start; }
 .quality-query-issue p { font-size:.72rem; margin:0; line-height:1.4; }
+
+.search-template-panel { border:1px solid var(--border); border-radius:var(--radius); background:var(--background); padding:10px 12px; margin:0 0 14px; }
+.search-template-panel > summary { font-size:.88rem; font-weight:650; }
+.search-template-panel > p { font-size:.78rem; margin:7px 0; }
+.search-template-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:7px; margin-top:10px; }
+.search-template-grid .search-template-option { justify-content:space-between; text-align:left; align-items:center; width:100%; min-height:52px; gap:8px; padding:8px 10px; }
+.search-template-option > span { min-width:0; display:grid; gap:2px; }
+.search-template-option strong { font-size:.83rem; overflow-wrap:anywhere; }
+.search-template-option small { font-size:.72rem; font-weight:400; }
+
+.search-field-guide { display:grid; align-content:start; gap:5px; min-width:0; }
+.search-field-guide > label { margin-bottom:0; }
+.search-field-guide > small { font-size:.74rem; line-height:1.4; }

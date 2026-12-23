@@ -26,6 +26,8 @@ import {
   type SourceStatus,
 } from "@/lib/discovery"
 import { ProfileError } from "@/lib/profile"
+import { DiscoverySearchTemplates } from "@/components/DiscoverySearchTemplates"
+import { applySearchTemplate, uniqueQueryLines, type SearchTemplate } from "@/lib/search-templates"
 import { knownSources, orderedSourceEntries, readSourceSelection, saveSourceSelection } from "@/lib/source-selection"
 
 function Failure({ error }: { error: Error }) {
@@ -295,6 +297,7 @@ function SearchForm({
   const [configurationOpen, setConfigurationOpen] = useState(false)
   const [name, setName] = useState("")
   const [selected, selectPreset] = useState("")
+  const [appliedTemplate, setAppliedTemplate] = useState("")
   const presets = useQuery({
     queryKey: ["discovery", "presets"],
     queryFn: () => discover<Preset[]>("/presets"),
@@ -340,14 +343,10 @@ function SearchForm({
     const timer = window.setInterval(() => setNow(Date.now() / 1000), 1000)
     return () => window.clearInterval(timer)
   }, [configurationOpen])
-  const terms = keywords
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean)
-  const places = locations
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean)
+  const terms = uniqueQueryLines(keywords)
+  const places = uniqueQueryLines(locations)
+  const repeats = keywords.split("\n").filter(line => line.trim()).length +
+    locations.split("\n").filter(line => line.trim()).length - terms.length - places.length
   // A prepared manual search never dispatches sources that are known to be off or unavailable.
   // Presets are not changed; loading one only prepares this draft.
   function canInclude(id: string) {
@@ -365,9 +364,18 @@ function SearchForm({
     [...terms, ...places].every((s) => s.length <= 150) &&
     selectedSources.length > 0
   function load(config: Filters) {
+    setAppliedTemplate("")
     set({ ...config, sources: saveSourceSelection(config.sources.filter(canInclude), settings.sources) })
     setKeywords((config.keywords ?? [config.keyword]).join("\n"))
     setLocations((config.locations ?? [config.location]).join("\n"))
+  }
+  function applyTemplate(template: SearchTemplate) {
+    const next = applySearchTemplate(form, template)
+    set(next)
+    setKeywords(template.keywords.join("\n"))
+    setLocations(template.location)
+    selectPreset("")
+    setAppliedTemplate(template.title + " · " + template.location)
   }
   function update<K extends keyof Filters>(k: K, v: Filters[K]) {
     set(current => ({ ...current, [k]: v }))
@@ -393,9 +401,11 @@ function SearchForm({
       <form id="discovery-configuration" hidden={!configurationOpen}
         onSubmit={(e) => {
           e.preventDefault()
+          if (running || action.isPending || mode.isPending || !valid) return
           action.mutate({ path: "/searches", body }, { onSuccess: onStart })
         }}
       >
+        <DiscoverySearchTemplates disabled={mode.isPending || action.isPending} onApply={applyTemplate} applied={appliedTemplate}/>
         <div className="discovery-fields search-query-fields">
           <label>
             Keywords · one per line (up to 10)
@@ -429,36 +439,35 @@ function SearchForm({
               <NativeSelectOption value="junior_fulltime">Junior full-time</NativeSelectOption>
             </NativeSelect>
           </label>
-          {(["days", "months", "limit"] as const).map((k, i) => (
-            <label key={k}>
-              {
-                [
-                  "Maximum age in days (0 for any)",
-                  "Duration in months (0 for any)",
-                  "Match limit per query and source",
-                ][i]
-              }
-              <Input
-                type="number"
-                min={i === 2 ? 1 : 0}
-                max={[365, 36, 100][i]}
-                value={form[k]}
-                onChange={(e) => update(k, Number(e.target.value))}
-              />
-            </label>
-          ))}
+          <div className="search-field-guide"><label>Maximum age in days (0 for any)
+            <Input type="number" min={0} max={365} value={form.days} aria-describedby="search-age-guide" onChange={e => update("days", Number(e.target.value))}/>
+          </label>
+            <div className="toolbar">
+              <Button type="button" size="sm" aria-pressed={form.days === 7} onClick={() => update("days", 7)}>7 days</Button>
+              <Button type="button" size="sm" aria-pressed={form.days === 30} onClick={() => update("days", 30)}>30 days</Button>
+            </div>
+            <small id="search-age-guide">7 days focuses on new postings. 30 days gives broader coverage, but older roles may have closed.</small>
+          </div>
+          {form.kind !== "junior_fulltime" && <div className="search-field-guide"><label>Duration in months (0 for any)
+            <Input type="number" min={0} max={36} value={form.months} aria-describedby="search-duration-guide" onChange={e => update("months", Number(e.target.value))}/>
+          </label><small id="search-duration-guide">Exact duration is optional. Use minimum duration instead if longer internships are acceptable.</small></div>}
+          <div className="search-field-guide"><label>Match limit per query and source
+            <Input type="number" min={1} max={100} value={form.limit} aria-describedby="search-limit-guide" onChange={e => update("limit", Number(e.target.value))}/>
+          </label><small id="search-limit-guide">Start with 10–20. Increase only if a focused search misses relevant roles; provider limits still apply.</small></div>
         </div>
         {form.kind !== "junior_fulltime" && <div className="discovery-fields">
           <label>Minimum internship duration (months, 0 for any)
             <Input type="number" min={0} max={36} value={form.minimum_months ?? 0}
               onChange={e => update("minimum_months", Number(e.target.value))} />
           </label>
-          <label><input type="checkbox" checked={form.allow_unknown_duration ?? false}
-            onChange={e => update("allow_unknown_duration", e.target.checked)} /> Include unknown or conflicting duration for eligibility review</label>
+          <div className="search-field-guide"><label><input type="checkbox" checked={form.allow_unknown_duration ?? false}
+            aria-describedby="search-unknown-duration-guide" onChange={e => update("allow_unknown_duration", e.target.checked)} /> Include unknown or conflicting duration for eligibility review
+          </label><small id="search-unknown-duration-guide">Off keeps the duration filter strict. On includes uncertain durations for manual review; it does not confirm eligibility.</small></div>
         </div>}
         <label><input type="checkbox" checked={form.allow_unknown_remote ?? false}
           onChange={e => update("allow_unknown_remote", e.target.checked)} /> Include remote roles with unverified worldwide eligibility for review</label>
         <p className="text-muted-foreground text-sm">Provisional listings are saved in Eligibility review, not confirmed matches. Explicitly restricted or too-short listings remain excluded.</p>
+        {repeats > 0 && <p className="empty-copy">{repeats} repeated keyword or location {repeats === 1 ? "line is" : "lines are"} counted once.</p>}
         <div className="query-chips">
           <div className="toolbar" aria-label="Selected keywords">{terms.map((term, index) => <Button key={index} type="button" className="chip" onClick={() => setKeywords(terms.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove keyword ${term}`}>{term}<X size={12} aria-hidden="true" /></Button>)}</div>
           <div className="toolbar" aria-label="Selected locations">{places.map((place, index) => <Button key={index} type="button" className="chip" onClick={() => setLocations(places.filter((_, i) => i !== index).join("\n"))} aria-label={`Remove location ${place}`}>{place}<X size={12} aria-hidden="true" /></Button>)}</div>
@@ -525,7 +534,7 @@ function SearchForm({
         {mode.error && <Failure error={mode.error} />}
         <p className="empty-copy">Enabled sources are included in this manual search. Turning one off also stops its future scheduled requests; an already dispatched request may finish. Cooling enabled sources queue until available. Source choices are remembered in this browser; saved schedules retain their configurations.</p>
         <p>
-          {terms.length * places.length * selectedSources.length} possible query combinations. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
+          {terms.length * places.length * selectedSources.length} possible query combinations before provider restrictions. Focus on one role and location first; fixed feeds can share requests. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
         </p>
         <Button className="primary" disabled={running || action.isPending || mode.isPending || !valid}>
           {action.isPending ? "Starting search…" : "Search now"}
