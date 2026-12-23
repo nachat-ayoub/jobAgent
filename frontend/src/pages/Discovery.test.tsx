@@ -506,3 +506,34 @@ it("separates opt-in provisional discovery leads from active matches", async () 
   expect(screen.getByText("Not confirmed")).toBeTruthy()
   expect(screen.getByTitle("Worldwide eligibility unverified · Internship duration unverified")).toBeTruthy()
 })
+
+it("shows Tavily free credit limits and tests only on explicit click", async () => {
+  const posts: string[] = []
+  const defaults = { keyword: "backend", location: "Morocco", kind: "internship",
+    days: 30, months: 0, skill: "", limit: 10, sources: ["jobicy"] }
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    if (opts.method === "POST") {
+      posts.push(url)
+      return Response.json({ ok: true, error: null })
+    }
+    if (url.endsWith("/config")) return Response.json({
+      defaults, previous: null, locations: [], keywords: [], skills: [],
+      sources: { jobicy: "Jobicy", tavily: "Tavily · Web search" },
+    })
+    if (url.endsWith("/sources")) return Response.json({
+      jobicy: { available: 0, checked: null, error: null, mode: "active" },
+      tavily: { available: 0, checked: null, error: null, mode: "active", allowed: true,
+        configured: true, used: 3, budget: 30, monthly_used: 15, monthly_budget: 1000, run_budget: 10 },
+    })
+    if (url.includes("/jobs?")) return Response.json({ items: [], total: 0 })
+    return Response.json([])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
+  expect(await screen.findByText("3/30 credits today · Resets at midnight UTC")).toBeTruthy()
+  expect(screen.getByText("15/1000 credits this UTC month · 10 per search")).toBeTruthy()
+  expect(posts).toEqual([])
+  fireEvent.click(screen.getByRole("button", {name:"Test Tavily connection (1 credit)"}))
+  expect(await screen.findByText("Tavily responded. No listings saved by this test.")).toBeTruthy()
+  expect(posts).toEqual(["/api/profile/discovery/sources/tavily/test"])
+})

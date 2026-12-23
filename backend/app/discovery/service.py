@@ -2,6 +2,7 @@ import asyncio
 from contextlib import suppress
 import json
 import os
+import re
 import sys
 import time
 from time import monotonic
@@ -11,7 +12,7 @@ from pathlib import Path
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.orm import Session
 from app.database import Activity
-from app.discovery import jooble
+from app.discovery import jooble, tavily
 from app.discovery.availability import explicit_closure, record_evidence
 from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer, employer_name
 from app.discovery.enrichment import workday_reference
@@ -32,6 +33,18 @@ def provider_keyword(source, keyword):
         if fold(keyword) in {"stage pfe", "stage informatique", "stage pfe informatique"}:
             return "Stage PFE informatique"
         return keyword or "Stage PFE informatique"
+    if source == tavily.SOURCE:
+        term = fold(keyword)
+        for key, shared in (
+            (r"\bbackend\b|back.end", "backend software developer"),
+            (r"\bfrontend\b|front.end", "frontend software developer"),
+            (r"full.stack", "full stack software developer"),
+            (r"devops|cloud", "DevOps cloud engineer"),
+            (r"pfe|software engineering|software engineer|informatique|logiciel", "software engineering développeur logiciel"),
+        ):
+            if re.search(key, term):
+                return shared
+        return keyword
     if source in SMART_TENANTS:
         generic = {"stage pfe", "stage informatique", "stage pfe informatique",
                    "stage developpement logiciel", "software development internship",
@@ -54,7 +67,7 @@ async def fetch_source(source, cfg):
     proc = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
-        "app.discovery.jooble" if source == jooble.SOURCE else "app.discovery.sources",
+        "app.discovery.jooble" if source == jooble.SOURCE else "app.discovery.tavily" if source == tavily.SOURCE else "app.discovery.sources",
         cwd=Path(__file__).resolve().parents[2],
         env={**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
              **({"JOBAGENT_DATA_DIR": cfg._workspace} if cfg._workspace else {})},
@@ -63,7 +76,7 @@ async def fetch_source(source, cfg):
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        async with asyncio.timeout(20 if source == jooble.SOURCE else 55):
+        async with asyncio.timeout(20 if source in {jooble.SOURCE, tavily.SOURCE} else 55):
             output, _ = await proc.communicate(
                 json.dumps({"source": source, "config": cfg.model_dump(), "offset": cfg._page_offset, "status_ids": cfg._status_ids}).encode()
             )
@@ -107,7 +120,7 @@ def store_job(db, source, fields):
     automated = source not in {"manual", "linkedin-manual", "indeed-manual", "wellfound"}
     observed = datetime.now(UTC).replace(tzinfo=None) if automated else None
     old = db.scalar(select(Job).where(or_(*keys)).order_by(Job.id).limit(1))
-    closed = explicit_closure(fields["description"])
+    closed = source != tavily.SOURCE and explicit_closure(fields["description"])
     if old:
         if fields.get("eligibility_review"):
             # A weaker later query cannot clear previously unresolved criteria.
@@ -153,7 +166,7 @@ def store_job(db, source, fields):
                     old.skills, old.priority = fields["skills"], fields["priority"]
                 elif old.description_is_snippet:
                     old.skills, old.priority = fields["skills"], fields["priority"]
-            elif old.description_source != "owner" and (source != jooble.SOURCE or old.description_is_snippet):
+            elif old.description_source != "owner" and (source not in {jooble.SOURCE, tavily.SOURCE} or old.description_is_snippet):
                 old.skills, old.priority = fields["skills"], fields["priority"]
                 if fields["description"]:
                     old.description = fields["description"]
@@ -207,20 +220,24 @@ def record_batch(db, run, source, cfg, response, skills, found):
         report["deferred_until"] = response["available"]
         report["next_offset"] = previous.get("next_offset", 0) if previous else 0
     elif response.get("run_limit"):
-        report["limit_reason"] = "Jooble request budget for this search reached"
+        report["limit_reason"] = response.get("limit_reason") or "Jooble request budget for this search reached"
     elif "error" in response:
         report["error"] = response["error"]
     else:
-        for reason in ("unavailable_details", "restricted_origin"):
+        for reason in ("unavailable_details", "restricted_origin", "non_listing"):
             if skipped := response.get(reason, 0):
                 report["seen"] += skipped
                 report["filtered"] += skipped
                 report["rejections"][reason] = report["rejections"].get(reason, 0) + skipped
         for row in response["rows"]:
             report["seen"] += 1
+            if source == tavily.SOURCE and explicit_closure(row.get("plain") or ""):
+                report["filtered"] += 1
+                report["rejections"]["closed_excerpt"] = report["rejections"].get("closed_excerpt", 0) + 1
+                continue
             fields = normalize(row, cfg, skills, rejections=report["rejections"])
             if fields is None:
-                if explicit_closure(row.get("plain") or ""):
+                if source != tavily.SOURCE and explicit_closure(row.get("plain") or ""):
                     urls = {canonical_url(url) for key in ("job_url", "job_url_direct")
                             if (url := safe_url(row.get(key)))}
                     filters = [Job.canonical_url.in_(urls), Job.employer_canonical.in_(urls)]
@@ -243,8 +260,9 @@ def record_batch(db, run, source, cfg, response, skills, found):
             if job.id not in found:
                 found.add(job.id)
                 report["distinct"] += 1
-                if source == jooble.SOURCE:
-                    bucket = "review" if job.eligibility_review else "relevant" if job.priority >= 4 else "potential"
+                if source in {jooble.SOURCE, tavily.SOURCE}:
+                    bucket = ("review" if job.eligibility_review or source == tavily.SOURCE and job.priority == 0
+                              else "relevant" if job.priority >= 4 else "potential")
                     report[bucket] = report.get(bucket, 0) + 1
                     if job.description_is_snippet or not job.description:
                         report["incomplete"] = report.get("incomplete", 0) + 1
@@ -316,6 +334,63 @@ class Discovery:
                 "checked": gate.checked if gate else None, "available": gate.available if gate else 0,
                 "budget": jooble.daily_budget(), "used": usage.requests if usage else 0, "resets_at": reset,
             }
+
+    def tavily_status(self, now=None):
+        now = time.time() if now is None else now
+        _, issue = tavily.credential(self.workspace)
+        quota = tavily.limits(self.workspace, now)
+        issue = issue or quota.get("quota_error")
+        with Session(self.engine) as db:
+            gate = db.get(SourceLimit, tavily.SOURCE)
+            return quota | {
+                "configured": issue is None, "allowed": issue is None, "setup": issue,
+                "error": gate.last_error if gate else None, "checked": gate.checked if gate else None,
+                "available": gate.available if gate else 0,
+                "detail": "Basic public search only. Results are unverified excerpts; incomplete leads need review.",
+                "geography": "Global web index; verify job eligibility",
+                "website": "https://app.tavily.com/",
+            }
+
+    async def query_tavily(self, cfg, search_id=None):
+        async with self.transport_lock:
+            now = time.time()
+            _, issue = tavily.credential(self.workspace)
+            if issue:
+                return {"error": issue}
+            with Session(self.engine) as db:
+                gate = db.get(SourceLimit, tavily.SOURCE)
+                if gate and gate.available > now:
+                    return {"run_limit": True, "limit_reason": "Tavily is cooling down; try later."}
+                run = db.get(Search, search_id) if search_id else None
+                run_id = f"{run.id}:{run.started.isoformat()}" if run else None
+            # Atomically reserve before network I/O. Cancelled/timeouts and
+            # tests also consume local credits; backups do not roll this back.
+            if problem := tavily.reserve(self.workspace, now, run_id):
+                return {"run_limit": True, "limit_reason": problem}
+            cfg._workspace = str(self.workspace)
+            try:
+                response = await self.fetch(tavily.SOURCE, cfg)
+            except Exception:
+                response = {"error": "Tavily worker failed. Attempted credit counted."}
+            with Session(self.engine) as db, db.begin():
+                gate = db.get(SourceLimit, tavily.SOURCE)
+                if gate is None:
+                    gate = SourceLimit(source=tavily.SOURCE, available=0)
+                    db.add(gate)
+                gate.checked = time.time()
+                gate.last_error = response.get("error")
+                gate.available = gate.checked + (response.get("cooldown", 60) if gate.last_error else 0)
+                event(db, "Discovery source Tavily " + ("failed" if gate.last_error else "completed"))
+            return response
+
+    async def test_tavily(self):
+        if self.source_mode(tavily.SOURCE) != "active":
+            return {**self.tavily_status(), "ok": False, "error": "Enable Tavily before testing."}
+        if self.transport_lock.locked() or self.task and not self.task.done():
+            return {**self.tavily_status(), "ok": False, "error": "Finish the active search or connection test first."}
+        response = await self.query_tavily(Config(keyword="software engineering", location="Morocco", sources=[tavily.SOURCE]))
+        error = response.get("error") or response.get("limit_reason")
+        return {**self.tavily_status(), "ok": not error, "error": error}
 
     async def query_jooble(self, cfg, search_id=None):
         async with self.transport_lock:
@@ -410,8 +485,12 @@ class Discovery:
                         source, term, location = item
                         mode = modes.get(source, "active")
                         authorization = access(source) if source in CONTROLLED_SOURCES else None
+                        if source == tavily.SOURCE:
+                            authorization = self.tavily_status(now)
                         blocked = authorization and not authorization["allowed"]
                         wrong_market = location_problem(source, location) if not blocked else None
+                        if source == tavily.SOURCE and gates.get(source, 0) > now:
+                            wrong_market = "Tavily is cooling down; try later."
                         if mode == "active" and not blocked and not wrong_market:
                             continue
                         skipped = True
@@ -452,7 +531,7 @@ class Discovery:
                     if unit is not None:
                         source, keyword, place = unit
                         run.current = f"{source} · {keyword} · {place}"
-                        if source != jooble.SOURCE:
+                        if source not in {jooble.SOURCE, tavily.SOURCE}:
                             db.merge(SourceLimit(source=source, available=now + SOURCE_COOLDOWNS.get(source, 60)))
                 if unit is None:
                     await asyncio.sleep(min(delay, 60))
@@ -478,6 +557,8 @@ class Discovery:
                 started = monotonic()
                 if source == jooble.SOURCE:
                     response = await self.query_jooble(provider_query, key)
+                elif source == tavily.SOURCE:
+                    response = await self.query_tavily(provider_query, key)
                 else:
                     try:
                         async with self.transport_lock:

@@ -71,6 +71,7 @@ SOURCES = {
     "remotive": "Remotive · Remote software jobs (24h delayed)",
     "forvismazars": "Forvis Mazars · SmartRecruiters",
     "jooble": "Jooble Morocco · official REST API",
+    "tavily": "Tavily · Web search",
     **{source: entry["label"] for source, entry in CONTROLLED_SOURCES.items()},
 }
 
@@ -443,6 +444,11 @@ def worldwide_eligibility(location, description, remote=False):
             return "restricted"
         for match in REMOTE_RESTRICTION.finditer(line):
             region = match[1].strip()
+            # A generic remote-work label provides no geographic region.
+            # It is unknown, not a country restriction; only the explicit
+            # worldwide opt-in may retain it as an eligibility review lead.
+            if region in REMOTE or re.fullmatch(r"(?:fully remote|remote work|remote position|remote \(work from home\)|not specified|unknown|n/a)", region):
+                continue
             if not UNRESTRICTED.match(region) or re.search(r"\b(?:except|excluding|only in|within|anywhere in)\b", region):
                 return "restricted"
             unrestricted_evidence = True
@@ -517,6 +523,10 @@ def normalize(row, config, skills, *, rejections=None):
     if not location and row.get("is_remote"):
         location = "Remote"
     jooble = bool(row.get("jooble_url"))
+    web = bool(row.get("web_search"))
+    web_review = False
+    if web and row.get("web_geo_conflict"):
+        return reject("location")
     if not title or not url:
         return reject("missing_fields")
     desc = row.get("plain") or ""
@@ -532,7 +542,14 @@ def normalize(row, config, skills, *, rejections=None):
                   and not internship and not apprentice)
     if not {"internship": internship or pfe, "pfe": pfe, "apprenticeship": apprentice,
             "junior_fulltime": junior}[config.kind]:
-        return reject("contract")
+        # A search snippet may omit employment type or seniority. Keep only
+        # plausible unknowns as review leads, not verified contract matches.
+        uncertain_contract = (web and not SENIOR.search(role) and not apprentice
+                              and (not internship or config.kind == "pfe")
+                              and not (FULL_TIME.search(role) and config.kind != "junior_fulltime"))
+        if not uncertain_contract:
+            return reject("contract")
+        web_review = True
     review = {"reasons": [], "worldwide": fold(config.location) in WORLDWIDE,
               "minimum_months": config.minimum_months if not junior else 0,
               "exact_months": config.months if not junior else 0}
@@ -561,9 +578,11 @@ def normalize(row, config, skills, *, rejections=None):
         return reject("contract" if priority == -2 else "irrelevant_role")
     if jooble and priority == 0 and config.days:
         return reject("insufficient_relevance")
-    if config.days and (posted is None and not jooble
+    if config.days and (posted is None and not jooble and not web
                         or posted is not None and posted < datetime.now(UTC).date() - timedelta(days=config.days)):
         return reject("stale" if posted else "unknown_date")
+    if web and not posted:
+        web_review = True
     if config.minimum_months and not junior:
         status = duration_eligibility(corpus, config.minimum_months, row.get("min_months"), row.get("max_months"))
         if status in {"short", "incompatible"}:
@@ -587,6 +606,8 @@ def normalize(row, config, skills, *, rejections=None):
         if t not in {"stage", "stagiaire", "intern", "internship", "de", "en", "and", "et", "in", "pfe", "developer", "developpeur", "developpement", "engineer"}
     ]
     generic = set(tokens) <= {"pfe", "informatique", "software", "engineering"}
+    if web and priority < 2:
+        return reject("insufficient_relevance")
     if jooble and priority == 0 and (not tokens or generic) and not config.days:
         # Generic Jooble PFE results without software evidence are a review case, not a search match.
         return reject("insufficient_relevance")
@@ -598,7 +619,8 @@ def normalize(row, config, skills, *, rejections=None):
 
     terms = technologies(title + "\n" + desc, skills)
     matches = [skill for skill in skills if skill_key(skill) in terms]
-    canon = canonical_url(url)
+    canon = safe_url(row.get("web_canonical")) if web else None
+    canon = canon or canonical_url(url)
     identity = job_identity(title, company, location)
     provenance = {}
     if jooble:
@@ -609,6 +631,11 @@ def normalize(row, config, skills, *, rejections=None):
             "jooble_updated_local": bool(updated and updated.tzinfo is None),
             "description_is_snippet": True,
         }
+    if web:
+        provenance["description_is_snippet"] = True
+        provenance["description_source"] = "tavily"
+        if not company or web_review or review["reasons"]:
+            priority = 0
     if row.get("licensed_jobspy") and not row.get("description_complete"):
         provenance["description_is_snippet"] = True
     if row.get("jobicy_verified"):
@@ -623,7 +650,7 @@ def normalize(row, config, skills, *, rejections=None):
         **provenance,
         eligibility_review=review if review["reasons"] else None,
         title=title,
-        contract_kind="junior_fulltime" if junior else "apprenticeship" if apprentice else "pfe" if pfe else "internship",
+        contract_kind="junior_fulltime" if junior else "apprenticeship" if apprentice else "pfe" if pfe else "internship" if internship or not web else None,
         **({"provider_status": "active", "provider_expires_at": row.get("provider_expires_at")} if row.get("jobicy_verified") else {}),
         company=company,
         original_company=original_company,

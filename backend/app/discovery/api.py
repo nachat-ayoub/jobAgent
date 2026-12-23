@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.agent.models import Control, Policy
-from app.discovery import jooble
+from app.discovery import jooble, tavily
 from app.discovery.jobspy_catalog import CONTROLLED_SOURCES, access
 from app.discovery.duplicates import suggestions
 from app.discovery.enrichment import Enrichment, apply_owner_enrichment
@@ -118,7 +118,8 @@ def source_status(request: Request):
         }
         modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
     result[jooble.SOURCE] = request.app.state.discovery.jooble_status()
-    return {source: {**state, **(access(source) if source in CONTROLLED_SOURCES else {"allowed": True}),
+    result[tavily.SOURCE] = request.app.state.discovery.tavily_status()
+    return {source: {**state, **(access(source) if source in CONTROLLED_SOURCES else {"allowed": state.get("allowed", True)}),
                      "mode": modes.get(source, "disabled" if source in CONTROLLED_SOURCES and not access(source)["configured"] else "active")}
             for source, state in result.items()}
 
@@ -142,6 +143,11 @@ def logs(request: Request, source: str | None = None, limit: int = Query(100, ge
     if source is not None and source not in SOURCES:
         raise HTTPException(404, "Source not available")
     return request.app.state.discovery.logs.recent(limit=limit, source=source)
+
+
+@router.post("/sources/tavily/test")
+async def test_tavily(request: Request):
+    return await request.app.state.discovery.test_tavily()
 
 
 @router.post("/sources/jooble/test")
@@ -298,7 +304,10 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
 
 @router.post("/searches", status_code=202)
 async def start(config: Config, request: Request):
-    if not set(config.sources).intersection(allowed()):
+    eligible = set(config.sources).intersection(allowed())
+    if tavily.SOURCE in eligible and not request.app.state.discovery.tavily_status()["configured"]:
+        eligible.remove(tavily.SOURCE)
+    if not eligible:
         raise HTTPException(422, "No selected source is authorized for automated discovery. Use native alerts or manual import.")
     return enqueue(config, request)
 

@@ -50,7 +50,7 @@ const availabilityLabels = {
 }
 
 function sourceName(source?: string) {
-  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts" }[source] ??
+  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", tavily: "Tavily · Web search", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts" }[source] ??
     source[0].toUpperCase() + source.slice(1)) : "Source unspecified"
 }
 
@@ -165,7 +165,7 @@ export function JobDetails({ id }: { id: string }) {
             {action.isPending ? "Working…" : "Analyze job"}
           </Button>
         } />
-        {job.description_is_snippet && <p className="empty-copy">Jooble supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility.</p>}
+        {job.description_is_snippet && <p className="empty-copy">{job.source === "tavily" ? "Tavily supplied an indexed excerpt; freshness, location and employment details need independent review. Open the original listing." : "The provider supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility."}</p>}
         {analysis ? <>
           <h3 className="match-title">{analysis.score == null ? "Match not scored" : `Match · ${analysis.score}/100`}</h3>
           {analysis.priority_label && <Badge tone={analysis.priority_label === "Strong opportunity" ? "success" :
@@ -328,6 +328,10 @@ function SearchForm({
     mutationFn: () => discover<{ok: boolean; error: string | null}>("/sources/jooble/test", {}),
     onSettled: () => client.invalidateQueries({ queryKey: ["discovery", "sources"] }),
   })
+  const tavilyProbe = useMutation({
+    mutationFn: () => discover<{ok: boolean; error: string | null}>("/sources/tavily/test", {}),
+    onSettled: () => client.invalidateQueries({ queryKey: ["discovery", "sources"] }),
+  })
   const [now, setNow] = useState(Date.now() / 1000)
   useEffect(() => {
     if (!configurationOpen) return
@@ -487,7 +491,7 @@ function SearchForm({
                       (state?.checked ? "Last request succeeded" : state ? "No requests recorded" : "Status unavailable")}
                   </small>
                   {state?.detail && <small>{state.detail}</small>}
-                  {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">Open provider / native alerts ↗</a> · paste a listing in Import a job URL</small>}
+                  {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">{k === "tavily" ? "Get a free Tavily API key ↗" : "Open provider / native alerts ↗"}</a>{k !== "tavily" && " · paste a listing in Import a job URL"}</small>}
                   {state?.checked && <small className="flex flex-wrap items-baseline gap-1">Last checked <SearchHistoryTimestamp started={new Date(state.checked * 1000).toISOString()}/></small>}
                   {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}
                 </div>
@@ -498,7 +502,18 @@ function SearchForm({
                   {probe.data && <small role="status">{probe.data.ok ? "Jooble responded. No listings saved by this test." : probe.data.error}</small>}
                   {probe.error && <Failure error={probe.error} />}
                 </div>}
-                {wait > 0 && selectedSources.includes(k) && <small className="source-extra">Queued until available</small>}
+                {k === "tavily" && <div className="source-extra">
+                  {typeof state?.used === "number" && <small>{state.used}/{state.budget} credits today · Resets at midnight UTC</small>}
+                  {typeof state?.monthly_used === "number" && <small>{state.monthly_used}/{state.monthly_budget} credits this UTC month · {state.run_budget} per search</small>}
+                  <small>One basic request costs one credit. Check your free-tier balance; no paid features.</small>
+                  <small>Unknown publication dates are review leads. Filter for uncertain/incomplete jobs to see them.</small>
+                  <Button type="button" size="sm" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || tavilyProbe.isPending || wait > 0 ||
+                    (state.used ?? 0) >= (state.budget ?? 0) || (state.monthly_used ?? 0) >= (state.monthly_budget ?? 0)}
+                    onClick={() => tavilyProbe.mutate()}>{tavilyProbe.isPending ? "Testing…" : "Test Tavily connection (1 credit)"}</Button>
+                  {tavilyProbe.data && <small role="status">{tavilyProbe.data.ok ? "Tavily responded. No listings saved by this test." : tavilyProbe.data.error}</small>}
+                  {tavilyProbe.error && <Failure error={tavilyProbe.error} />}
+                </div>}
+                {wait > 0 && selectedSources.includes(k) && <small className="source-extra">{k === "tavily" ? "Skipped during cooldown; retry in a later search" : "Queued until available"}</small>}
               </div>
               </Fragment>
             )
@@ -634,6 +649,8 @@ function ManualImport({ expanded = false }: { expanded?: boolean }) {
 
 const rejectionLabels: Record<string, string> = {
   restricted_origin: "restricted original sources",
+  non_listing: "non-listing or duplicate search URLs",
+  closed_excerpt: "closed listing mention",
   insufficient_relevance: "without enough software relevance",
   accepted_limit: "over the accepted-match limit",
   missing_fields: "missing title, employer or valid link",
