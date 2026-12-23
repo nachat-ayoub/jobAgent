@@ -1,4 +1,4 @@
-"""Guild-scoped, owner-only slash commands over Discord's outbound Gateway."""
+"""Direct-message-only, owner-only slash commands over Discord's outbound Gateway."""
 import time
 
 import discord
@@ -18,7 +18,9 @@ COMMANDS = {
 
 def authorized(interaction, cfg):
     return (str(interaction.user.id) == cfg.user_id and not interaction.user.bot
-            and str(interaction.guild_id) == cfg.guild_id)
+            and interaction.guild_id is None and interaction.context.dm_channel
+            and not interaction.context.private_channel
+            and getattr(interaction.channel, "type", None) == discord.ChannelType.private)
 
 
 class Gateway(discord.Client):
@@ -26,12 +28,14 @@ class Gateway(discord.Client):
         # Slash commands are interactions, not message content. No privileged intents.
         super().__init__(intents=discord.Intents.none(), allowed_mentions=discord.AllowedMentions.none())
         self.worker, self.config = worker, cfg
-        self.tree = app_commands.CommandTree(self)
-        self.guild_target = discord.Object(id=int(cfg.guild_id))
+        self.tree = app_commands.CommandTree(
+            self, allowed_contexts=app_commands.AppCommandContext(guild=False, dm_channel=True, private_channel=False),
+            allowed_installs=app_commands.AppInstallationType(guild=True, user=False),
+        )
         self.registered = False
         for name, description in COMMANDS.items():
             self.tree.add_command(app_commands.Command(name=name, description=description,
-                                                       callback=self.handler(name)), guild=self.guild_target)
+                                                       callback=self.handler(name)))
 
     def handler(self, name):
         async def command(interaction: discord.Interaction):
@@ -70,7 +74,7 @@ class Gateway(discord.Client):
             if self.config != self.worker.config():
                 return
             if not self.registered:
-                await self.tree.sync(guild=self.guild_target)
+                await self.tree.sync()
                 self.registered = True
             self.worker.connected, self.worker.checked_owner = True, self.config.owner
             self.worker.error = None

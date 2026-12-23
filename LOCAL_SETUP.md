@@ -189,7 +189,7 @@ Visit **Settings → Google Calendar**, connect your own account, select a calen
 
 4. Enable **Developer Mode** under Discord **User Settings → Advanced**. Copy your user ID and server ID by right-clicking their icons. These are numeric strings, not your display name.
 5. Unlock My profile in JobAgent. In **Settings → Discord bot**, enter the two IDs, save while disabled, then send a test notification. Check your private direct messages (allow DMs from server members). If the test passes, choose categories, enable the bot and save.
-6. In your server, type `/jobs`, `/status`, `/applications`, `/interviews` or `/help`. Replies are private and read-only. Your laptop and running JobAgent service are required. No public server is needed.
+6. Open a direct message with the bot and type `/jobs`, `/status`, `/applications`, `/interviews` or `/help`. Replies are private and read-only. Your laptop and running JobAgent service are required. No public server or interaction endpoint is needed. The private Discord server is only for authorization; you do not need to use its channels.
 
 [Detailed Discord setup](README.md#discord-optional) · [Discord bot documentation](https://docs.discord.com/developers/bots/overview). A previous Telegram token is not reusable. The update leaves old Telegram records intact and retires Telegram delivery.
 

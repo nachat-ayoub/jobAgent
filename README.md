@@ -176,7 +176,7 @@ Open **Settings → Google Calendar**, connect your account and select an owned 
 
    Use your configured private workspace path if different (see [local setup](LOCAL_SETUP.md#discord)).
 4. Unlock **My profile**, open **Settings → Discord bot**, enter your user and server IDs, save with the bot disabled, and select **Send test notification**. Allow direct messages from members of your private server if needed.
-5. Choose notification categories and enable the bot. JobAgent registers guild-scoped slash commands using an outbound connection; no public port is needed.
+5. Choose notification categories and enable the bot. JobAgent registers DM-only slash commands using an outbound connection; no public port is needed.
 
 | Command | Purpose |
 | --- | --- |
@@ -186,7 +186,7 @@ Open **Settings → Google Calendar**, connect your account and select an owned 
 | `/interviews` | Access the interview agenda |
 | `/help` | List bot commands |
 
-Only the configured server owner receives direct messages and private command responses. Dashboard links remain local. [Discord setup and delivery behavior](USER_GUIDE.md#discord-bot-setup). The older Telegram integration is retired; upgrading preserves its historical records but disables sending.
+Only the configured server owner receives direct messages and may invoke commands in their bot DM. Dashboard links remain local. [Discord setup and delivery behavior](USER_GUIDE.md#discord-bot-setup). The older Telegram integration is retired; upgrading preserves its historical records but disables sending.
 
 ## Schedule automatic discovery
 

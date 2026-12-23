@@ -177,22 +177,33 @@ def test_gateway_owner_only_ephemeral_commands(client, configured, monkeypatch):
     monkeypatch.setattr(worker.bot,"verify_owner",AsyncMock())
     async def run():
         gateway=Gateway(worker,cfg)
-        def interaction(user, guild, bot=False):
-            return SimpleNamespace(user=SimpleNamespace(id=int(user),bot=bot),guild_id=int(guild),
+        import discord
+        def interaction(user, guild=None, bot=False, group=False):
+            return SimpleNamespace(user=SimpleNamespace(id=int(user),bot=bot),guild_id=guild,
+                context=SimpleNamespace(dm_channel=guild is None and not group, private_channel=group),
+                channel=SimpleNamespace(type=discord.ChannelType.group if group else discord.ChannelType.private),
                 response=SimpleNamespace(send_message=AsyncMock(),defer=AsyncMock()),
                 followup=SimpleNamespace(send=AsyncMock()))
-        unauthorized=interaction("999999999999999999",GUILD)
+        unauthorized=interaction("999999999999999999")
         await gateway.answer(unauthorized,"jobs")
         unauthorized.response.send_message.assert_awaited_once()
         unauthorized.followup.send.assert_not_awaited()
         wrong_server=interaction(USER,"999999999999999999")
         await gateway.answer(wrong_server,"jobs")
         wrong_server.followup.send.assert_not_awaited()
-        ok=interaction(USER,GUILD)
+        group=interaction(USER,group=True)
+        await gateway.answer(group,"jobs")
+        group.followup.send.assert_not_awaited()
+        server=interaction(USER,GUILD)
+        await gateway.answer(server,"jobs")
+        server.followup.send.assert_not_awaited()
+        ok=interaction(USER)
         await gateway.answer(ok,"status")
         assert "JobAgent is running" in ok.followup.send.call_args.args[0]
         assert ok.followup.send.call_args.kwargs["ephemeral"] is True
-        assert set(command.name for command in gateway.tree.get_commands(guild=gateway.guild_target)) == {"help","jobs","applications","interviews","status"}
+        assert set(command.name for command in gateway.tree.get_commands()) == {"help","jobs","applications","interviews","status"}
+        assert gateway.tree.allowed_contexts.to_array() == [1]
+        assert gateway.tree.allowed_installs.to_array() == [0]
         await gateway.close()
     client.portal.call(run)
 

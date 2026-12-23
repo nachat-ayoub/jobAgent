@@ -101,7 +101,7 @@ export function DiscordSettingsCard() {
   })
   return <Card className="panel profile">
     <h2>Discord bot</h2>
-    <p>Use your own private server. Notifications are sent by direct message, and slash commands respond privately to you.</p>
+    <p>Use your own private server. The server is only for authorization. Notifications and slash commands work in your private Discord direct messages.</p>
     {status.error && <Failure error={status.error} />}
     {status.data && <Preferences status={status.data} />}
   </Card>
