@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-12-23
+
+### Improved
+- Choose any verified installed local Ollama text-generation model. Curated Qwen downloads remain optional; cloud models and known non-text models are excluded.
+- Codex setup always explains supported CLI update eligibility, provides a confirmed isolated install action, and shows copyable Node/npm and service PATH recovery steps.
+- CV Studio guides target choice, generation method, fact review, saved PDF preview and export. Discovery details link directly to a preselected tailored CV.
+- Gmail and Calendar guided setup accepts a local Desktop OAuth JSON, validates and stores it privately without overwriting existing credentials, and keeps Google authorization explicit.
+- Settings and opportunity in-page navigation highlight the current section during scrolling, including mobile and direct fragment links.
+- AI Agent explains blocked actions and recovers invalid task choices; Applications clarifies page-scoped counts and filter recovery.
+
+No new database migration is required. No model, external account or CLI was used during verification.
+
 ## 0.2.2 — 2026-12-23
 
 - Manual discovery now analyzes complete, eligible opportunities automatically using deterministic local matching. A bulk Analyze all pending action covers every saved-results page. Current listings link to their analysis. Scheduled discovery retains its existing separate analysis policy.

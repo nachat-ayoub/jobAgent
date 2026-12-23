@@ -159,25 +159,11 @@ Obtain your own API key under the [official API portal](https://ma.jooble.org/ap
 
 ### Gmail (read-only)
 
-Create a project in Google Cloud, enable Gmail API, configure the OAuth consent screen, add yourself as a test user if applicable, and create an OAuth **Desktop app** client. Download its JSON from Google. Copy the client file privately (replace the path with your own download):
-
-```bash
-install -d -m 700 "$HOME/.local/share/jobagent/private/gmail"
-install -m 600 /path/to/downloaded-client.json "$HOME/.local/share/jobagent/private/gmail/client.json"
-```
-
-Unlock the dashboard, visit **Settings → Gmail**, choose **Connect read access**, and complete Google authorization. JobAgent reads recruitment messages and prepares local drafts; it does not send them for you.
+Unlock My profile and open **Settings → Communications**. Follow the in-page Google Cloud links: create or select a project, enable Gmail API, configure OAuth consent and test users, and create a **Desktop app** OAuth client. Choose the downloaded JSON and click **Save client JSON**. JobAgent validates and saves it privately without connecting your account. Then click **Connect read access** and complete Google authorization. JobAgent reads recruitment messages and prepares local drafts; it does not send them for you. The setup panel has a copyable terminal fallback for advanced installations; existing credentials are not overwritten.
 
 ### Google Calendar
 
-Enable the Google Calendar API in Google Cloud, create a Desktop app OAuth client, and place its downloaded JSON in the separate private calendar directory:
-
-```bash
-install -d -m 700 "$HOME/.local/share/jobagent/private/calendar"
-install -m 600 /path/to/downloaded-calendar-client.json "$HOME/.local/share/jobagent/private/calendar/client.json"
-```
-
-Visit **Settings → Google Calendar**, connect your own account, select a calendar you own and set your timezone. Review and confirm any calendar writes.
+Open **Settings → Calendar** and follow the same guided OAuth setup for the Google Calendar API. Choose its downloaded Desktop app JSON, click **Save client JSON**, then **Connect Calendar**. Select a calendar you own and set your timezone. Review and confirm any calendar writes. Both integrations keep the JSON private and outside the repository.
 
 ### Discord
 
