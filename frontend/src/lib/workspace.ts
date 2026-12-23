@@ -10,10 +10,10 @@ export async function read<T>(path: string): Promise<T> {
   return response.json()
 }
 
-export function useWorkspace() {
+export function useWorkspace(showJournal:boolean) {
   const client = useQueryClient()
   const health = useQuery({queryKey:["health"], queryFn:() => read<Health>("health"), refetchInterval:15000, retry:1})
-  const journal = useQuery({queryKey:["activity","recent"], queryFn:() => read<Entry[]>("activity?limit=4"), refetchInterval:60000})
+  const journal = useQuery({queryKey:["activity","recent"], queryFn:() => read<Entry[]>("activity?limit=4"), refetchInterval:60000, enabled:showJournal})
   const live = useLiveUpdates(client)
   return {health, journal, ...live}
 }

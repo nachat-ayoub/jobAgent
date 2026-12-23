@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useEffect, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
 import { Badge, CompanyMark, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
@@ -28,22 +28,6 @@ function Failure({ error }: { error: Error }) {
         error.message
       )}
     </p>
-  )
-}
-
-export function TrackApplication({ job }: { job: string }) {
-  const navigate = useNavigate()
-  const start = useMutation({
-    mutationFn: () => application<{ id: number }>("", { job_id: Number(job) }),
-    onSuccess: (row) => navigate("/applications/" + row.id),
-  })
-  return (
-    <>
-      <Button disabled={start.isPending} onClick={() => start.mutate()}>
-        Track application
-      </Button>
-      {start.error && <Failure error={start.error} />}
-    </>
   )
 }
 

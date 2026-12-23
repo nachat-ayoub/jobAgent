@@ -11,7 +11,7 @@ import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronLeft, Clock3, Compass, Co
 import { Badge, CompanyMark, DisclosureLabel, EmptyState, SectionHeader, Skeleton } from "@/components/ui/workspace"
 import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
-import { TrackApplication } from "@/pages/Applications"
+import { TrackApplication } from "@/components/TrackApplication"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -301,11 +301,12 @@ function SearchForm({
   const presets = useQuery({
     queryKey: ["discovery", "presets"],
     queryFn: () => discover<Preset[]>("/presets"),
+    enabled: configurationOpen,
   })
   const states = useQuery({
     queryKey: ["discovery", "sources"],
     queryFn: () => discover<Record<string, SourceStatus>>("/sources"),
-    refetchInterval: running ? 2000 : 15000,
+    refetchInterval: running && configurationOpen ? 2000 : 15000,
   })
   const client = useQueryClient()
   const switchElements = useRef(new Map<string, HTMLButtonElement>())
@@ -474,7 +475,7 @@ function SearchForm({
         </div>
         <details className="source-selector" open><summary>Automatic discovery sources · {selectedSources.length} selected</summary><fieldset className="source-grid">
           <legend className="sr-only">Automatic discovery sources</legend>
-          {orderedSourceEntries(settings.sources, selectedSources).map(([k, name], index) => {
+          {configurationOpen && orderedSourceEntries(settings.sources, selectedSources).map(([k, name], index) => {
             const state = states.data?.[k]
             const wait = Math.max(0, Math.ceil((state?.available ?? 0) - now))
             return (
@@ -937,7 +938,7 @@ export function Discovery() {
     queryKey: ["discovery", "runs", 1],
     queryFn: () => discover<Run[]>("/searches?page=1"),
     enabled: !!settings.data,
-    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "running") ? 1200 : 10000),
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "running") ? 1200 : 30000),
   })
   const older = useQuery({
     queryKey: ["discovery", "runs", historyPage],
@@ -1170,53 +1171,5 @@ export function Discovery() {
         </div>
       </Card></div>
     </div>
-  )
-}
-
-export function Agent({ settings = false }: { settings?: boolean } = {}) {
-  const change = useAction()
-  const query = useQuery({
-    queryKey: ["discovery", "agent"],
-    queryFn: () =>
-      discover<{
-        provider: "codex" | "ollama" | "template"
-        model: string
-        effort?: string
-        daily_cap?: number
-        connection: string
-        busy: boolean
-        job: number | null
-        error: string | null
-      }>("/agent"),
-    refetchInterval: settings ? 15000 : 5000,
-    retry: false,
-  })
-  const a = query.data
-  return (
-    <Card className="panel profile">
-      <SectionHeader title="CV generation" description="Only your explicit requests use a model" action={a && <Badge dot tone={a.connection !== "Unavailable" ? "success" : "warning"}>{a.connection}</Badge>} />
-      {query.error ? <Failure error={query.error} /> : a ? (
-        <>
-          {settings && <label>CV provider
-            <NativeSelect value={a.provider} disabled={change.isPending || a.busy}
-              onChange={e => change.mutate({path: "/agent/provider", body: {provider: e.target.value}})}>
-              <NativeSelectOption value="codex">Codex CLI · ChatGPT cloud (recommended)</NativeSelectOption>
-              <NativeSelectOption value="ollama">Ollama · local model</NativeSelectOption>
-              <NativeSelectOption value="template">Template only · no model</NativeSelectOption>
-            </NativeSelect>
-          </label>}
-          {change.error && <Failure error={change.error} />}
-          <p>Selected model · <strong>{a.model}</strong></p>
-          {a.effort && <p>Reasoning · {a.effort} · Standard speed · {a.daily_cap} attempts per UTC day</p>}
-          <p>Activity · {a.job ? "Analyzing opportunity " + a.job : a.busy ? "Processing" : "Idle"}</p>
-          {a.error && <p role="alert">{a.error}</p>}
-          <p>{a.provider === "codex" ? "Remote selection uses ChatGPT allowance. Status checks the CLI login only."
-            : a.provider === "ollama" ? "Uses an installed local model. Manage optional downloads in Settings → Local models."
-            : "Uses local rules and templates without inference."} No automatic provider switching.</p>
-        </>
-      ) : (
-        <p>Checking CV provider…</p>
-      )}
-    </Card>
   )
 }

@@ -1,4 +1,4 @@
-import { formatCalendarDate, formatEventTime } from "@/lib/dates"
+import { calendar, interviewTime, type Details, type Interview } from "@/lib/calendar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -7,17 +7,11 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
-import { profileRequest, ProfileError } from "@/lib/profile"
+import { ProfileError } from "@/lib/profile"
 import { application, type ApplicationRow } from "@/lib/applications"
 
 type Status = { configured: boolean; account: string | null; calendar_id: string | null; timezone: string; pending: boolean; error: string | null }
 type Calendar = { id: string; summary: string }
-type Details = {
-  company: string; position: string; kind: "interview" | "technical_test"; timezone: string
-  start: string; end: string | null; location: string; meeting_url: string; notes: string
-  application_id: number | null; message_id: number | null
-}
-export type Interview = Details & { account?: string; calendar_id?: string; id: number; revision: number; state: string; all_day?: boolean; calendar_change?: string }
 type Invitation = {
   id: number; category: Details["kind"]; subject: string; company: string; position: string
   application_id: number | null; indication: string; warnings: string[]; dates: string[]
@@ -25,13 +19,6 @@ type Invitation = {
 }
 type Edit = { details: Details; row?: Interview; invitation?: Invitation }
 const defaultZone = "Africa/Casablanca"
-
-export async function calendar<T>(path: string, body?: unknown): Promise<T> {
-  const response = await profileRequest("/calendar" + path, body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  })
-  return response.json()
-}
 
 function Failure({ error }: { error: Error }) {
   return <p role="alert">{error instanceof ProfileError && error.status === 401
@@ -94,11 +81,6 @@ export function CalendarSettingsCard() {
     </>}
     {action.error && <Failure error={action.error} />}
   </Card>
-}
-
-export function interviewTime(row: Interview) {
-  if (row.all_day) return formatCalendarDate(row.start.slice(0, 10)) + " · All day"
-  return formatEventTime(row.start) + " · " + row.timezone
 }
 
 function blank(timezone: string): Details {
