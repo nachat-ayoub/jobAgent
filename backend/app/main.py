@@ -42,6 +42,7 @@ from app.documents.api import router as document_router
 from app.applications.api import router as applications_router
 from app.database import Activity, make_engine
 from app.autostart import Autostart, router as autostart_router
+from app.live_events import activity_delta
 
 HOSTS = ["localhost", "127.0.0.1"]
 ORIGINS = [f"http://{host}:{port}" for host in HOSTS for port in (5173, 8000)]
@@ -208,8 +209,14 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             while True:
                 with Session(app.state.engine) as session:
                     latest = session.scalar(select(Activity.id).order_by(Activity.id.desc()).limit(1))
-                if latest != previous:
-                    await socket.send_json({"type": "activity", "latest": latest})
+                    packet = None
+                    if latest != previous:
+                        # A new connection establishes a baseline only: never replay historical notifications.
+                        packet = (activity_delta(session, previous, latest)
+                                  if previous is not None and latest is not None and latest > previous
+                                  else {"type": "activity", "latest": latest})
+                if packet is not None:
+                    await socket.send_json(packet)
                     previous = latest
                 try:
                     await asyncio.wait_for(socket.receive_text(), timeout=10)

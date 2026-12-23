@@ -148,6 +148,8 @@ class Scheduler:
                         break
             if run:
                 run.status = "running"
+                if run.task in {"workflow", "discovery", "analysis"}:
+                    event(db, f"Agent task {run.task} started")
                 return run.id, run.task, policy, run.dry, run.scheduled
 
     def delay(self):
@@ -205,6 +207,12 @@ class Scheduler:
                     run.detail = message
                 if outcome == "failed":
                     event(db, "Agent workflow failed")
+                # Important committed outcomes only; don't log every reminder or mail polling cycle.
+                changed_integration = task in {"gmail", "calendar"} and any(
+                    run.counts.get(field, 0) for field in ("messages", "events", "mail_classified")
+                )
+                if task in {"workflow", "discovery", "analysis"} or outcome == "failed" or changed_integration:
+                    event(db, f"Agent task {task} {'previewed' if dry and outcome == 'completed' else outcome}")
                 if task in INTERVALS and not dry:
                     clock = db.get_one(Clock, task)
                     if outcome == "completed":

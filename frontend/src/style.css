@@ -790,3 +790,15 @@ main a[data-slot=button]:hover {text-decoration:none;}
 .search-field-guide { display:grid; align-content:start; gap:5px; min-width:0; }
 .search-field-guide > label { margin-bottom:0; }
 .search-field-guide > small { font-size:.74rem; line-height:1.4; }
+/* A single global notification stack; separate from page-specific action feedback. */
+.live-notice-stack { position:fixed; z-index:8; top:64px; right:14px; display:grid; gap:8px; width:min(360px,calc(100vw - 28px)); max-height:calc(100dvh - 80px); overflow:auto; padding:2px; pointer-events:none; }
+.live-notice { pointer-events:auto; display:flex; align-items:start; gap:10px; padding:12px; border:1px solid var(--line); border-radius:calc(var(--radius) + 3px); background:var(--card); color:var(--ink); box-shadow:var(--shadow-popover); }
+.live-notice-icon { flex:none; margin-top:2px; color:var(--ui-accent); }
+.live-notice[data-tone=success] .live-notice-icon { color:var(--success); }
+.live-notice[data-tone=warning] .live-notice-icon { color:var(--warning); }
+.live-notice[data-tone=danger] .live-notice-icon { color:var(--destructive); }
+.live-notice-copy { flex:1; min-width:0; overflow-wrap:anywhere; }
+.live-notice-copy strong { display:block; font-size:.84rem; font-weight:650; }
+.live-notice-copy p { margin:3px 0 6px; color:var(--muted-foreground); font-size:.75rem; line-height:1.45; }
+.live-notice-copy a { font-size:.74rem; color:var(--ui-accent); font-weight:600; text-underline-offset:3px; text-decoration:underline; }
+.live-notice button { flex:none; }

@@ -45,3 +45,32 @@ def test_unready_database(workspace):
         with workspace.state.engine.begin() as connection:
             connection.execute(text("DELETE FROM alembic_version"))
         assert client.get("/api/health").status_code == 503
+
+
+def test_live_activity_delta_is_bounded_and_metadata_only(workspace):
+    from datetime import UTC, datetime
+    from sqlalchemy.orm import Session
+    from app.database import Activity
+    from app.live_events import activity_delta, MAX_LIVE_EVENTS
+
+    with TestClient(workspace, base_url="http://localhost") as client:
+        headers = {"origin": "http://localhost:5173"}
+        with client.websocket_connect("ws://localhost/api/events", headers=headers) as socket:
+            assert socket.receive_json() == {"type":"activity", "latest":1}
+            with Session(workspace.state.engine) as db, db.begin():
+                db.add_all([Activity(message=message, created_at=datetime.now(UTC)) for message in (
+                    "Sensitive synthetic content that must never leave the socket",
+                    "Discovery search completed", "Agent task analysis completed", "Discovery source jobicy completed")])
+            socket.send_text("check")
+            delta = socket.receive_json()
+            assert delta == {"type":"activity", "latest":5, "events":[
+                {"id":3,"code":"discovery.completed"},{"id":4,"code":"agent.analysis.completed"}], "truncated":False}
+        with client.websocket_connect("ws://localhost/api/events", headers=headers) as socket:
+            assert socket.receive_json() == {"type":"activity", "latest":5}
+        with Session(workspace.state.engine) as db, db.begin():
+            db.add_all([Activity(message="Discovery search failed",created_at=datetime.now(UTC)) for _ in range(MAX_LIVE_EVENTS+2)])
+        with Session(workspace.state.engine) as db:
+            latest=5+MAX_LIVE_EVENTS+2
+            delta=activity_delta(db,5,latest)
+            assert delta["truncated"] and len(delta["events"]) == MAX_LIVE_EVENTS
+            assert delta["events"][-1] == {"id":latest,"code":"discovery.failed"}

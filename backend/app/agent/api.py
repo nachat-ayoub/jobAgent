@@ -9,6 +9,7 @@ from app.agent.scheduler import allowed, timestamp
 from app.applications.models import Application
 from app.applications.workflow import write
 from app.discovery.models import Job, SavedSearch
+from app.discovery.service import event
 from app.gmail.models import Message
 from app.calendar.models import Interview
 from app.agent.workflow import candidates
@@ -69,6 +70,7 @@ async def settings(policy: Policy, request: Request):
             if policy.intervals[clock.task] != control.policy["intervals"][clock.task]:
                 clock.due = timestamp()+policy.intervals[clock.task]*60
         control.policy = policy.model_dump(mode="json")
+        event(db, "Agent controls updated")
     agent.wake.set()
     return {"saved": True}
 
@@ -99,5 +101,6 @@ async def control(action: Literal["start", "disable", "pause", "resume", "cancel
                 if run.status == "queued":
                     run.status, run.ended = "cancelled", timestamp()
         result = control.state
+        event(db, "Agent controls updated")
     agent.wake.set()
     return {"state": result}
