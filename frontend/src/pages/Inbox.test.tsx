@@ -53,3 +53,28 @@ it("opens the owner-driven import form from a job alert without forwarding mailb
   expect(screen.queryByRole("button", { name: "Prepare reply" })).toBeNull()
   expect(requests.every(url => !url.includes("/discovery"))).toBe(true)
 })
+
+it("previews explicit Wellfound alert facts before saving with one owner click", async () => {
+  const posts: string[] = []
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      posts.push(url)
+      return Response.json({ id: 7, created: true })
+    }
+    if (url.endsWith("/status")) return Response.json({ configured: true, account: "candidate@example.test" })
+    if (url.endsWith("/messages")) return Response.json([{
+      id: 4, subject: "Wellfound matching jobs", sender: "alerts@wellfound.com", received: 100,
+      category: "job_alert", facts: {}, excerpt: "Synthetic listing excerpt", application_id: null,
+      native_listing: { title: "Junior Backend Developer", company: "Example", location: "Morocco", url: "https://wellfound.com/jobs/123-example" },
+    }])
+    return Response.json(url.startsWith("/api/profile/applications") ? { items: [] } : [])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Inbox /></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(await screen.findByRole("button", { name: "Wellfound matching jobs" }))
+  expect(screen.getByText("Morocco · Review the listing details before saving.")).toBeTruthy()
+  expect(posts).toEqual([])
+  expect(screen.getByRole("link", {name: /Open original listing/}).getAttribute("href")).toBe("https://wellfound.com/jobs/123-example")
+  fireEvent.click(screen.getByRole("button", { name: "Save Junior Backend Developer at Example" }))
+  expect((await screen.findByRole("link", { name: "Review saved listing" })).getAttribute("href")).toBe("/jobs/7")
+  expect(posts).toEqual(["/api/profile/gmail/messages/4/import-listing"])
+})
