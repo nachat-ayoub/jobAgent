@@ -1,0 +1,17 @@
+.ollama-model-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px;margin:12px 0; }
+.ollama-model { display:grid;gap:7px;align-content:start;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--background); }
+.ollama-model-title { display:flex;align-items:center;flex-wrap:wrap;gap:7px; }
+.ollama-model-title h3 { font-size:.9rem;font-weight:650;flex:1; }
+.ollama-model p,.ollama-help p,.ollama-installed,.ollama-note { font-size:.8rem;color:var(--muted-foreground);overflow-wrap:anywhere; }
+.ollama-model .ollama-size { color:var(--foreground);font-weight:600; }
+.ollama-model > button { margin-top:4px;max-width:100%; }
+.ollama-help,.ollama-pull { border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:10px 0;display:grid;gap:6px; }
+.ollama-help h3 { font-size:.9rem; }
+.ollama-help code { color:var(--foreground);font-weight:600; }
+.ollama-help a { display:inline-flex;align-items:center;gap:4px;font-size:.8rem; }
+.ollama-pull progress { width:100%; }
+.ollama-setup > p { margin:7px 0; }
+.ollama-setup > button { margin-top:8px; }
+
+.ollama-command { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--background); }
+.ollama-command code { overflow-wrap:anywhere;user-select:all;font-size:.78rem; }

@@ -1211,7 +1211,7 @@ export function Agent({ settings = false }: { settings?: boolean } = {}) {
           <p>Activity · {a.job ? "Analyzing opportunity " + a.job : a.busy ? "Processing" : "Idle"}</p>
           {a.error && <p role="alert">{a.error}</p>}
           <p>{a.provider === "codex" ? "Remote selection uses ChatGPT allowance. Status checks the CLI login only."
-            : a.provider === "ollama" ? "Uses an installed local model. JobAgent never downloads models."
+            : a.provider === "ollama" ? "Uses an installed local model. Manage optional downloads in Settings → Local models."
             : "Uses local rules and templates without inference."} No automatic provider switching.</p>
         </>
       ) : (
