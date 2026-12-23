@@ -57,7 +57,7 @@ git remote -v
 Use your own verified GitHub commit identity if you later develop the code. Copy the private noreply address from GitHub **Settings → Emails**, never your account password or personal access token into the repository.
 
 ```bash
-git config --local user.name nachat-ayoub
+git config --local user.name "YOUR_GIT_AUTHOR_NAME"
 # Replace the placeholder with the GitHub-provided noreply address.
 git config --local user.email 'YOUR_GITHUB_NOREPLY_ADDRESS'
 ```

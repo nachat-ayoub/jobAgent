@@ -1,231 +1,160 @@
-# JobAgent
+<p align="center">
+  <img src="frontend/src/assets/brand/favicon.svg" width="72" height="72" alt="JobAgent mark" />
+</p>
 
-**A local-first internship discovery and career assistant.**
+<h1 align="center">JobAgent</h1>
+<p align="center"><strong>Find the right opportunities. Prepare better applications. Keep your data local.</strong></p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#what-you-can-do">Features</a> ·
+  <a href="#job-sources">Job sources</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-JobAgent helps students and early-career developers find internships, understand how their experience matches a job description, prepare application materials, and stay organized throughout recruitment. Use one dashboard to review opportunities and prepare materials, then submit applications yourself.
+JobAgent is a personal career workspace for students, graduates and early-career developers. Discover internships and junior software jobs, compare them against a verified profile, tailor your CV, prepare application materials and track your recruitment journey in one dashboard.
 
-## Features
+**Local-first by design.** The dashboard, SQLite database, candidate profile and exported documents live on your computer. Discovery and matching are rule-based; you can use the core workflow without an AI subscription, local model or paid API account. Optional integrations connect to external providers only when configured.
 
-| Feature | Description |
+> JobAgent assists you with job searches and preparation. It never submits applications or sends recruitment emails on your behalf. You review the original listing, verify the evidence, and apply yourself.
+
+## What you can do
+
+| Feature | Capability |
 | --- | --- |
-| Internship discovery | Search supported public employer job feeds and the Jooble API using configurable keywords and locations. |
-| Opportunity analysis | Compare qualifications and responsibilities with your verified skills, education, projects and experience. |
-| Candidate profile | Maintain a structured, reviewable profile with French and English wording. |
-| CV Studio | Prepare and export tailored CVs, motivation letters and application email drafts. |
-| Application tracker | Organize applications, statuses and follow-ups. |
-| Gmail integration | Review recruitment-related messages and possible interview information. |
-| Google Calendar | View interviews and prepare calendar events for confirmation. |
-| Discord | Receive private opportunity notifications, reminders and workflow updates. |
-| Scheduled workflows | Run discovery, analysis and synchronization in the background while the local service is running. |
+| **Discover opportunities** | Search configurable keywords, locations and contract types across supported employer feeds and regional or remote sources. Apply focused bilingual quick-start templates, save reusable searches, compare recorded per-source yield and filtering reasons, and manage rate limits. |
+| **Filter with confidence** | Filter by publication age, internship duration, geography, technical relevance and verified match score. Review uncertain eligibility separately; generic remote does not mean worldwide remote. |
+| **Maintain a private profile** | Import a PDF CV, structured JSON profile or public GitHub details. Review proposed facts, individual project contributions, languages and translations before approving them. |
+| **Understand your fit** | Compare job responsibilities, qualifications and eligibility against verified skills, projects, education and experience. Unconfirmed or incomplete listings do not receive a confirmed match score. |
+| **Create application materials** | Generate CVs with a deterministic template, or optionally tailor with local Ollama or signed-in Codex CLI. Preview and export local PDFs; prepare motivation letters and application email drafts. |
+| **Track applications** | Manage statuses, follow-ups, recruiter messages and interviews. Connect Gmail and Calendar optionally and review proposed calendar events before confirmation. |
+| **Stay organized** | Schedule discovery and analysis, inspect query history or rotating logs, and optionally receive authorized private Discord direct messages. Personalize the interface with six light/dark theme palettes. |
+| **Run on your computer** | A single background service serves the dashboard and API. Enable startup at login, inspect resource usage, stop the service or create private backups whenever needed. |
 
-JobAgent keeps the applicant in control. You submit applications and send recruitment emails yourself.
+## Quick start
 
-## Technology stack
+The production service targets Linux with a user-level systemd session. The original implementation was developed for Fedora; the [local setup guide](LOCAL_SETUP.md) includes Ubuntu 24.04 LTS instructions. Other operating systems are not validated.
 
-- **Frontend** — React, TypeScript, Vite
-- **Backend** — Python 3.12, FastAPI
-- **Database** — SQLite with Alembic migrations
-- **Optional CV selection** — signed-in Codex CLI, local Ollama or templates alone, with local PDF rendering
-- **Integrations** — Documented public recruitment APIs, Jooble, Gmail API, Google Calendar API and Discord Bot API
-- **Deployment** — Fedora/Linux user service with systemd
+### 1. Install prerequisites
 
-Matching uses structured candidate evidence and deterministic rules. Only an explicit **Tailor CV with Codex** request sends verified evidence and job text to OpenAI.
+- Git, curl, CA certificates, Bash, systemd user session
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) with Python **3.12**
+- [Node.js 24](https://nodejs.org/en/download) with npm
+- A modern browser, available disk space, `pdftotext` and `prlimit` (Linux packages such as `poppler-utils` and `util-linux`)
 
-## Getting started
-
-For a step-by-step local installation, profile setup and optional account connections, see [LOCAL_SETUP.md](LOCAL_SETUP.md).
-
-### 1. Prerequisites
-
-The production service was developed for Fedora Linux. Other operating systems may require changes to the setup and service scripts.
-
-Install Git, Node.js 24 with npm, uv and a modern web browser.
+Follow the [OS-specific installation steps](LOCAL_SETUP.md#1-check-and-install-prerequisites), then verify:
 
 ```bash
 git --version
-node --version
-npm --version
 uv --version
 uv python install 3.12
+node --version
+npm --version
+systemctl --user show-environment >/dev/null
 ```
 
-### 2. Clone the repository
+### 2. Clone and configure a private workspace
 
 ```bash
 git clone https://github.com/nachat-ayoub/jobAgent.git
 cd jobAgent
+
+umask 077
+install -d -m 700 "$HOME/.local/share/jobagent/private"
+test -f .env || cp .env.example .env
+chmod 600 .env
 ```
 
-If your GitHub SSH access is configured, you can clone with `git@github.com:nachat-ayoub/jobAgent.git`.
+Open the ignored local `.env` in a text editor. For a new workspace, set:
 
-### 3. Set up and start JobAgent
+```bash
+JOBAGENT_DATA_DIR="$HOME/.local/share/jobagent/private"
+```
 
-From the repository root:
+Existing users should keep their existing data-directory setting rather than accidentally creating an empty profile. Do not put private documents, access keys or databases in Git.
+
+### 3. Build and start
 
 ```bash
 ./jobagent setup
 ./jobagent start
 ./jobagent status
+curl -fsS http://127.0.0.1:8000/api/health
 ```
 
-Setup installs locked dependencies, builds the frontend, prepares the local workspace and installs the user service. The production dashboard and API share the same local address. [Open the dashboard at 127.0.0.1:8000](http://127.0.0.1:8000/)
+Open `http://127.0.0.1:8000/` directly in your local browser. Setup installs pinned dependencies, builds the frontend, migrates the private database and installs a user-level service. No Docker container, hosted server or separate Vite development server is needed for production.
 
-### 4. Choose a CV provider
+If the first health check arrives while startup is still completing, wait a few seconds and retry. See [the setup guide](LOCAL_SETUP.md#4-build-start-and-open-the-application) for details.
 
-Open **Settings → CV generation** to choose template only (recommended for routine drafts), local Ollama or opt-in Codex CLI. See [provider setup, privacy, usage limits and local LaTeX](CODEX_CV.md). **Prepare draft** works without any model. **Tailor CV with Codex** uses your ChatGPT allowance to choose verified facts for a saved opportunity. Review the selection and PDF before use.
+### 4. Make it yours
 
-## First-time configuration
+1. Open **My profile**, unlock the local profile with the workspace's `profile.key`, then import or enter your verified professional details. A JSON import provides a copyable profile-generation prompt and a preview before saving.
+2. Open **Internship discovery → Configure search**. Apply a focused bilingual quick-start template or choose your own role keywords, locations, contract type and filters; choose supported sources, then select **Search now**. Review the recorded source performance, filtering reasons and search history before scheduling.
+3. For an opportunity you are considering, open its original employer posting. Use **Analyze job**, inspect the matching evidence and fill eligibility gaps if needed.
+4. Open **CV Studio**. Start with **Template only** and review your PDF. Optionally enable another generation provider in Settings.
+5. Apply manually on the employer's authorized application page and record the result in **Applications**.
 
-### 1. Create your candidate profile
+Once you have verified a manual search, save your search configuration and enable the desired workflows in **AI Agent**. Background tasks require the running service and an awake computer. Closing the dashboard tab does not stop the service.
 
-Open **My profile**. To unlock it, read the access key locally from `data/profile.key` or from the configured workspace directory. Add your own:
+## Job sources
 
-- Contact information and professional summary
-- Education and professional experiences
-- Programming languages, frameworks and technical skills
-- Projects, technologies and your individual contributions
-- Languages, preferences and internship availability
+JobAgent combines bounded permitted interfaces with owner-reviewed links. No source is exhaustive. Provider terms, geography, pagination, quotas, publication dates and availability all affect results.
 
-Review imported facts before approving them. For team projects, identify your personal work and the functionality built by the team. Mark coursework and AI-assisted development accurately. Use **Localization** to review and approve the French and English wording used in application documents. [Guided JSON profile import and source CVs](USER_GUIDE.md#professional-profile) · [Localization review](USER_GUIDE.md#review-proposed-french-and-english-wording)
-
-### 2. Set up internship discovery
-
-Open **Internship discovery → Configure search**. Adapt this example for a software development internship in Morocco.
-
-| Setting | Example |
+| Access | Sources |
 | --- | --- |
-| Keywords, one per line | `Stage PFE informatique`, `Stage développeur backend`, `Software Engineer Intern` |
-| Locations | Morocco |
-| Contract | Internship |
-| Maximum publication age | 30 days |
-| Duration | 0 for any duration |
-| Required skill | Leave empty for broader discovery |
-| Match limit per query and source | 20 |
+| **Public feeds and employer boards** | Selected SmartRecruiters employers, Nuitée via Greenhouse, Scaleway and Theodo Maroc via Lever, Screeningpass, Arbeitnow, Jobicy and Remotive. |
+| **Optional authorized APIs** | Jooble Morocco and Tavily web search. Bring your own permitted credentials; local request budgets and cooldowns apply. Tavily searches the index for direct individual listings, not the pages themselves. |
+| **Permission-gated interfaces** | LinkedIn, Bayt, ZipRecruiter, BDJobs, HelloWork and SEEK adapters require explicit provider authorization appropriate to the interface and intended use. See configuration flags and regional coverage in the guide. |
+| **Manual import and native alerts** | LinkedIn and other boards without authorized access, Indeed, Glassdoor, Google Jobs, Naukri, Wellfound, ReKrute and other regional or employer pages. Wellfound and recognized job-alert workflows can supplement manual review; no direct scraping by default. |
 
-Choose supported sources, then select **Search now** or save the configuration for scheduled searches. A second saved search with `Stage` and `Internship` can help cover employer feeds. Supported feeds include selected SmartRecruiters, Greenhouse and Lever employer boards, Jobicy worldwide remote jobs and the optional attributed Remotive remote software feed. See the [live discovery verification](DISCOVERY_VERIFICATION.md). [Current source coverage](USER_GUIDE.md#internship-discovery)
+Source performance reports compare recorded outcomes (examined, new, existing, filtered, deferred and errors) rather than claiming complete market coverage. The application does not bypass login walls, CAPTCHAs, access restrictions or provider rate limits. A saved listing does not establish that the employer still accepts applications. Explicitly too-short or geographically restricted listings are excluded from stricter searches; opt into incomplete duration or worldwide eligibility leads only if you want a separate **Eligibility review** queue. These provisional listings are not confirmed matches or automatic recommendation notifications.
 
-#### Jooble (optional)
+[Detailed source coverage, access rules and controls](USER_GUIDE.md#internship-discovery) · [Source registry](knowledge/DISCOVERY_SOURCES.md) · [Discovery verification](DISCOVERY_VERIFICATION.md)
 
-Request your own authorized API key. With JobAgent stopped, use `./jobagent jooble-install` to enter the key at the hidden prompt. Then start JobAgent and use **Jooble Morocco — official REST API → Test Jooble connection**.
+## CV providers
 
-Keep Jooble in a separate saved search to manage request consumption. The dashboard shows usage, limits and cooldowns. Searches can resume from their saved positions. [Jooble](https://ma.jooble.org/api/about) · [Jooble setup and request limits](USER_GUIDE.md#jooble-morocco)
+| Provider | Where selection runs | What you need |
+| --- | --- | --- |
+| **Template only** (recommended to start) | Locally, deterministic rules | Nothing extra |
+| **Ollama** | On your device | An optional installed model; smaller Qwen3 models are available for testing on modest hardware |
+| **Codex CLI** | Remote inference via the local signed-in CLI | Compatible CLI and ChatGPT account; calls consume plan usage and may incur eligible paid usage |
 
-#### LinkedIn, Indeed and other sources
+The bundled Engineering Resumes templates render locally with Typst. The optional LaTeX ATS template requires additional TeX packages. Neither an AI-generated CV nor a matching score guarantees ATS success or employer acceptance. Review all claims and documents before submitting.
 
-Configure native job alerts on LinkedIn or Indeed, review the original listing, then use **Import a job URL** or the available manual import form. Respect provider access restrictions and request limits. [Supported access methods](USER_GUIDE.md#other-boards-and-manual-import)
-
-### 3. Analyze an internship
-
-Open an opportunity in **Internship discovery** and select **Analyze job**. The analysis shows responsibilities, required and preferred qualifications, matching skills, transferable experience, relevant projects, evidence gaps and eligibility. It can also suggest CV content, letter talking points and interview preparation.
-
-Treat the score as a comparison with verified evidence. **Insufficient evidence** means more information is needed. **Needs refresh** means the previous analysis should be updated. [How opportunity matching works](USER_GUIDE.md#phase-4-matching)
-
-### 4. Review and apply
-
-1. Check the original listing and confirm it is still open.
-2. Review the recommended evidence and adjust your CV or prepare a draft in **CV Studio**.
-3. Review the claims, document language and contact details.
-4. Export the documents or prepare your own.
-5. Apply manually on the employer’s authorized application page.
-6. Track your progress in **Applications**.
-
-See the [CV Studio](USER_GUIDE.md#phase-5-cv-studio) and [application tracking](USER_GUIDE.md#phase-6-application-tracking) sections of the user guide.
+[Provider setup, privacy and usage limits](CODEX_CV.md) · [CV benchmark on fictional inputs](CV_BENCHMARK.md)
 
 ## Optional integrations
 
-These integrations use your own accounts and credentials. Internship discovery and matching work independently of Gmail, Calendar and Discord.
+Core discovery, matching and template CV preparation do not require these accounts. Configure only what you need, and use your own credentials.
 
-### Gmail
-
-1. In Google Cloud, enable the Gmail API, configure OAuth consent and add your account as a test user if needed.
-2. Create a **Desktop app** OAuth client and download its JSON.
-3. From the repository root, install the credentials into the private workspace. Replace the example filename and use your configured workspace directory if it differs from `data`.
-
-   ```bash
-   install -d -m 700 data/gmail
-   install -m 600 "$HOME/Downloads/YOUR-GMAIL-CLIENT.json" data/gmail/client.json
-   ```
-
-4. Unlock **My profile**, open **Settings → Gmail**, select **Connect read access** and complete authorization.
-5. Open **Inbox** and synchronize.
-
-Review message classifications and consult original messages when confirming interview times or requirements. [Gmail setup and recruiter communication](USER_GUIDE.md#gmail-setup-and-recruiter-communication)
-
-### Google Calendar
-
-In Google Cloud, enable the Google Calendar API and create a **Desktop app** OAuth client. Add your account as a test user if needed. Install the downloaded JSON into the private workspace.
-
-```bash
-install -d -m 700 data/calendar
-install -m 600 "$HOME/Downloads/YOUR-CALENDAR-CLIENT.json" data/calendar/client.json
-```
-
-Open **Settings → Google Calendar**, connect your account and select an owned calendar. Set your timezone and review interview plans under **Interviews**. Confirm events explicitly before publishing. Events created outside JobAgent appear as read-only agenda entries. [Calendar setup and confirmation workflow](USER_GUIDE.md#google-calendar-setup)
+| Integration | Purpose and setup |
+| --- | --- |
+| **Jooble** | Optional regional search API; [install a permitted key privately](LOCAL_SETUP.md#jooble-morocco). |
+| **Tavily** | Optional bounded official web-search API; [install a key and review credit limits](LOCAL_SETUP.md#tavily-web-search-optional). |
+| **Gmail** | Review recruitment messages and possible interviews with read access. [OAuth setup](LOCAL_SETUP.md#gmail-read-only). |
+| **Google Calendar** | Review interviews and confirm changes to your own calendar. [OAuth setup](LOCAL_SETUP.md#google-calendar). |
+| **Discord** | Private messages and read-only bot commands. [Authorization and configuration](#discord-optional). |
 
 ### Discord (optional)
 
-1. Create a private Discord server **you own**, then create an application at the [Discord Developer Portal](https://discord.com/developers/applications). Under **Bot**, generate/reset its bot token.
-2. Under **Installation**, choose Guild Install with the `bot` and `applications.commands` scopes. Invite the bot to your private server; no Administrator permission or privileged intents are required. Leave the Interactions Endpoint URL blank.
-3. Enable Developer Mode in Discord (**User Settings → Advanced**), right-click your own user and server icons and copy the two IDs. Keep the bot token private. Install it on your local machine:
+Create a bot in a private server you **own**, configure the user and server IDs in JobAgent, and keep its token outside Git. Only the validated owner receives direct messages. The bot does not need Administrator permissions or a public interaction endpoint.
 
-   ```bash
-   install -d -m 700 "$HOME/.local/share/jobagent/private/discord"
-   (umask 077; read -rsp "Discord bot token: " token; printf '\n'; printf '%s\n' "$token" > "$HOME/.local/share/jobagent/private/discord/token")
-   chmod 600 "$HOME/.local/share/jobagent/private/discord/token"
-   ```
+Use the setup instructions in [LOCAL_SETUP.md](LOCAL_SETUP.md#discord) or [USER_GUIDE.md](USER_GUIDE.md#discord-bot-setup). After validating a test DM, enable your preferred notification categories and use `/status`, `/jobs`, `/applications`, `/interviews` and `/help` in the bot's private DM. The older Telegram integration is retired; upgrades preserve historical records but stop Telegram delivery.
 
-   Use your configured private workspace path if different (see [local setup](LOCAL_SETUP.md#discord)).
-4. Unlock **My profile**, open **Settings → Discord bot**, enter your user and server IDs, save with the bot disabled, and select **Send test notification**. Allow direct messages from members of your private server if needed.
-5. Choose notification categories and enable the bot. JobAgent registers DM-only slash commands using an outbound connection; no public port is needed.
+## Manage the local service
 
-| Command | Purpose |
-| --- | --- |
-| `/status` | View service status and workload |
-| `/jobs` | Review recent opportunities |
-| `/applications` | Review application progress |
-| `/interviews` | Access the interview agenda |
-| `/help` | List bot commands |
-
-Only the configured server owner receives direct messages and may invoke commands in their bot DM. Dashboard links remain local. [Discord setup and delivery behavior](USER_GUIDE.md#discord-bot-setup). The older Telegram integration is retired; upgrading preserves its historical records but disables sending.
-
-## Schedule automatic discovery
-
-Open **AI Agent** and review **Automation settings**. These settings are a starting point.
-
-| Setting | Value |
-| --- | --- |
-| Execution mode | Assisted |
-| Minimum match score | 50–60 |
-| Maximum publication age | 30 days |
-| Opportunities per analysis run | 10 |
-| Discovery interval | 360 minutes |
-| Opportunity analysis | 60 minutes |
-| Gmail synchronization | 30 minutes, if connected |
-| Calendar synchronization | 60 minutes, if connected |
-| Interview reminders | 30 minutes |
-| Discord notifications | 15 minutes, if connected |
-
-Choose saved searches, set your timezone, save, then select **Start agent**. **Idle** is normal between scheduled tasks. For **Partial** or **Paused** discovery, expand **Search history** to check quota, cooldown or pagination. The computer must be awake and the backend running for scheduled work. [Scheduling and manual tracking](USER_GUIDE.md#autonomous-discovery-and-manual-tracking)
-
-## Service management
-
-Run commands from the repository root with `./jobagent`. The previous `./scripts/jobagent` entry point remains supported.
+Run these commands from the repository root:
 
 | Command | Action |
 | --- | --- |
-| `./jobagent setup` | Install dependencies and configure the service |
-| `./jobagent start` | Start JobAgent |
-| `./jobagent stop` | Stop JobAgent |
-| `./jobagent restart` | Restart JobAgent |
-| `./jobagent status` | Inspect service status |
-| `./jobagent logs` | Inspect service logs |
-| `./jobagent resources` | Inspect resource consumption |
-| `./jobagent enable` | Enable startup for the user’s systemd session |
-| `./jobagent disable` | Disable automatic startup |
+| `./jobagent start` / `stop` / `restart` | Manage the running service |
+| `./jobagent status` | Check current service state |
+| `./jobagent logs` | Inspect local service diagnostics |
+| `./jobagent resources` | Inspect CPU and memory consumption |
+| `./jobagent enable` / `disable` | Manage startup at user login; also available under Settings → Startup |
+| `./jobagent backup create` / `backup list` | Create or list private database snapshots |
 
-### Updating and backups
-
-Stop the service and create a private backup before updating. If your current checkout predates the root launcher, use `./scripts/jobagent` for the commands before pulling the update.
+**Before updating**, stop the service and create a private backup:
 
 ```bash
 ./jobagent stop
@@ -236,53 +165,65 @@ git pull --ff-only
 ./jobagent status
 ```
 
-Use `./jobagent backup list` to list snapshots and `./jobagent backup validate BACKUP_NAME` to verify a snapshot. A restore replaces workspace data. [Backup and restore instructions](USER_GUIDE.md#private-backups-and-restore)
+The legacy `./scripts/jobagent` launcher remains available. If updating from a version that predates the root launcher, use the old path for the first two commands. Read [backup validation and restore](USER_GUIDE.md#private-backups-and-restore) before restoring; a restore replaces data.
 
-### Development
+## Architecture
 
-```bash
-./jobagent stop
-./scripts/dev
+```text
+Local browser / dashboard
+          │
+          ▼
+FastAPI service (loopback)
+   ├── Discovery adapters and scheduler
+   ├── Deterministic eligibility and matching
+   ├── Private profile, applications and SQLite
+   ├── Local document rendering
+   └── Optional provider connections
 ```
 
-Open the address printed by the development server, normally [localhost:5173](http://localhost:5173/). Run `./scripts/check` from the repository root. [Development setup](USER_GUIDE.md#development-startup) · [Architecture](ARCHITECTURE.md)
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn components, Lucide icons |
+| Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic |
+| Data | SQLite, owner-controlled local files |
+| Documents | Local Typst / optional LaTeX, deterministic templates, optional AI selection |
+| Runtime | Linux user-level systemd service |
+
+See [architecture and implementation boundaries](ARCHITECTURE.md).
 
 ## Privacy and security
 
-- Keep the dashboard on loopback and keep the workspace under your control.
-- Keep API keys, OAuth client files, authorization tokens and bot tokens private.
-- Keep candidate profiles, private CVs, databases, recruiter messages, application packages and backups out of Git.
-- Discovery, Google and Discord integrations communicate with their external providers. Check terms and respect request limits.
-- Review AI-assisted suggestions before using them.
+- The service is bound to loopback for single-user operation. Do not expose it to the internet.
+- Profiles, imported CVs, generated materials, logs, databases, backups and keys belong in an owner-only private workspace. Never commit them.
+- Search providers receive configured keywords and locations. Optional account integrations contact their respective services. If you explicitly select Codex, verified evidence and job text may leave the machine for remote inference; Ollama runs locally.
+- Match scores are based on verified evidence, not an employer decision. A job listing or model output cannot authorize an action.
+- Keep AI and integration accounts optional, and check provider time/usage limits before enabling them.
 
-See the [security audit](SECURITY_AUDIT.md) for setup and review details.
+See [security design](SECURITY_AUDIT.md) and [responsible vulnerability reporting](SECURITY.md).
 
-## Limitations
+## Documentation
 
-- Job feeds cover selected employers and platforms. Listings may omit publication dates, complete descriptions or current availability.
-- Cross-source duplicates can require manual review.
-- Matching depends on verified profile details and the original job description.
-- Review all model selections. The profile records qualifications you verify.
-- Google, Discord and Jooble require separate accounts or credentials and may enforce limits.
-- Fedora is the primary tested deployment environment. Background workflows require a running local service.
-
-## Troubleshooting
-
-| Problem | What to check |
+| Document | Start here for |
 | --- | --- |
-| Dashboard cannot connect | Run `./jobagent status` and inspect service logs. |
-| Port 5173 is already in use | Stop the other development server or use the production dashboard on port 8000. |
-| Discovery is partial or paused | Expand **Search history** and check cooldown, pagination and quota information. |
-| No new opportunities | Check provider coverage, dates, keywords, filters and previously stored listings. |
-| Matching evidence is missing | Review your profile and the original description, then rerun analysis. |
-| Gmail or Calendar cannot connect | Check API enablement, Desktop OAuth credentials, consent and test-user settings. |
-| Discord notifications are missing | Check the user/server IDs, private token, server ownership, DM permissions and notification categories. |
-| Codex unavailable | Check [CLI version, dedicated ChatGPT login and usage](CODEX_CV.md). |
+| [Local setup](LOCAL_SETUP.md) | Installation, profile onboarding, search setup and optional accounts |
+| [User guide](USER_GUIDE.md) | Screen-by-screen workflow, scheduling, verification and troubleshooting |
+| [CV provider guide](CODEX_CV.md) | Local and remote generation, privacy and usage |
+| [Architecture](ARCHITECTURE.md) | Components, storage, API and security boundaries |
+| [Discovery verification](DISCOVERY_VERIFICATION.md) | Source checks, constraints and observed coverage |
+| [CV benchmark](CV_BENCHMARK.md) | Comparison methodology and results |
+| [Recruitment evaluation](RECRUITMENT_EVALUATION.md) | Quality checks and acceptance evidence |
+| [Roadmap](ROADMAP.md) · [TODO](TODO.md) | Progress and remaining work |
+| [Contributing](CONTRIBUTING.md) | Development setup, tests, issue guidelines |
+| [Security policy](SECURITY.md) | Private reporting and data-handling guidance |
 
 ## Contributing
 
-Issues and improvements are welcome. Include the operating system, reproduction steps and sanitized error messages. Keep real credentials, profile data and recruitment communications private. The [user guide](USER_GUIDE.md), [roadmap](ROADMAP.md) and [recruitment evaluation](RECRUITMENT_EVALUATION.md) cover the implementation and verification in more detail.
+Feedback, bug reports and improvement proposals are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before preparing a change and use the issue templates for reproducible, sanitized reports. Keep real CVs, contact details, account identifiers, messages and credentials out of issues, screenshots and pull requests.
 
-## License
+## Credits and licensing
 
-See the repository’s license file if one is provided. Public visibility alone does not grant permission to redistribute or modify the software.
+JobAgent builds on the original [kassimiayoub/jobAgent](https://github.com/kassimiayoub/jobAgent) project, with ongoing development in [nachat-ayoub/jobAgent](https://github.com/nachat-ayoub/jobAgent). Third-party component and theme notices are retained in the repository, including the [shadcn](frontend/SHADCN-LICENSE) and [TweakCN](frontend/TWEAKCN-LICENSE) notices.
+
+JobAgent is **source-available for noncommercial use** under the [PolyForm Noncommercial License 1.0.0](LICENSE) (`PolyForm-Noncommercial-1.0.0`). The license permits noncommercial use, changes and redistribution subject to its terms, including preservation of the [required attribution notice](NOTICE). This is not an OSI-approved open-source license.
+
+Commercial use requires separate authorization from all applicable rights holders. Other parties' contributions and third-party dependencies retain the applicable rights and license terms; this repository does not claim exclusive ownership of the original upstream project or those materials. See the full [license text](LICENSE) for the governing terms.

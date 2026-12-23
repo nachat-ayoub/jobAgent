@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest an improvement to JobAgent's local workflow.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the need, not just the implementation. Issues are public: do not include real CVs, account details, private messages, or credentials.
+  - type: textarea
+    id: need
+    attributes:
+      label: Problem or use case
+      description: What would this help you accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behavior
+      description: How should the feature work? Include an example with fictional information.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and constraints
+      description: Consider device resources, accessibility, offline use, provider restrictions, privacy or cost. If suggesting a source, link to its official docs, not to secrets.
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public-report safety
+      options:
+        - label: I have removed credentials and personal information.
+          required: true

@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a reproducible problem with JobAgent.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Issues are public. Use synthetic data and remove all personal details, credentials, job application IDs, recruiter messages, and private file paths from reports and attachments. For vulnerabilities, follow SECURITY.md instead.
+  - type: input
+    id: revision
+    attributes:
+      label: JobAgent revision
+      description: "Output of git rev-parse --short HEAD (or the version you are running)."
+      placeholder: e.g. a1b2c3d
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python and Node versions, and browser if relevant. Do not include your username or hostname.
+      placeholder: Ubuntu 24.04, Python 3.12, Node 24, Firefox
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Describe the exact steps with fictional profile and job data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual behavior
+      description: Include sanitized errors or screenshots if helpful. Never upload a real profile JSON, CV, private database, token, or raw logs.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public-report safety
+      options:
+        - label: I have removed credentials and personal information, and this is not a confidential security report.
+          required: true
