@@ -1,5 +1,5 @@
-import { useEffect } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useLiveUpdates } from "./live-updates"
 
 export type Entry = { id: number, message: string, created_at: string }
 export type Health = { status: "ready", database: "connected", revision: string }
@@ -14,24 +14,6 @@ export function useWorkspace() {
   const client = useQueryClient()
   const health = useQuery({queryKey:["health"], queryFn:() => read<Health>("health"), refetchInterval:15000, retry:1})
   const journal = useQuery({queryKey:["activity","recent"], queryFn:() => read<Entry[]>("activity?limit=4"), refetchInterval:60000})
-  useEffect(() => {
-    let closed = false
-    let timer: ReturnType<typeof setTimeout>
-    let socket: WebSocket
-    function connect() {
-      const protocol = location.protocol === "https:" ? "wss:" : "ws:"
-      socket = new WebSocket(protocol + "//" + location.host + "/api/events")
-      socket.onmessage = (event) => {
-        if (JSON.parse(event.data).type === "activity") {
-          void client.invalidateQueries({queryKey:["activity"]})
-          void client.invalidateQueries({queryKey:["discovery"]})
-          void client.invalidateQueries({queryKey:["health"]})
-        }
-      }
-      socket.onclose = () => { if (!closed) timer = setTimeout(connect, 10000) }
-    }
-    connect()
-    return () => { closed = true; clearTimeout(timer); socket.close() }
-  }, [client])
-  return {health, journal}
+  const live = useLiveUpdates(client)
+  return {health, journal, ...live}
 }

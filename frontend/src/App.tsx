@@ -14,6 +14,7 @@ import { ChevronRight, PanelLeft, Moon, Sun, Laptop, Server, Menu, X, CircleHelp
 import { Card } from "@/components/ui/card"
 import { modules } from "@/lib/modules"
 import { useWorkspace } from "@/lib/workspace"
+import { LiveNotices } from "@/components/LiveNotices"
 import { Dashboard } from "@/pages/Dashboard"
 import { AgentControl } from "@/pages/AgentControl"
 import { Agent, Discovery, JobDetails } from "@/pages/Discovery"
@@ -24,7 +25,7 @@ export default function App() {
   const {pathname, search} = useLocation()
   const page = modules.find(item => item.path === pathname) ?? (/^\/jobs\/[^/]+$/.test(pathname)
     ? {...modules[1], title:"Job details"} : /^\/applications\/\d+$/.test(pathname) ? {...modules[2], title:"Application details"} : undefined)
-  const {health,journal} = useWorkspace()
+  const {health,journal,notices,dismiss} = useWorkspace()
   const [collapsed,setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed")
   useEffect(() => { localStorage.setItem("sidebar", collapsed ? "collapsed" : "expanded") }, [collapsed])
   const [mobile,setMobile] = useState(false)
@@ -75,6 +76,7 @@ export default function App() {
   const status = connected ? "Backend connected" : health.isPending ? "Checking connection" : "Backend unavailable"
   return <div className={'shell '+(collapsed ? 'compact ' : '')+(mobile ? 'open' : '')}>
     <a className="skip" href="#main">Skip navigation</a>
+    <LiveNotices notices={notices} dismiss={dismiss} />
     {mobile && <button className="overlay" tabIndex={-1} aria-label="Close navigation" onClick={() => {setMobile(false); menu.current?.focus()}}/>}
     <aside ref={sidebar} id="workspace-navigation" className="workspace-sidebar">
       <Link to="/" className="brand" aria-label="JobAgent overview" onClick={() => setMobile(false)}>
