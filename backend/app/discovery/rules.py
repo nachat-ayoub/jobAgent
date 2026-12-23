@@ -104,6 +104,7 @@ class Config(BaseModel):
     months: int = Field(0, ge=0, le=36)
     minimum_months: int = Field(0, ge=0, le=36)
     allow_unknown_duration: bool = False
+    allow_unknown_remote: bool = False
     skill: Short = ""
     limit: int = Field(20, ge=1, le=100)
     _page_offset: int = PrivateAttr(default=0)
@@ -259,7 +260,7 @@ CITIES = {
     "France": "paris lyon lille bordeaux toulouse nantes marseille rennes grenoble montpellier nice strasbourg".split(),
 }
 REMOTE = {"remote", "teletravail", "a distance", "full remote", "100% remote"}
-WORLDWIDE = {"worldwide", "anywhere", "worldwide remote", "remote worldwide", "global remote", "work from anywhere"}
+WORLDWIDE = {"worldwide", "everywhere", "anywhere", "worldwide remote", "remote worldwide", "global remote", "work from anywhere"}
 
 
 def destination_list(values):
@@ -418,6 +419,90 @@ def freshness(published):
     return "stale" if days and published < datetime.now(UTC).date() - timedelta(days=days) else "recent"
 
 
+# Examine explicit applicant requirements, not arbitrary company addresses or
+# country mentions. A restriction in the body overrides a broad source header.
+REMOTE_RESTRICTION = re.compile(
+    r"\b(?:must (?:be based|be located|reside|live|be resident|work remotely) (?:in|within|from)|"
+    r"(?:only|exclusively) (?:open to |available to |accepting |hiring )?(?:candidates |applicants )?(?:in|from|within)|"
+    r"(?:open to (?:candidates|applicants)|(?:candidates|applicants) (?:based|located)) (?:in|from|within)|"
+    r"(?:remote|work from anywhere) (?:only )?(?:in|from|within)|"
+    r"(?:hiring|hires remotely|eligible) (?:only )?(?:in|from|within)|"
+    r"(?:location|eligible countries|hiring countries|remote location|remote)\s*:)\s*([^.!;\n]{2,100})"
+)
+UNRESTRICTED = re.compile(r"^(?:(?:the )?world(?:wide)?|everywhere|anywhere|all countries|any country|globally|any location|worldwide remote)\b")
+RESTRICTED_WORLD = re.compile(r"\b(?:not (?:available |open )?worldwide|no international (?:applicants|candidates)|"
+                              r"no applicants (?:outside|from outside)|country restrictions apply)\b")
+
+
+def worldwide_eligibility(location, description, remote=False):
+    actual = fold(location)
+    lines = [fold(line) for line in re.split(r"[\n;]|(?<=[.!?])\s+", description[:30000])]
+    unrestricted_evidence = False
+    for line in lines:
+        if RESTRICTED_WORLD.search(line):
+            return "restricted"
+        for match in REMOTE_RESTRICTION.finditer(line):
+            region = match[1].strip()
+            if not UNRESTRICTED.match(region) or re.search(r"\b(?:except|excluding|only in|within|anywhere in)\b", region):
+                return "restricted"
+            unrestricted_evidence = True
+    if actual in WORLDWIDE:
+        return "confirmed"
+    # A named/geographic source region is not a worldwide job. A generic
+    # remote marker says nothing about eligible countries.
+    if actual and actual not in REMOTE and not re.fullmatch(r"(?:fully remote|remote work|remote position|not specified|unknown|n/a)", actual):
+        return "restricted"
+    if unrestricted_evidence or any(re.search(r"\b(?:work from anywhere|worldwide remote|remote worldwide|remote anywhere|"
+                     r"open to candidates worldwide|no (?:geographical|country|location) restrictions)\b", line)
+           for line in lines):
+        return "confirmed"
+    if actual in REMOTE or remote or any(word("remote", line) for line in lines):
+        return "unknown"
+    return "restricted"
+
+
+def duration_eligibility(corpus, minimum, low=None, high=None, exact=0):
+    from app.matching.rules import DURATION
+    periods = [(int(match[1]), int(match[2] or match[1]))
+               for match in DURATION.finditer(corpus)
+               if not re.match(r"\s*(?:of |d.)?experience\b", corpus[match.end():])]
+    low = low if type(low) is int and low > 0 else None
+    high = high if type(high) is int and high > 0 else None
+    ranges = periods + ([(low or high, high or low)] if low or high else [])
+    if any(end < minimum or exact and not start <= exact <= end for start, end in ranges):
+        return "short" if minimum and any(end < minimum for _, end in ranges) else "incompatible"
+    if not ranges:
+        return "unknown"
+    if any(start > end for start, end in ranges):
+        return "conflict"
+    if len(ranges) > 1 and max(start for start, _ in ranges) > min(end for _, end in ranges):
+        return "conflict"
+    return "confirmed"
+
+
+def recheck_eligibility_review(job):
+    """Only reviewed employer evidence can resolve a saved provisional lead."""
+    review = job.eligibility_review
+    if not review:
+        return
+    reasons = []
+    if review.get("worldwide"):
+        status = worldwide_eligibility(job.location, job.description)
+        if status != "confirmed":
+            reasons.append("remote_restricted" if status == "restricted" else "unknown_remote")
+        elif fold(job.location) not in WORLDWIDE:
+            job.location = "Worldwide remote"
+    minimum, exact = review.get("minimum_months", 0), review.get("exact_months", 0)
+    if minimum or exact:
+        status = duration_eligibility(fold(job.title + " " + job.description), minimum, job.duration_months, job.duration_months, exact)
+        if status != "confirmed":
+            reasons.append("duration_conflict" if status == "conflict" else "unknown_duration" if status == "unknown" else "duration_incompatible")
+    job.eligibility_review = {**review, "reasons": reasons} if reasons else None
+    if job.analysis or job.match_score is not None:
+        job.analysis_stale_reason = "Eligibility evidence changed"
+        job.match_score = None
+
+
 def normalize(row, config, skills, *, rejections=None):
     def reject(reason):
         if rejections is not None:
@@ -448,7 +533,22 @@ def normalize(row, config, skills, *, rejections=None):
     if not {"internship": internship or pfe, "pfe": pfe, "apprenticeship": apprentice,
             "junior_fulltime": junior}[config.kind]:
         return reject("contract")
-    if config.location and not location_matches(config.location, location, bool(row.get("is_remote"))):
+    review = {"reasons": [], "worldwide": fold(config.location) in WORLDWIDE,
+              "minimum_months": config.minimum_months if not junior else 0,
+              "exact_months": config.months if not junior else 0}
+    if fold(config.location) in WORLDWIDE:
+        remote_status = worldwide_eligibility(location, desc, bool(row.get("is_remote")))
+        if remote_status == "restricted":
+            return reject("location")
+        if remote_status == "unknown":
+            if not config.allow_unknown_remote:
+                return reject("unknown_remote")
+            review["reasons"].append("unknown_remote")
+        elif fold(location) not in WORLDWIDE:
+            # Evidence in the body establishes scope; canonical location enables
+            # the existing deterministic location filters without guessing a country.
+            location = "Worldwide remote"
+    elif config.location and not location_matches(config.location, location, bool(row.get("is_remote"))):
         return reject("location" if location else "unknown_location")
     try:
         posted = date.fromisoformat(str(row.get("date_posted"))[:10])
@@ -465,26 +565,22 @@ def normalize(row, config, skills, *, rejections=None):
                         or posted is not None and posted < datetime.now(UTC).date() - timedelta(days=config.days)):
         return reject("stale" if posted else "unknown_date")
     if config.minimum_months and not junior:
-        from app.matching.rules import months
-        period = months(corpus)
-        low = row.get("min_months")
-        high = row.get("max_months")
-        if not isinstance(high, int) or high < 1:
-            high = period[1] if period else low if isinstance(low, int) and low > 0 else None
-        if high is None or high < 1:
+        status = duration_eligibility(corpus, config.minimum_months, row.get("min_months"), row.get("max_months"))
+        if status in {"short", "incompatible"}:
+            return reject("duration")
+        if status != "confirmed":
+            reason = "duration_conflict" if status == "conflict" else "unknown_duration"
             if not config.allow_unknown_duration:
-                return reject("unknown_duration")
-        elif high < config.minimum_months:
-            return reject("duration")
+                return reject(reason)
+            review["reasons"].append(reason)
     if config.months and not junior:
-        if jooble:
-            from app.matching.rules import months
-            period = months(corpus)
-            if period and not period[0] <= config.months <= period[1]:
-                return reject("duration")
-        elif not (row.get("min_months", 0) <= config.months <= row.get("max_months", -1)
-                  or re.search(rf"\b{config.months}\s*(mois|months?)\b", corpus)):
-            return reject("duration")
+        status = duration_eligibility(corpus, 0, row.get("min_months"), row.get("max_months"), exact=config.months)
+        if status != "confirmed":
+            reason = "duration_conflict" if status == "conflict" else "unknown_duration"
+            if status not in {"unknown", "conflict"} or not config.allow_unknown_duration:
+                return reject(reason if status in {"unknown", "conflict"} else "duration")
+            if reason not in review["reasons"]:
+                review["reasons"].append(reason)
     tokens = [
         t
         for t in re.findall(r"[\w+#]+", fold(config.keyword))
@@ -525,6 +621,7 @@ def normalize(row, config, skills, *, rejections=None):
         row = {**row, "provider_expires_at": expiry}
     return dict(
         **provenance,
+        eligibility_review=review if review["reasons"] else None,
         title=title,
         contract_kind="junior_fulltime" if junior else "apprenticeship" if apprentice else "pfe" if pfe else "internship",
         **({"provider_status": "active", "provider_expires_at": row.get("provider_expires_at")} if row.get("jobicy_verified") else {}),

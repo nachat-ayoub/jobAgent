@@ -32,6 +32,7 @@ class Job(Base):
     requisition: Mapped[str | None] = mapped_column(index=True)
     duration_months: Mapped[int | None]
     contract_kind: Mapped[str | None]
+    eligibility_review: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     provider_status: Mapped[str | None]
     provider_expires_at: Mapped[datetime | None]
     discovered_at: Mapped[datetime | None]

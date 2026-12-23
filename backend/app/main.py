@@ -177,7 +177,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             with app.state.engine.connect() as connection:
                 revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
                 connection.execute(select(Activity.id).limit(1))
-                if revision == "0026_discord":
+                if revision == "0027_eligibility_review":
                     return Health(status="ready", database="connected", revision=revision)
         except SQLAlchemyError:
             pass

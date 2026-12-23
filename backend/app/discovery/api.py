@@ -28,6 +28,7 @@ from app.discovery.rules import (
     default_age,
     freshness,
     relevance_priority,
+    recheck_eligibility_review,
     relevance_label,
     preferences,
     safe_url,
@@ -58,7 +59,8 @@ def brief(job):
             "skills",
         )
     } | {
-        "match_score": job.match_score if assessment == "current" else None,
+        "match_score": job.match_score if assessment == "current" and not job.eligibility_review else None,
+        "eligibility_review": job.eligibility_review,
         "analysis_state": assessment,
         "analysis_stale_reason": (job.analysis_stale_reason or "Matching rules changed") if assessment == "stale" else None,
         "employer_url": job.employer_url,
@@ -289,6 +291,7 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
             job.title, job.company, job.location = body.title.strip() or job.title, company or job.company, location or job.location
             job.published = body.published or job.published
             job.priority = relevance_priority(job.title, job.description, junior_fulltime=job.contract_kind == "junior_fulltime")
+            recheck_eligibility_review(job)
             event(db, "Incomplete job listing supplemented")
         return {"id": job.id, "created": created}
 
@@ -431,12 +434,12 @@ def stats(request: Request):
                 available, *strong_assessment(policy.minimum_score), *([recent] if age else []),
             )),
             "review": db.scalar(select(func.count(Job.id)).where(available, Job.priority >= 0, or_(
-                Job.priority == 0, ~Job.has_description, Job.description_is_snippet, or_(func.coalesce(Job.analysis_version, "") != VERSION, Job.analysis_stale_reason.is_not(None)),
+                Job.eligibility_review.is_not(None), Job.priority == 0, ~Job.has_description, Job.description_is_snippet, or_(func.coalesce(Job.analysis_version, "") != VERSION, Job.analysis_stale_reason.is_not(None)),
                 Job.match_score.is_(None), func.json_array_length(Job.analysis["unresolved_requirements"]) > 0,
                 func.json_array_length(Job.analysis["required_competency_gaps"]) > 0,
             ))),
             "relevant": db.scalar(
-                select(func.count(Job.id)).where(available, Job.priority > 0, *([or_(recent, Job.published.is_(None) & (Job.source == jooble.SOURCE))] if age else []))
+                select(func.count(Job.id)).where(available, Job.eligibility_review.is_(None), Job.priority > 0, *([or_(recent, Job.published.is_(None) & (Job.source == jooble.SOURCE))] if age else []))
             ),
             "irrelevant": db.scalar(select(func.count(Job.id)).where(Job.priority < 0)),
             "unanalyzed": db.scalar(select(func.count(Job.id)).where(or_(func.coalesce(Job.analysis_version, "") != VERSION, Job.analysis_stale_reason.is_not(None)))),
@@ -460,7 +463,7 @@ def jobs(
     q: str = Query("", max_length=150),
     location: str = Query("", max_length=150),
     state: Literal["all", "discovered", "shortlisted", "dismissed"] = "all",
-    relevance: Literal["all", "useful", "relevant", "potential", "transition", "irrelevant", "uncertain", "not_internship"] = "all",
+    relevance: Literal["all", "useful", "relevant", "potential", "transition", "irrelevant", "uncertain", "not_internship", "eligibility_review"] = "all",
     source: str = Query("", max_length=50),
     date_status: Literal["all", "recent", "unknown", "stale"] = "all",
     completeness: Literal["all", "full", "incomplete"] = "all",
@@ -486,12 +489,15 @@ def jobs(
         stmt = stmt.where(Job.state == state)
     if relevance != "all":
         stmt = stmt.where({
-            "useful": and_(Job.priority >= 2, *active_opportunities()) if state in {"all", "discovered"} else Job.priority > 0,
+            "useful": and_(Job.priority >= 2, *active_opportunities()) if state in {"all", "discovered"} else and_(Job.eligibility_review.is_(None), Job.priority > 0),
             "relevant": Job.priority >= 4, "potential": Job.priority.between(2, 3), "transition": Job.priority == 1,
             "irrelevant": Job.priority == -1, "not_internship": Job.priority == -2, "uncertain": Job.priority == 0,
+            "eligibility_review": Job.eligibility_review.is_not(None),
         }[relevance])
+        if relevance in {"relevant", "potential", "transition"}:
+            stmt = stmt.where(Job.eligibility_review.is_(None))
     if min_match:
-        stmt = stmt.where(Job.analysis_version == VERSION, Job.analysis_stale_reason.is_(None), Job.match_score >= min_match)
+        stmt = stmt.where(Job.eligibility_review.is_(None), Job.analysis_version == VERSION, Job.analysis_stale_reason.is_(None), Job.match_score >= min_match)
     if max_age:
         now = datetime.now(UTC)
         stmt = stmt.where(Job.published >= now.date() - timedelta(days=max_age), ~Job.unavailable,

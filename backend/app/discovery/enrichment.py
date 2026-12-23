@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from app.discovery.availability import explicit_closure, record_evidence
 from app.discovery.duplicates import canonical_employer
-from app.discovery.rules import relevance_priority, safe_url
+from app.discovery.rules import recheck_eligibility_review, relevance_priority, safe_url
 
 PRIVATE_SUFFIXES = {"localhost", "local", "internal", "home", "lan", "test", "invalid", "example", "onion"}
 REQUISITION = re.compile(r"[A-Z0-9][A-Z0-9_-]{1,39}", re.I)
@@ -93,4 +93,5 @@ def apply_owner_enrichment(job, data):
         if explicit_closure(description):
             record_evidence(job, closed=True, source="owner")
     job.priority = relevance_priority(job.title, job.description, junior_fulltime=job.contract_kind == "junior_fulltime")
+    recheck_eligibility_review(job)
     job.enriched_at = datetime.now(UTC).replace(tzinfo=None)
