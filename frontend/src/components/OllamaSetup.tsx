@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowUpRight, Download, Cpu, Copy } from "lucide-react"
 import { Link } from "react-router-dom"
@@ -32,9 +32,14 @@ function formatDuration(seconds: number) {
 export function OllamaSetup() {
   const client = useQueryClient()
   const [notice, setNotice] = useState("")
+  const refreshRequested = useRef(false)
   const query = useQuery({
     queryKey: key, retry: false, gcTime: 0,
-    queryFn: async (): Promise<Status> => (await profileRequest("/settings/ollama")).json(),
+    queryFn: async (): Promise<Status> => {
+      const refresh = refreshRequested.current
+      refreshRequested.current = false
+      return (await profileRequest("/settings/ollama" + (refresh ? "?refresh=true" : ""))).json()
+    },
     refetchInterval: ({ state }) => state.data?.pull?.state === "downloading" ? 1500 : false,
   })
   const change = useMutation({
@@ -131,6 +136,6 @@ export function OllamaSetup() {
     </>}
     {change.error && <p role="alert">{change.error.message}</p>}
     {notice && <p role="status">{notice}</p>}
-    <Button variant="outline" size="sm" disabled={query.isFetching || change.isPending} onClick={() => { setNotice(""); change.reset(); void query.refetch() }}>Refresh Ollama status</Button>
+    <Button variant="outline" size="sm" disabled={query.isFetching || change.isPending} onClick={() => { setNotice(""); change.reset(); refreshRequested.current = true; void query.refetch() }}>Refresh Ollama status</Button>
   </Card>
 }

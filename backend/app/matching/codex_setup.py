@@ -50,14 +50,36 @@ async def local_version(binary, pattern):
         return None
 
 
-async def node_tools():
-    node = shutil.which("node")
-    npm = shutil.which("npm")
-    node_version, npm_version = await asyncio.gather(
-        local_version(node, r"v(\d{1,4}\.\d{1,4}\.\d{1,4})"),
-        local_version(npm, r"(\d{1,4}\.\d{1,4}\.\d{1,4})"),
-    )
-    return node_version, npm_version, npm
+def tool_signature(path):
+    if not path:
+        return None
+    try:
+        info = Path(path).stat()
+        return path, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    except OSError:
+        return path, None
+
+
+class NodeTools:
+    """Short-lived display cache; actual installer obtains a fresh snapshot."""
+    def __init__(self):
+        self.key = None
+        self.result = None
+        self.until = 0.0
+
+    async def inspect(self, *, fresh=False):
+        node, npm = shutil.which("node"), shutil.which("npm")
+        key = (tool_signature(node), tool_signature(npm))
+        if not fresh and self.key == key and self.result is not None and time.monotonic() < self.until:
+            return self.result
+        node_version, npm_version = await asyncio.gather(
+            local_version(node, r"v(\d{1,4}\.\d{1,4}\.\d{1,4})"),
+            local_version(npm, r"(\d{1,4}\.\d{1,4}\.\d{1,4})"),
+        )
+        self.key = key
+        self.result = node_version, npm_version, npm
+        self.until = time.monotonic() + (60 if node_version and npm_version else 5)
+        return self.result
 
 
 def supported_node(version):
@@ -82,7 +104,7 @@ def login_command(provider):
     )
 
 
-async def inspect_provider(provider):
+async def inspect_provider(provider, tools, *, refresh=False):
     provider.refresh_binary()
     version = await local_version(provider.binary, r"codex-cli (\d{1,4}\.\d{1,4}\.\d{1,4})")
     if not provider.binary:
@@ -102,10 +124,11 @@ async def inspect_provider(provider):
         except (OSError, TimeoutError, Unavailable):
             connection = "login_required"
     # An interactive terminal login should be visible immediately to the CV badge.
-    provider.checked = 0
+    if refresh or connection != "ready" or not provider.ready:
+        provider.checked = 0
     if connection != "ready":
         provider.ready = False
-    node, npm, _ = await node_tools()
+    node, npm, _ = tools
     managed_exists = provider.managed_prefix.exists() or provider.managed_prefix.is_symlink()
     return {
         "connection": connection, "installed_version": version, "supported_version": VERSION,
@@ -186,6 +209,7 @@ async def install_npm(npm, stage):
 class CodexSetup:
     def __init__(self):
         self.task = None
+        self.tools = NodeTools()
         self.stage = None
         self.started = None
         self.finished = None
@@ -204,10 +228,11 @@ class CodexSetup:
         try:
             async with cv_lock, provider.lock:
                 self.stage = "Checking local prerequisites"
-                snapshot = await inspect_provider(provider)
+                tools = await self.tools.inspect(fresh=True)
+                snapshot = await inspect_provider(provider, tools, refresh=True)
                 if not snapshot["can_install"]:
                     raise SetupError("The supported install is not available for the current setup. Refresh the status.")
-                _, _, npm = await node_tools()
+                _, _, npm = tools
                 if not npm:
                     raise SetupError("npm is not available to the JobAgent service.")
                 prepare_root(provider.install_root)
@@ -268,14 +293,15 @@ class ConfirmInstall(BaseModel):
 
 
 @router.get("/setup")
-async def setup_status(request: Request):
+async def setup_status(request: Request, refresh: bool = False):
     state = request.app.state
     operation = state.codex_setup
     provider = state.provider
     if operation.running or provider.lock.locked() or state.cv_lock.locked():
         return {"connection": "busy", "supported_version": VERSION, "can_install": False, **operation.progress()}
     async with provider.lock:
-        snapshot = await inspect_provider(provider)
+        tools = await operation.tools.inspect(fresh=refresh)
+        snapshot = await inspect_provider(provider, tools, refresh=refresh)
     return snapshot | operation.progress()
 
 
