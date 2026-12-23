@@ -20,6 +20,8 @@ from app.discovery.rules import fold, safe_url
 from app.gmail.models import Message
 from app.gmail.classify import broadcast_category, has_interview_intent
 
+from app.gmail.client_setup import upload_client
+
 router = APIRouter(prefix="/api/profile/calendar", tags=["Calendar"])
 DEFAULT_ZONE = "Africa/Casablanca"
 ACTIVE = ("draft", "synced", "pending", "external")
@@ -155,9 +157,14 @@ def status(request: Request):
         raise HTTPException(503, "Check permissions on the local Calendar files.") from None
     with Session(state.engine) as db:
         timezone, selected = config(db, result["account"])
-    return {k: result[k] for k in ("configured", "account", "pending", "error")} | {
+    return {k: result[k] for k in ("configured", "account", "pending", "error", "client_present", "client_path", "client_install_command") if k in result} | {
         "timezone": timezone, "calendar_id": selected,
     }
+
+
+@router.post("/client")
+async def install_client(request: Request):
+    return await upload_client(request, request.app.state.calendar)
 
 
 @router.post("/connect")

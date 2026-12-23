@@ -25,6 +25,8 @@ from app.profile.store import verified_entries
 from app.gmail.classify import BROADCAST, CATEGORIES, broadcast_category, inspect_message, provider_domain, reply_draft
 from app.gmail.models import Mailbox, Message, Outgoing, OutgoingVersion
 
+from app.gmail.client_setup import upload_client
+
 router = APIRouter(prefix="/api/profile/gmail", tags=["Gmail"])
 
 
@@ -65,6 +67,11 @@ def status(request: Request):
             "sync_error": box.error if box else None,
             "more": bool(box and (box.cursor.get("page") or box.cursor.get("offset"))),
         }
+
+
+@router.post("/client")
+async def install_client(request: Request):
+    return await upload_client(request, request.app.state.gmail)
 
 
 @router.post("/connect")

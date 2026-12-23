@@ -1,3 +1,4 @@
+import { GoogleClientSetup, type GoogleClientInfo } from "@/components/GoogleClientSetup"
 import { calendar, interviewTime, type Details, type Interview } from "@/lib/calendar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,7 +11,7 @@ import { Card } from "@/components/ui/card"
 import { ProfileError } from "@/lib/profile"
 import { application, type ApplicationRow } from "@/lib/applications"
 
-type Status = { configured: boolean; account: string | null; calendar_id: string | null; timezone: string; pending: boolean; error: string | null }
+type Status = GoogleClientInfo & { configured: boolean; account: string | null; calendar_id: string | null; timezone: string; pending: boolean; error: string | null }
 type Calendar = { id: string; summary: string }
 type Invitation = {
   id: number; category: Details["kind"]; subject: string; company: string; position: string
@@ -70,11 +71,13 @@ export function CalendarSettingsCard() {
     {status.error && <Failure error={status.error} />}
     {info && <>
       <p>{info.account || "Disconnected"}</p>
-      {!info.configured && <p>Place the Desktop OAuth client JSON in the private workspace file <code>calendar/client.json</code> with permissions 0600.</p>}
+      {!info.configured && <GoogleClientSetup service="calendar" status={info} refresh={() => status.refetch()}/>}
+      {info.configured && !info.account && !info.pending && <p role="status">Client JSON is ready. Connect Calendar to grant permission, then select an owned calendar.</p>}
+      {info.pending && !action.data?.url && <p>Authorization is pending. If you closed the consent tab, disconnect locally and reconnect.</p>}
       {info.pending && action.data?.url && <a href={action.data.url} target="_blank" rel="noreferrer">Continue to Google authorization ↗</a>}
       <div className="profile-actions">
-        <Button disabled={!info.configured || action.isPending} onClick={() => action.mutate("/connect")}>Connect Calendar</Button>
-        <Button disabled={!(info.account || info.pending) || action.isPending} onClick={() => action.mutate("/disconnect")}>Disconnect Calendar locally</Button>
+        {info.configured && <Button disabled={info.pending || action.isPending} onClick={() => action.mutate("/connect")}>Connect Calendar</Button>}
+        {(info.account || info.pending) && <Button disabled={action.isPending} onClick={() => {if (window.confirm("Disconnect Calendar on this computer?")) action.mutate("/disconnect")}}>{info.pending && !info.account ? "Cancel connection" : "Disconnect Calendar locally"}</Button>}
       </div>
       {info.error && <p role="alert">{info.error}</p>}
       <Selection key={info.account || "local"} status={info} />

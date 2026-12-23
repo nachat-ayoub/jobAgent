@@ -241,14 +241,8 @@ Applications use manual handoff. Overview totals count confirmed submissions and
 ## Gmail setup and recruiter communication
 
 1. In a Google Cloud project, enable the Gmail API. Configure Google Auth Platform branding, audience and data access. For a personal external app in testing, add your Gmail address as a test user. Create an OAuth client with application type **Desktop app** and download its JSON. [Google desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app)
-2. From the project root, install the file in the private workspace. Substitute the actual download path and use your configured data directory if different.
-
-   ```sh
-   install -d -m 700 data/gmail
-   install -m 600 ~/Downloads/YOUR-DESKTOP-CLIENT.json data/gmail/client.json
-   ```
-
-3. Start JobAgent, unlock **My profile**, then open **Settings**. Select **Connect read access**, follow **Continue to Google authorization** and return to JobAgent. The callback uses a temporary loopback port on the same computer. Reading requests `gmail.readonly`.
+2. Start JobAgent, unlock **My profile**, then open **Settings → Gmail connection**. Follow the built-in setup guide and select the downloaded Desktop OAuth JSON. **Save client JSON** validates and saves only the client locally, in the actual private workspace at owner-only mode 0600, without connecting the account. Existing client and authorization files are never overwritten. The optional terminal instructions show your exact destination and a copyable install command.
+3. Select **Connect read access**, follow **Continue to Google authorization** and return to JobAgent. The callback uses a temporary loopback port on the same computer. Reading requests `gmail.readonly`.
 4. Open **Inbox → Synchronize now**. Continue while more pages remain. The initial scan covers inbox mail from the last 30 days. Later synchronizations use Gmail history. If Google expires a checkpoint, sync again for a fresh scan. Review the proposed classification and application link. Choosing **unrelated** discards the stored message text. Use the linked application to confirm a status change.
 5. Select **Prepare reply** or choose an existing application and **Prepare email**. Review the recipients, subject, body and selected document versions, save the preview, copy the subject and message, and download the selected attachments. Send from your own mail client. Use the application tracker to record submission. If delivery is uncertain, inspect Gmail Sent before taking further action.
 
@@ -256,14 +250,9 @@ Applications use manual handoff. Overview totals count confirmed submissions and
 
 ## Google Calendar setup
 
-Enable the Google Calendar API in Google Cloud and create a Desktop OAuth client. For an app in testing, add your account as a test user. Save the client JSON as `calendar/client.json` inside the private workspace with mode 0600.
+Enable the Google Calendar API in Google Cloud and create a Desktop OAuth client. For an app in testing, add your account as a test user. Unlock JobAgent and open **Settings → Google Calendar**, then follow the setup guide and select **Save client JSON** to save the downloaded file in the private workspace. This does not start authorization or overwrite an existing client. The terminal fallback displays your actual local path.
 
-```sh
-install -d -m 700 data/calendar
-install -m 600 ~/Downloads/YOUR-DESKTOP-CLIENT.json data/calendar/client.json
-```
-
-Unlock JobAgent and open **Settings → Google Calendar**. Connect, finish the consent flow in the browser and select an owned calendar. Calendar authorization is stored separately from Gmail. It requests read access to the calendar list and event access on owned calendars. The default timezone is Africa/Casablanca and can be changed in Settings. [Google Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)
+Click **Connect Calendar**, finish the consent flow in the browser and select an owned calendar. Calendar authorization is stored separately from Gmail. It requests read access to the calendar list and event access on owned calendars. The default timezone is Africa/Casablanca and can be changed in Settings. [Google Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)
 
 In **Interviews**, create a local plan manually or use recruiter message evidence. **Extract more from Gmail** uses your existing Gmail read access and reads bounded message content on demand. Review the proposed dates and timezone before saving. **Confirm Calendar event** publishes the exact plan revision and checks conflicts on the selected calendar. Editing a local plan stages the change for a new confirmation. Only events created by JobAgent can be changed or cancelled from the dashboard. Other interview events are read-only agenda entries. JobAgent sends no attendee invitations and keeps preparation notes local.
 
