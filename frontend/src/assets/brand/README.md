@@ -9,8 +9,9 @@ external assets.
   compact navigation and icon sizes.
 - `wordmark-light.svg` / `wordmark-dark.svg`: complete JobAgent lockup for the
   expanded sidebar and other horizontal contexts. Keep its aspect ratio (178:40).
-- `favicon.svg`: self-contained square mark adapting to the user's browser color
-  scheme. The application lockup separately follows the dashboard theme.
+- `favicon.svg`: fixed graphite, cream and warm silver mark with a contrasting
+  outline. It stays the same in all app and browser themes; the application
+  lockup separately follows the dashboard theme.
 - Light mode uses Catppuccin Latte mauve and blue; dark mode uses Catppuccin
   Mocha mauve and blue. The light outlined wordmark uses a deeper mauve for
   legibility over the sidebar.
@@ -20,4 +21,4 @@ The five SVGs and inline React paths share geometry in `scripts/brand-assets.py`
 `python3 scripts/brand-assets.py --check` to verify they are current.
 
 All artwork is vector only. Keep clear space around the mark, avoid stretching,
-and do not place it inside an additional colored tile.
+and do not place the in-app mark inside an additional colored tile.
