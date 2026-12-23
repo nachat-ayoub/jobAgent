@@ -6,6 +6,7 @@ import { Agent, Discovery, JobDetails } from "./Discovery"
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 it("submits the edited query with profile defaults and lists persisted jobs", async () => {
@@ -116,11 +117,15 @@ it("loads saved locations, queues a cooling source and saves an external link lo
   expect((screen.getByLabelText(/Locations · one per line/) as HTMLTextAreaElement).value).toBe(
     "Morocco\nRemote",
   )
-  expect((screen.getByRole("checkbox", { name: /Nuitée/ }) as HTMLInputElement).disabled).toBe(true)
-  fireEvent.click(screen.getByRole("button", { name: /Queue Nuitée/ }))
+  const coolingToggle = screen.getByRole("switch", { name: "Nuitée enabled" })
+  await waitFor(() => expect((coolingToggle as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(coolingToggle)
+  await waitFor(() => expect(coolingToggle.getAttribute("aria-checked")).toBe("true"))
+  await waitFor(() => expect((screen.getByRole("button", {name:"Search now"}) as HTMLButtonElement).disabled).toBe(false))
+  expect(await screen.findByText("Queued until available")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Search now" }))
   await waitFor(() =>
-    expect(posts[0][1]).toMatchObject({
+    expect(posts.find(([url]) => url.endsWith("/searches"))?.[1]).toMatchObject({
       keywords: ["stage", "intern"],
       locations: ["Morocco", "Remote"],
       sources: ["alten", "nuitee"],
@@ -132,7 +137,7 @@ it("loads saved locations, queues a cooling source and saves an external link lo
   expect((await screen.findByRole("link", { name: "View opportunity" })).getAttribute("href")).toBe(
     "/jobs/11",
   )
-  expect(posts[1]).toEqual([
+  expect(posts.find(([url]) => url.endsWith("/jobs/manual"))).toEqual([
     "/api/profile/discovery/jobs/manual",
     expect.objectContaining({ url: "https://example.org/role" }),
   ])
@@ -225,11 +230,12 @@ it("persists a source mode and displays bounded discovery logs", async () => {
     return Response.json([])
   })
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
-  const select = await screen.findByLabelText("ALTEN status")
-  await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false))
-  fireEvent.change(select, { target: { value: "paused" } })
-  await waitFor(() => expect((select as HTMLSelectElement).value).toBe("paused"))
-  expect(mode).toBe("paused")
+  fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
+  const toggle = await screen.findByRole("switch", {name:"ALTEN enabled"})
+  await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(toggle)
+  await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"))
+  expect(mode).toBe("disabled")
   fireEvent.click(screen.getByRole("button", { name: "View logs" }))
   expect(await screen.findByText(/Storage cap: 50 MB/)).toBeTruthy()
   expect(await screen.findByText(/rate limit · 0 rows/)).toBeTruthy()
@@ -260,14 +266,14 @@ it("keeps source selection, modes, and Jooble details independently accessible",
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(await screen.findByRole("button", {name: "Configure search"}))
   expect(await screen.findByText("2/25 requests used · Resets at midnight UTC")).toBeDefined()
-  expect((screen.getByRole("checkbox", {name: "Jooble Morocco"}) as HTMLInputElement).checked).toBe(true)
+  expect(screen.getByRole("switch", {name:"Jooble Morocco enabled"}).getAttribute("aria-checked")).toBe("true")
   expect(screen.getByText(/lengthy diagnostic message/)).toBeDefined()
   fireEvent.click(screen.getByRole("button", {name: "Test Jooble connection"}))
   expect(await screen.findByText("Jooble responded. No listings saved by this test.")).toBeDefined()
-  fireEvent.change(screen.getByRole("combobox", {name: "Jooble Morocco status"}), {target: {value: "paused"}})
-  await waitFor(() => expect(posts.some(([url, body]) => url.endsWith("/jooble/mode") && (body as {mode: string}).mode === "paused")).toBe(true))
+  fireEvent.click(screen.getByRole("switch", {name: "Jooble Morocco enabled"}))
+  await waitFor(() => expect(posts.some(([url, body]) => url.endsWith("/jooble/mode") && (body as {mode: string}).mode === "disabled")).toBe(true))
   await waitFor(() => expect((screen.getByRole("button", {name: "Test Jooble connection"}) as HTMLButtonElement).disabled).toBe(true))
-  expect((screen.getByRole("checkbox", {name: "Jooble Morocco"}) as HTMLInputElement).checked).toBe(true)
+  expect(screen.getByRole("switch", {name:"Jooble Morocco enabled"}).getAttribute("aria-checked")).toBe("false")
 })
 
 it("copies full discovery reports without expanding sources and supports retry after clipboard failure", async () => {
@@ -360,11 +366,11 @@ it("shows source permission separately from independent owner controls", async (
   fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
   expect(await screen.findByText("Manual / native alerts only")).toBeTruthy()
   expect(screen.getByText("Authorization required")).toBeTruthy()
-  expect((screen.getByRole("checkbox", {name:"LinkedIn"}) as HTMLInputElement).disabled).toBe(true)
-  expect((screen.getByRole("checkbox", {name:"Indeed"}) as HTMLInputElement).disabled).toBe(true)
-  expect((screen.getByRole("checkbox", {name:"Jobicy"}) as HTMLInputElement).checked).toBe(true)
-  fireEvent.change(screen.getByLabelText("LinkedIn status"), {target: {value: "paused"}})
-  await waitFor(() => expect(posts).toEqual([[expect.stringContaining("/sources/linkedin/mode"), {mode:"paused"}]]))
+  expect(screen.getByRole("switch", {name:"LinkedIn enabled"})).toHaveProperty("disabled", true)
+  expect(screen.getByRole("switch", {name:"Indeed enabled"})).toHaveProperty("disabled", true)
+  expect(screen.getByRole("switch", {name:"Jobicy enabled"}).getAttribute("aria-checked")).toBe("true")
+  fireEvent.click(screen.getByRole("switch", {name:"LinkedIn enabled"}))
+  expect(posts).toEqual([])
 })
 
 it("shows live discovery progress, provider cooldown, saved counts, and resumable/cancelled states", async () => {
