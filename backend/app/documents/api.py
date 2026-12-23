@@ -32,6 +32,7 @@ from app.documents.review_prompt import review_prompt
 from app.documents.latex import render_latex
 from app.matching.provider import Limit, ModelError, Unavailable
 from app.documents.quality import document_quality, layout_warnings, pdf_pages, public_text, quality_review
+from app.profile.session import SESSION_COOKIE
 from app.profile.store import verified_entries
 from app.matching.rules import VERSION as MATCH_VERSION, evaluate
 from app.profile.languages import needs_language_review
@@ -440,7 +441,7 @@ async def cv_review_prompt(key: int, request: Request):
             try:
                 pages = await pdf_pages(data)
                 prompt = review_prompt(row, job, current, pages, changed=revision != row.input_revision,
-                                       sensitive=(state.profile_key, state.browser_session))
+                                       sensitive=(state.profile_key, request.cookies.get(SESSION_COOKIE, "")))
             except (ValueError, TimeoutError, OSError, UnicodeError) as error:
                 # Do not echo extracted private text or tool output in error messages.
                 message = str(error) if isinstance(error, ValueError) and str(error) in {

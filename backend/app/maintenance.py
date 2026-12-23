@@ -17,6 +17,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 from app.workspace import data_path, private, workspace_lock
+from app.profile.session import clear_session
 
 DB = "workspace.sqlite3"
 NAME = re.compile(r"(?:backup|safety|pre-migration)-[0-9TZ]+-[0-9a-f]{8}")
@@ -158,6 +159,8 @@ def restore(workspace, name, config):
     path, revision = validate(workspace, name)
     if revision != ScriptDirectory.from_config(config).get_current_head():
         raise RuntimeError(f"Backup schema {revision} requires its matching application checkout.")
+    # Restoring a snapshot requires fresh owner authentication.
+    clear_session(workspace)
     marker = workspace / ".restore-pending"
     safety = None
     if marker.exists():

@@ -7,6 +7,7 @@ import pytest
 
 from app.main import create_app
 from app.maintenance import restore, snapshot, validate
+from app.profile.session import SESSION_FILE
 from app.workspace import workspace_lock
 from test_profile import directory
 
@@ -47,6 +48,9 @@ def test_restore_preserves_documents_and_secrets_and_disables_automation(directo
     original.chmod(0o600)
     credential = directory / "profile.key"
     credential.write_text("local only")
+    session_file = directory / SESSION_FILE
+    session_file.write_text("synthetic session")
+    session_file.chmod(0o600)
     db_path = directory / "workspace.sqlite3"
     with sqlite3.connect(db_path) as db:
         db.execute("INSERT INTO agent_control VALUES (1, 'enabled', '{}')")
@@ -55,6 +59,7 @@ def test_restore_preserves_documents_and_secrets_and_disables_automation(directo
         name = snapshot(directory)
         path, _ = validate(directory, name)
         assert not (path / credential.name).exists()
+        assert not (path / SESSION_FILE).exists()
         original.write_bytes(b"changed")
         with sqlite3.connect(db_path) as db:
             db.execute("UPDATE activity SET message='changed'")
@@ -62,6 +67,7 @@ def test_restore_preserves_documents_and_secrets_and_disables_automation(directo
         assert validate(directory, safety)
         assert original.read_bytes() == b"synthetic document"
         assert credential.read_text() == "local only"
+        assert not session_file.exists()
         with sqlite3.connect(db_path) as db:
             assert db.execute("SELECT message FROM activity").fetchone() == ("original",)
             assert db.execute("SELECT state FROM agent_control").fetchone() == ("disabled",)

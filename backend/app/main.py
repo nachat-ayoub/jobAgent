@@ -28,6 +28,7 @@ from starlette.staticfiles import StaticFiles
 from app.workspace import data_path, workspace_lock, private
 
 from app.profile.access import access_key
+from app.profile.session import BrowserSession, SESSION_COOKIE
 from app.profile.api import router
 from app.profile.imports import PDF_LIMIT
 from app.profile.markdown import MARKDOWN_LIMIT
@@ -79,7 +80,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             app.state.cv_lock = asyncio.Lock()
             app.state.match_job = app.state.match_error = None
             app.state.suggestion_lock = asyncio.Lock()
-            app.state.browser_session = secrets.token_urlsafe(32)
+            app.state.browser_session = BrowserSession(workspace, app.state.profile_key)
             app.state.agent = Scheduler(app)
             app.state.discovery = Discovery(app.state.engine)
             app.state.telegram = TelegramWorker(app.state)
@@ -150,8 +151,8 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
         if request.url.path.startswith("/api/profile"):
             supplied = request.headers.get("x-jobagent-key", "").encode()
             has_key = secrets.compare_digest(supplied, request.app.state.profile_key.encode())
-            cookie = request.cookies.get("jobagent_profile", "").encode()
-            has_session = secrets.compare_digest(cookie, request.app.state.browser_session.encode())
+            cookie = request.cookies.get(SESSION_COOKIE, "")
+            has_session = request.app.state.browser_session.valid(cookie)
             if request.url.path.endswith("/unlock"):
                 has_session = False
             if not (has_key or (has_session and request.headers.get("x-jobagent-client") == "dashboard")):
