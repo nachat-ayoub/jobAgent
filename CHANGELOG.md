@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — 2026-12-23
+
+- Codex CLI settings now distinguish the installed executable, latest stable release and CV-compatible version. With explicit confirmation, update the existing verified user-owned npm global package in place; otherwise use copyable official terminal update instructions. No second installation is created for an update. Node 16+ is sufficient for the current Codex npm package; JobAgent's Node 24 build prerequisite is separate.
+- Retain the existing private ChatGPT login context and exact version check for CV inference. Updating to a newer unvalidated CLI will temporarily disable Codex-assisted CV generation.
+- No database migration.
+
 ## 0.3.0 — 2026-12-23
 
 ### Improved

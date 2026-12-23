@@ -24,59 +24,36 @@ Existing environment settings (`JOBAGENT_OLLAMA_MODEL` or the older `JOBAGENT_MA
 
 The local path ranks up to 12 relevant verified facts from the deterministic shortlist (not the full profile). It keeps other baseline facts even if the model omits them, so the owner can review and remove them manually. Its prompt requests direct evidence first. It uses shorter evidence excerpts, a 600-character description excerpt, one request at a time, 2,048 tokens of context, 128 prediction tokens, thinking disabled, immediate unload and a 35-second deadline. It contacts only the fixed loopback tags and chat endpoints. It rejects cloud-tagged names, remote model metadata, tool calls and invalid IDs. Trust the Ollama daemon and use genuinely local weights. A local request runs each time you click. If the model is unavailable or produces poor selections, explicitly choose manual preparation.
 
-## Set up a separate CLI login
+## Connect your existing Codex CLI
 
-JobAgent supports the [OpenAI Codex CLI 0.179.0 release](https://github.com/openai/codex/releases/tag/rust-v0.179.0). The adapter checks this exact version because configuration and security switches can change. Keep your normal Codex installation and other projects independent.
+JobAgent uses your normal [OpenAI Codex CLI](https://developers.openai.com/codex/cli), not a separate mandatory CLI installation. It checks the actual executable, installed version and a private ChatGPT login context. The CV adapter currently validates exactly [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0); newer installed versions will not run CV inference until their security switches are validated. Template and Ollama remain available.
 
-### Easiest setup in the dashboard
+### Install or update Codex itself
 
-1. Unlock **My profile**, then open **Settings → Codex CLI**. The card detects the installed CLI version, Node/npm and the dedicated local ChatGPT login. Status checks do not request model output, consume Codex allowance, inspect token contents or establish model entitlement.
-2. If the supported CLI is missing, choose **Install Codex CLI** (or **Update JobAgent CLI to 0.179.0** when a different version is detected), and confirm the exact release. JobAgent needs Node 24 or later, npm on the service PATH, and at least 750 MiB free. It downloads the fixed official npm package with scripts disabled into an owner-only staging directory under `~/.local/jobagent-cli`, verifies `codex --version`, and publishes a complete versioned installation. Existing global and other local CLI installations are not overwritten. The progress indicator reports the stage and elapsed time; npm does not expose a reliable percentage or time remaining. The download has a three-minute deadline and failed staging directories are removed.
-3. Open the **First-time terminal sign-in** disclosure, copy the generated command, and run it yourself in your terminal. Choose **Sign in with ChatGPT**, complete browser authorization, and return to the dashboard. Choose **Refresh status**. A successful login check is not a guarantee that a model or remaining usage is available. Never copy tokens into the app.
-4. **Check for updates** only checks release metadata; it does not install anything. It explicitly queries the official npm registry's stable release metadata. A newer release is shown but is not installed until the JobAgent adapter has validated its security flags. When a supported version is installed or selected, the app does not silently replace it.
-5. Once ready, select Codex CLI in **CV generation** if you want to use the optional assisted draft action. Installing and signing in do not start inference, generate CVs or change your provider choice.
+Open **Settings → Codex CLI**. The screen distinguishes the installed Codex version, the latest stable npm release, and the version validated for CV generation. **Check for Codex CLI updates** looks up the official registry. A direct **Update Codex CLI** action is offered only for a verified owner-writable npm global package, and requires explicit confirmation of the exact version. This updates the existing executable in its existing prefix, not a second installation. If the installation method or writable prefix cannot be verified, use the official update command that matches how you installed Codex.
 
-### When the update button is disabled
-
-The dashboard remains explicit about why: the service sees Node below 24, npm is missing, a custom CLI path is configured, the dedicated release directory already exists, or a setup operation is busy. The usable update is the exact validated release (0.179.0), not the newest registry release.
-
-On Ubuntu or other Linux, first run `node --version`, `npm --version`, `command -v node` and `command -v npm` in your normal terminal. If you already use nvm, `nvm install 24` and `nvm use 24` choose the compatible runtime without replacing system Node. Otherwise use the [official Node.js download instructions](https://nodejs.org/en/download) or your existing version manager. No global npm installation or sudo is needed for JobAgent's dedicated update.
-
-If the terminal sees Node 24+ but the Settings card sees Node 20 or no npm, follow the dashboard's **Fix Node/npm for JobAgent** steps. Copy the service PATH command to print an escaped line pointing to the actual terminal's Node and npm directories. Add that printed line to the project’s private `.env` (replace an older PATH override if present), which `scripts/production-run` sources before launching the backend. This changes only the runtime used by JobAgent. Finish any running searches or CV generation, run `./jobagent restart`, and refresh status. Then confirm the supported update. Do not replace or delete your normal Codex CLI installation.
-
-The dedicated managed installer uses `~/.local/jobagent-cli/managed-0.179.0/node_modules/.bin/codex`. JobAgent detects that private path on refresh and restart when no custom binary override is set (the earlier documented dedicated path is also supported). A different explicit `JOBAGENT_CODEX_BIN` override remains under owner control; the installer leaves it untouched. If a custom path prevents detection, remove or update that override yourself and restart the service. If the managed directory already exists but is broken, investigate or repair it manually rather than replacing it blindly.
-
-### Manual terminal setup (alternative)
-
-Run these commands yourself outside any checkout, as your regular user with Node 24 and npm on PATH.
+For an existing npm-installed CLI:
 
 ```bash
-cd "$HOME"
-umask 077
-install -d -m 700 "$HOME/.jobagent-codex"
-npm install --prefix "$HOME/.local/jobagent-cli" --no-audit --no-fund @openai/codex@0.179.0
-cli="$HOME/.local/jobagent-cli/node_modules/.bin/codex"
-"$cli" --version
-(
-  unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN
-  export CODEX_HOME="$HOME/.jobagent-codex"
-  "$cli" -c 'forced_login_method="chatgpt"' -c 'cli_auth_credentials_store="file"' login
-  "$cli" login status
-)
+npm install -g @openai/codex@latest
+codex --version
 ```
 
-Choose **Sign in with ChatGPT** and verify the account in the browser. Expect `Logged in using ChatGPT`. The dedicated auth.json contains sensitive tokens and must be an owner-only regular file. Keep this directory private and free of project files, skills, hooks and custom configuration. Never copy tokens into the checkout, settings, chat or support reports. To disconnect, run `CODEX_HOME="$HOME/.jobagent-codex" "$cli" logout` in the same terminal. See [OpenAI authentication](https://developers.openai.com/codex/auth/).
+For the official standalone Linux installation, follow the [official Codex CLI guide](https://developers.openai.com/codex/cli); its standalone installer does not require npm. The current npm package supports Node 16+, distinct from JobAgent's Node 24 build prerequisite. Do not install with elevated permissions just to enable JobAgent's update button. If you need the currently validated npm version for CV generation, explicitly install `@openai/codex@0.179.0` instead of `@latest`. This can downgrade a newer CLI. Upgrading to an unvalidated version will temporarily disable Codex-assisted CV generation.
 
-In the project's ignored, owner-only .env, set the executable path. The launcher sources this as shell code, so only use trusted settings.
+After a terminal update, refresh Settings. If JobAgent detects a different executable than your terminal, use `command -v codex` and set the exact absolute path as `JOBAGENT_CODEX_BIN` in your private .env, then restart the service after any active work. A previously installed isolated CLI is preserved as a fallback if no ordinary CLI is found; no existing files are deleted.
+
+### First-time JobAgent sign-in
+
+When the validated executable is available, Settings shows a copyable sign-in command using the same binary with the separate owner-only `~/.jobagent-codex` configuration directory. This isolates JobAgent's authentication and configuration from your normal coding sessions without installing a new binary. Run the command in your terminal and finish the browser authorization yourself. Do not paste account tokens into the dashboard, Git or chat. See [OpenAI authentication](https://developers.openai.com/codex/auth/). Refresh the status after signing in; Connected does not establish entitlement, usage availability or remote service status.
+
+Optional settings in the ignored owner-only .env:
 
 ```bash
-JOBAGENT_CODEX_BIN="$HOME/.local/jobagent-cli/node_modules/.bin/codex"
 JOBAGENT_CODEX_MODEL=gpt-6.1-terra
 JOBAGENT_CODEX_EFFORT=low
 JOBAGENT_CODEX_DAILY_CAP=3
 ```
-
-For this manual configuration, restart the existing JobAgent service. The service user needs Node 24 on PATH as well. If the user service cannot find Node, set JOBAGENT_CODEX_BIN to the absolute path of the matching installed native Codex executable. **Settings** shows the requested model, effort and cap. Connected checks the version and stored login locally, cached for up to a minute. It cannot establish entitlement, remaining credits or remote availability.
 
 The initial choice is [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) at low reasoning and Standard speed. Effort accepts low, medium or high if supported by the chosen model. Use an exact model ID available to your signed-in CLI. An unavailable model stops selection. There is no fallback model, API key mode or automatic purchase by JobAgent. The CLI performs remote inference using your ChatGPT account. Check [plan and usage terms](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) and account credit settings before use. The workspace cap is independent of billing and other projects. It cannot prevent use of already enabled paid credits.
 
