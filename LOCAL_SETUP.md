@@ -149,6 +149,10 @@ From a saved job open **CV Studio**, select language and template, use **Prepare
 
 None are required for first use. Set these up only after local discovery and document generation work, and use your own accounts and credentials.
 
+### Tavily web search (optional)
+
+Create a free account and API key at [Tavily](https://app.tavily.com/), with no paid overage enabled. Stop JobAgent, run `./jobagent tavily-install` and enter the key at the hidden prompt. Start JobAgent, open **Discovery → Configure search**, enable **Tavily · Web search**, and optionally test the connection (one credit; no saved jobs). JobAgent uses basic search only, with at most 10 local credits per search, 30 per day by default and a maximum of 1,000 per UTC month. Adjust down via ignored .env if using your key elsewhere. The private credential and atomic credit ledger are not included in DB snapshots. See the [Tavily guide](USER_GUIDE.md#tavily-web-search-optional) for coverage and review of incomplete listings.
+
 ### Jooble Morocco
 
 Obtain your own API key under the [official API portal](https://ma.jooble.org/api/about), and check that your grant covers the planned local scheduled use. Stop the service, run `./jobagent jooble-install` and provide the key at the hidden prompt. Restart. In Discovery, select **Test Jooble connection**, then enable it in a saved preset. The default local request budget is 60/day. Never copy the key into chat, source code or command arguments.
