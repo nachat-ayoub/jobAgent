@@ -22,7 +22,8 @@ describe("Curated TweakCN color presets", () => {
     const hoverRules = [...css.matchAll(/\.job-table tbody tr:hover\s*\{([^}]*)\}/g)]
     expect(hoverRules).toHaveLength(1)
     expect(hoverRules[0][1]).toMatch(/background:\s*color-mix\(in srgb,var\(--highlight\) 70%,transparent\)/)
-    expect(css).toMatch(/\.job-table \.company-mark\s*\{\s*border-color:color-mix\(in srgb,var\(--primary\) 80%,var\(--card\)\)/)
+    expect(css).toMatch(/\.job-table \.company-mark\s*\{\s*border-color:var\(--border\)/)
+    expect(css).toMatch(/\.company-mark\s*\{[^}]*background: color-mix\(in srgb,var\(--card\) 72%,var\(--foreground\)\)/)
   })
   for (const preset of themePresets) {
     const isDefault = preset.id === "catppuccin"
@@ -58,11 +59,12 @@ describe("Curated TweakCN color presets", () => {
         expect(contrast(highlight, colors.primary), "primary highlight").toBeGreaterThanOrEqual(4.5)
         // Standard desktop tables sit on the card; narrow discovery rows
         // have their own background. Check the boundary against both.
-        const companyBorder = mix(colors.primary, colors.card, .8)
+        const companyTile = mix(colors.card, colors.foreground, .72)
+        expect(contrast(companyTile, colors.foreground), "initials text").toBeGreaterThanOrEqual(4.5)
         for (const surface of [colors.card, colors.background]) {
           const rowHover = mix(highlight, surface, .7)
           expect(rowHover, "hover retains a different fill from the badge").not.toBe(highlight)
-          expect(contrast(companyBorder, rowHover), "company badge boundary on hovered row").toBeGreaterThanOrEqual(3)
+          expect(contrast(companyTile, rowHover), "opaque initials tile distinct from hovered row").toBeGreaterThanOrEqual(1.3)
           expect(contrast(colors.foreground, rowHover), "hovered row text").toBeGreaterThanOrEqual(4.5)
         }
         expect(contrast(mix(colors.primary, colors.card, .11), colors["muted-foreground"]), "selected theme description").toBeGreaterThanOrEqual(4.5)

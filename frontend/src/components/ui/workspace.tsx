@@ -1,7 +1,8 @@
 import { Badge as ShadcnBadge } from "@/components/ui/badge"
 import { Skeleton as ShadcnSkeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
+import { sourceFavicon } from "@/lib/source-favicon"
 import { ChevronRight, type LucideIcon } from "lucide-react"
 
 export function Badge({ children, tone = "neutral", dot = false }: {
@@ -27,9 +28,19 @@ export function Skeleton({ label }: { label: string }) {
   </div>
 }
 
-export function CompanyMark({ name }: { name?: string }) {
+export function CompanyMark({ name, source }: { name?: string; source?: string }) {
   const initials = name?.trim().split(/[\s·-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase()
-  return <span className="company-mark" aria-hidden="true">{initials || "?"}</span>
+  const url = sourceFavicon(source)
+  const [loaded, setLoaded] = useState<string>()
+  const [failed, setFailed] = useState<string>()
+  const hasIcon = !!url && loaded === url && failed !== url
+  return <span className="company-mark" data-source-icon={hasIcon} aria-hidden="true">
+    {!hasIcon && <span>{initials || "?"}</span>}
+    {url && failed !== url && <img key={url} className={hasIcon?"source-favicon is-loaded":"source-favicon"}
+      src={url} alt="" width={28} height={28} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+      onLoad={event=>{if(event.currentTarget.naturalWidth < 24) setFailed(url); else setLoaded(url)}}
+      onError={()=>setFailed(url)}/>}
+  </span>
 }
 
 export function DisclosureLabel({ children }: { children: ReactNode }) {

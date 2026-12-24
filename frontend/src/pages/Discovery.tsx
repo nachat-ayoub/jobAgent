@@ -1,3 +1,4 @@
+import { ListingMatch } from "@/components/ListingMatch"
 import { SectionNavigation } from "@/components/SectionNavigation"
 import { SourceQuality } from "@/components/SourceQuality"
 import { sourceReport, reasonInfo, qualityNote, rate } from "@/lib/source-quality"
@@ -96,7 +97,7 @@ export function JobDetails({ id }: { id: string }) {
       {job.eligibility_review && <Card className="panel"><Badge tone="warning">Eligibility review</Badge><p>{eligibilityReasons(job)}. Confirm the criteria against the employer posting and update the evidence below. This opportunity is not a confirmed match.</p></Card>}
       <Card className="panel job-hero">
         <div className="job-hero-content">
-          <CompanyMark name={job.company} />
+          <CompanyMark name={job.company} source={job.source} />
           <div><div className="toolbar"><Badge>{contract}</Badge><Badge tone={job.availability === "closed" || job.freshness === "stale" ? "warning" : "neutral"} dot>{availabilityLabels[job.availability ?? "unverified"]}</Badge></div>
             <h1>{job.title}</h1>
             <p className="company-line">{job.company || "Employer unspecified"} <span>·</span> {job.location || "Location unspecified"}</p>
@@ -842,13 +843,6 @@ function ListingStatus({ job }: { job: Listing }) {
   }</Badge>
 }
 
-function MatchBadge({ job }: { job: Listing }) {
-  if (job.eligibility_review) return <Badge tone="warning">Not confirmed</Badge>
-  return <Badge tone={job.match_score == null ? "neutral" : "info"}>{
-    job.match_score == null ? (job.analysis_state === "current" ? "Insufficient evidence" :
-      job.analysis_state === "stale" ? "Needs refresh" : "Pending analysis") : job.match_score + "/100"
-  }</Badge>
-}
 
 function ListingActions({ job, action, disabled }: { job: Listing; action: ReturnType<typeof useAction>; disabled: boolean }) {
   const decide = (state: string) => action.mutate({ path: "/jobs/" + job.id + "/state", body: { state } })
@@ -1098,24 +1092,24 @@ export function Discovery() {
         {results.error ? <Failure error={results.error} /> : !results.data ? <Skeleton label="Loading search results" /> :
           !results.data.total ? <EmptyState icon={Compass} title="No internships match these filters" description="Broaden your filters or search another source." /> :
           view === "cards" ? <div className="discovery-results-grid">{results.data.items.map(job => <article className="result-card" key={job.id}>
-            <CompanyMark name={job.company} />
+            <CompanyMark name={job.company} source={job.source} />
             <h3><Link to={"/jobs/" + job.id}>{job.title}</Link></h3>
             <p>{[job.company, job.location].filter(Boolean).join(" · ")}</p>
             <small><DateTime value={job.published} fallback="Date unknown" /> · {sourceName(job.source)}</small>
-            <div className="toolbar"><ListingStatus job={job} /><MatchBadge job={job} /></div>
+            <div className="toolbar"><ListingStatus job={job} /><ListingMatch job={job} /></div>
             <ListingActions job={job} action={cancel} disabled={batch.isPending || !!active} />
           </article>)}</div> : <div className="job-table discovery-table">
             <table>
               <colgroup>{[27, 12, 10, 12, 13, 12, 14].map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
               <thead><tr>{["Opportunity", "Location", "Published", "Source", "Status", "Match", "Actions"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
               <tbody>{results.data.items.map(job => <tr key={job.id}>
-                <td data-label="Opportunity"><div className="table-opportunity"><CompanyMark name={job.company} /><div>
+                <td data-label="Opportunity"><div className="table-opportunity"><CompanyMark name={job.company} source={job.source} /><div>
                   <Link to={"/jobs/" + job.id}>{job.title}</Link><small>{job.company}</small></div></div></td>
                 <td data-label="Location">{job.location || "Unspecified"}</td>
                 <td data-label="Published"><DateTime value={job.published} fallback="Unknown" /><small>{availabilityLabels[job.availability ?? "unverified"]}</small></td>
                 <td data-label="Source">{sourceName(job.source)}{job.last_seen && <small>Seen <DateTime value={job.last_seen} relative /></small>}</td>
                 <td data-label="Status"><ListingStatus job={job} /></td>
-                <td data-label="Match"><MatchBadge job={job} /></td>
+                <td data-label="Match"><ListingMatch job={job} /></td>
                 <td data-label="Actions"><ListingActions job={job} action={cancel} disabled={batch.isPending || !!active} /></td>
               </tr>)}</tbody>
             </table>
