@@ -491,8 +491,8 @@ it("separates opt-in provisional discovery leads from active matches", async () 
       const review = url.includes("relevance=eligibility_review")
       return Response.json({ total: 1, items: [{ id: review ? 2 : 1, title: review ? "Provisional internship" : "Confirmed internship",
         company: "Synthetic", state: "discovered", freshness: "recent", published: "2026-12-01", source: "alten",
-        location: "Remote", relevance: "relevant", priority: 4, skills: [], match_score: review ? null : 80,
-        ...(review ? { eligibility_review: { reasons: ["unknown_remote", "unknown_duration"] } } : {}) }] })
+        location: "Remote", relevance: "relevant", priority: 4, skills: [], match_score: review ? null : 80, analysis_state: "current",
+        ...(review ? { fit_estimate: 87, fit_confidence: 35, fit_status: "provisional", eligibility_review: { reasons: ["unknown_remote", "unknown_duration"] } } : {}) }] })
     }
     return Response.json([])
   })
@@ -506,7 +506,8 @@ it("separates opt-in provisional discovery leads from active matches", async () 
   fireEvent.click(screen.getByRole("button", { name: "Eligibility review" }))
   expect(await screen.findByRole("link", { name: "Provisional internship" })).toBeTruthy()
   expect(screen.queryByRole("link", { name: "Confirmed internship" })).toBeNull()
-  expect(screen.getByText("Not confirmed")).toBeTruthy()
+  expect(screen.getByRole("meter", {name: "Provisional fit"}).getAttribute("aria-valuenow")).toBe("87")
+  expect(screen.getByText("Provisional · 35% coverage")).toBeTruthy()
   expect(screen.getByTitle("Worldwide eligibility unverified · Internship duration unverified")).toBeTruthy()
 })
 

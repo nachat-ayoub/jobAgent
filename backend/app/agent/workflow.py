@@ -22,7 +22,7 @@ from app.matching.rules import VERSION
 def candidates(db, policy):
     cutoff = datetime.now(ZoneInfo(policy.timezone)).date() - timedelta(days=policy.max_age)
     query = select(Job).where(
-        *active_opportunities(), Job.has_description,
+        *active_opportunities(include_eligibility_review=True),
         or_(Job.published >= cutoff, (Job.source == JOOBLE) & Job.published.is_(None)),
         ~select(Application.id).where(Application.job_id == Job.id).exists(),
     )

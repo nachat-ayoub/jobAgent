@@ -69,7 +69,7 @@ function EvidenceList({ items }: { items?: string[] }) {
 function Compatibility({ label, value }: { label: string; value?: number | null }) {
   return <div className="compatibility">
     <span>{label}</span>
-    {value == null ? <strong className="unscored">Insufficient evidence</strong> : <>
+    {value == null ? <strong className="unscored">Not established</strong> : <>
       <strong>{value}<small>/100</small></strong>
       <meter min={0} max={100} value={value} aria-label={label} />
     </>}
@@ -173,7 +173,10 @@ export function JobDetails({ id }: { id: string }) {
         } />
         {job.description_is_snippet && <p className="empty-copy">{job.source === "tavily" ? "Tavily supplied an indexed excerpt; freshness, location and employment details need independent review. Open the original listing." : "The provider supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility."}</p>}
         {analysis ? <>
-          <h3 className="match-title">{analysis.score == null ? "Match not scored" : `Match · ${analysis.score}/100`}</h3>
+          <h3 className="match-title">{analysis.fit_estimate != null ? `Fit estimate · ${analysis.fit_estimate}/100` : analysis.score != null ? `Match · ${analysis.score}/100` : "Needs posting details"}</h3>
+          {analysis.fit_status === "provisional" && <Badge tone="warning">Provisional · verify before applying</Badge>}
+          {analysis.fit_confidence != null && <p className="empty-copy">Evidence confidence: {analysis.fit_confidence}% coverage. A fit estimate compares observable requirements and verified transferable skills, moderating extreme scores when coverage is low. It is not a probability of getting hired.</p>}
+          {analysis.score != null && analysis.fit_estimate != null && analysis.score !== analysis.fit_estimate && <p className="empty-copy">Strict evidence score: {analysis.score}/100. Used by strict match filtering and high-match notifications.</p>}
           {analysis.priority_label && <Badge tone={analysis.priority_label === "Strong opportunity" ? "success" :
             analysis.priority_label === "Confirmed incompatibility" ? "warning" : "neutral"}>{analysis.priority_label}</Badge>}
           {analysis.recommendation && <p>{analysis.recommendation}</p>}
@@ -896,7 +899,7 @@ export function Discovery() {
   const [page, setPage] = useState(1),
     [historyPage, setHistory] = useState(1)
   const [view, setView] = useState<"table" | "cards">("table")
-  const [filters, setFilters] = useState({ q: "", location: "", state: "all", relevance: "useful", source: "", date_status: "all", completeness: "all", analysis_state: "all", min_match: "0", max_age: "0", hide_duplicates: "false", sort: routeParams.get("sort") === "match_score" ? "match_score" : "priority" })
+  const [filters, setFilters] = useState({ q: "", location: "", state: "all", relevance: "useful", source: "", date_status: "all", completeness: "all", analysis_state: "all", min_match: "0", match_scope: "estimate", max_age: "0", hide_duplicates: "false", sort: routeParams.get("sort") === "priority" ? "priority" : "match_score" })
   const latest = useQuery({
     queryKey: ["discovery", "runs", 1],
     queryFn: () => discover<Run[]>("/searches?page=1"),
@@ -993,7 +996,7 @@ export function Discovery() {
           <Button variant="outline" disabled={batch.isPending || cancel.isPending || !!active} onClick={() => batch.mutate()}>
             <ScanSearch aria-hidden="true" />{batch.isPending ? `Analyzing… ${analyzedCount} done` : "Analyze all pending"}
           </Button>
-          <small>Manual searches analyze complete, eligible listings locally. Analyze all pending includes every page; incomplete, closed and eligibility-review listings stay separate.</small>
+          <small>Manual searches estimate fit locally, including incomplete leads. Analyze all pending includes every page; closed and dismissed listings are skipped.</small>
         </div>
         {batch.error && <Failure error={batch.error} />}
         {batch.isSuccess && <p role="status">{batch.data.no_profile ? "Add verified information in My profile before running bulk analysis." :
@@ -1003,7 +1006,7 @@ export function Discovery() {
           <Button variant={filters.relevance === "useful" ? "default" : "outline"} aria-pressed={filters.relevance === "useful"} onClick={() => filter("relevance", "useful")}>Active opportunities</Button>
           <Button variant={filters.relevance === "eligibility_review" ? "default" : "outline"} aria-pressed={filters.relevance === "eligibility_review"} onClick={() => filter("relevance", "eligibility_review")}>Eligibility review</Button>
         </div>
-        {filters.relevance === "eligibility_review" && <p>These listings need duration or remote eligibility verified before they can become confirmed matches.</p>}
+        {filters.relevance === "eligibility_review" && <p>These listings include provisional fit estimates. Confirm duration or remote eligibility before applying.</p>}
         <div className="discovery-fields results-filters">
           <label>
             Title or company
@@ -1017,10 +1020,18 @@ export function Discovery() {
             Sort by
             <NativeSelect value={filters.sort} onChange={(e) => filter("sort", e.target.value)}>
               {["priority", "match_score", "published", "company", "recent"].map((s) => (
-                <NativeSelectOption key={s}>{s}</NativeSelectOption>
+                <NativeSelectOption key={s} value={s}>{s === "match_score" ? "Highest match score" : s}</NativeSelectOption>
               ))}
             </NativeSelect>
           </label>
+        </div>
+        <div className="discovery-fields match-filters">
+          <label>Minimum fit score (%)<Input type="number" min={0} max={100} value={filters.min_match}
+            onChange={e => filter("min_match", e.target.value || "0")} /></label>
+          <label>Score basis<NativeSelect value={filters.match_scope} onChange={event => filter("match_scope", event.target.value)}>
+            <NativeSelectOption value="estimate">Fit estimates (include provisional)</NativeSelectOption>
+            <NativeSelectOption value="strict">Strict evidence score only</NativeSelectOption>
+          </NativeSelect></label>
         </div>
         <details className="advanced-filters"><summary><SlidersHorizontal size={16} aria-hidden="true"/> More filters</summary><div className="discovery-fields">          <label>
             Status
@@ -1057,8 +1068,6 @@ export function Discovery() {
             <NativeSelectOption value="all">Any completeness</NativeSelectOption><NativeSelectOption value="full">Full description</NativeSelectOption>
             <NativeSelectOption value="incomplete">Incomplete or excerpt</NativeSelectOption>
           </NativeSelect></label>
-          <label>Minimum current match (%)<Input type="number" min={0} max={100} value={filters.min_match}
-            onChange={e => filter("min_match", e.target.value || "0")} /></label>
           <label>Maximum publication age (days; 0 for any)<Input type="number" min={0} max={365} value={filters.max_age}
             onChange={e => filter("max_age", e.target.value || "0")} /></label>
           <label><input type="checkbox" checked={filters.hide_duplicates === "true"}
@@ -1077,7 +1086,7 @@ export function Discovery() {
             <h3><Link to={"/jobs/" + job.id}>{job.title}</Link></h3>
             <p>{[job.company, job.location].filter(Boolean).join(" · ")}</p>
             <small><DateTime value={job.published} fallback="Date unknown" /> · {sourceName(job.source)}</small>
-            <div className="toolbar"><ListingStatus job={job} /><ListingMatch job={job} /></div>
+            <div className="toolbar"><ListingStatus job={job} /><ListingMatch job={job} strict={filters.match_scope === "strict"} /></div>
             <ListingActions job={job} action={cancel} disabled={batch.isPending || !!active} />
           </article>)}</div> : <div className="job-table discovery-table">
             <table>
@@ -1090,7 +1099,7 @@ export function Discovery() {
                 <td data-label="Published"><DateTime value={job.published} fallback="Unknown" /><small>{availabilityLabels[job.availability ?? "unverified"]}</small></td>
                 <td data-label="Source">{sourceName(job.source)}{job.last_seen && <small>Seen <DateTime value={job.last_seen} relative /></small>}</td>
                 <td data-label="Status"><ListingStatus job={job} /></td>
-                <td data-label="Match"><ListingMatch job={job} /></td>
+                <td data-label="Match"><ListingMatch job={job} strict={filters.match_scope === "strict"} /></td>
                 <td data-label="Actions"><ListingActions job={job} action={cancel} disabled={batch.isPending || !!active} /></td>
               </tr>)}</tbody>
             </table>

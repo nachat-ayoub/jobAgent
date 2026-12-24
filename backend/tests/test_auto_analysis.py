@@ -23,7 +23,7 @@ def test_manual_discovery_automatically_analyzes_new_complete_jobs(client):
     }
 
 
-def test_bulk_crosses_pages_and_skips_closed_dismissed_and_provisional(client):
+def test_bulk_crosses_pages_and_estimates_provisional_leads(client):
     save(client, "skill", "Python")
     ids = []
     for idx in range(30):
@@ -39,11 +39,15 @@ def test_bulk_crosses_pages_and_skips_closed_dismissed_and_provisional(client):
         db.get(Job, ids[-3]).description_is_snippet = True
         db.get(Job, ids[-4]).eligibility_review = {"reasons": ["unknown_duration"]}
     first = client.post(BASE + "/jobs/analyze-pending", json={}).raise_for_status().json()
-    assert first == {"analyzed": 25, "remaining": 1, "no_profile": False}
+    assert first == {"analyzed": 25, "remaining": 3, "no_profile": False}
     second = client.post(BASE + "/jobs/analyze-pending", json={}).raise_for_status().json()
-    assert second == {"analyzed": 1, "remaining": 0, "no_profile": False}
-    assert client.get(BASE + "/jobs?analysis_state=current&relevance=all").json()["total"] == 26
-    for key in ids[-4:]:
+    assert second == {"analyzed": 3, "remaining": 0, "no_profile": False}
+    assert client.get(BASE + "/jobs?analysis_state=current&relevance=all").json()["total"] == 28
+    for key in ids[-4:-2]:
+        result = client.get(BASE + f"/jobs/{key}").json()
+        assert result["analysis"]["fit_status"] == "provisional"
+        assert result["fit_estimate"] is not None and result["match_score"] is None
+    for key in ids[-2:]:
         assert client.get(BASE + f"/jobs/{key}").json()["analysis"] is None
     assert client.post(BASE + "/jobs/analyze-pending", json={}).json()["analyzed"] == 0
 

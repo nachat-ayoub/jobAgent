@@ -10,7 +10,7 @@
   <a href="#job-sources">Job sources</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="CHANGELOG.md">v0.3.8</a>
+  <a href="CHANGELOG.md">v0.3.9</a>
 </p>
 
 JobAgent is a personal career workspace for students, graduates and early-career developers. Discover internships and junior software jobs, compare them against a verified profile, tailor your CV, prepare application materials and track your recruitment journey in one dashboard.
@@ -29,7 +29,7 @@ JobAgent is a personal career workspace for students, graduates and early-career
 | **Discover opportunities** | Search configurable keywords, locations and contract types across supported employer feeds and regional or remote sources. Apply focused bilingual quick-start templates, save reusable searches, compare recorded per-source yield and filtering reasons, and manage rate limits. |
 | **Filter with confidence** | Filter by publication age, internship duration, geography, technical relevance and verified match score. Review uncertain eligibility separately; generic remote does not mean worldwide remote. |
 | **Maintain a private profile** | Import a PDF CV, structured JSON profile or public GitHub details. Review proposed facts, individual project contributions, languages and translations before approving them. |
-| **Understand your fit** | Compare job responsibilities, qualifications and eligibility against verified skills, projects, education and experience. Unconfirmed or incomplete listings do not receive a confirmed match score. |
+| **Understand your fit** | Compare job responsibilities, qualifications and eligibility against verified skills, projects, education and experience. Incomplete and unconfirmed listings receive a provisional fit estimate when evidence allows, with confidence shown separately; strict scores remain separate. |
 | **Create application materials** | Generate CVs with a deterministic template, or optionally tailor with local Ollama or signed-in Codex CLI. Preview and export local PDFs; prepare motivation letters and application email drafts. |
 | **Track applications** | Manage statuses, follow-ups, recruiter messages and interviews. Connect Gmail and Calendar optionally and review proposed calendar events before confirmation. |
 | **Stay organized** | Schedule discovery and analysis, inspect query history or rotating logs, and optionally receive authorized private Discord direct messages. Personalize the interface with six light/dark theme palettes. |

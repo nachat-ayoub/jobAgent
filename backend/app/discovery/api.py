@@ -60,6 +60,9 @@ def brief(job):
         )
     } | {
         "match_score": job.match_score if assessment == "current" and not job.eligibility_review else None,
+        "fit_estimate": job.fit_estimate if assessment == "current" else None,
+        "fit_confidence": job.fit_confidence if assessment == "current" else None,
+        "fit_status": job.fit_status if assessment == "current" else None,
         "eligibility_review": job.eligibility_review,
         "analysis_state": assessment,
         "analysis_stale_reason": (job.analysis_stale_reason or "Matching rules changed") if assessment == "stale" else None,
@@ -486,6 +489,7 @@ def jobs(
     completeness: Literal["all", "full", "incomplete"] = "all",
     analysis_state: Literal["all", "current", "stale", "pending"] = "all",
     min_match: int = Query(0, ge=0, le=100),
+    match_scope: Literal["strict", "estimate"] = "strict",
     max_age: int = Query(0, ge=0, le=365),
     hide_duplicates: bool = False,
     sort: Literal["match_score", "priority", "published", "company", "recent"] = "priority",
@@ -514,7 +518,11 @@ def jobs(
         if relevance in {"relevant", "potential", "transition"}:
             stmt = stmt.where(Job.eligibility_review.is_(None))
     if min_match:
-        stmt = stmt.where(Job.eligibility_review.is_(None), Job.analysis_version == VERSION, Job.analysis_stale_reason.is_(None), Job.match_score >= min_match)
+        stmt = stmt.where(Job.analysis_version == VERSION, Job.analysis_stale_reason.is_(None))
+        if match_scope == "estimate":
+            stmt = stmt.where(func.coalesce(Job.fit_estimate, Job.match_score) >= min_match)
+        else:
+            stmt = stmt.where(Job.eligibility_review.is_(None), Job.match_score >= min_match)
     if max_age:
         now = datetime.now(UTC)
         stmt = stmt.where(Job.published >= now.date() - timedelta(days=max_age), ~Job.unavailable,
@@ -555,9 +563,12 @@ def jobs(
     recent = ~Job.unavailable & Job.has_description & (Job.published.is_not(None))
     if days := default_age():
         recent &= Job.published >= datetime.now(UTC).date() - timedelta(days=days)
-    current_score = case(((Job.analysis_version == VERSION) & Job.analysis_stale_reason.is_(None), Job.match_score))
+    current = (Job.analysis_version == VERSION) & Job.analysis_stale_reason.is_(None)
+    rank_value = func.coalesce(Job.fit_estimate, Job.match_score) if match_scope == "estimate" else Job.match_score
+    current_score = case((current, rank_value))
+    confidence = case((current, Job.fit_confidence))
     columns = (recent.desc(), Job.priority.desc(), geography, Job.published.is_(None), Job.published.desc()) if sort == "priority" else (
-        (recent.desc(), current_score.desc()) if sort == "match_score" else (order,)
+        (current_score.is_(None), current_score.desc(), confidence.desc(), recent.desc()) if sort == "match_score" else (order,)
     )
     with Session(request.app.state.engine) as db:
         total = db.scalar(

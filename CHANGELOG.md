@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.9 — 2026-12-24
+
+- Rank viable internships and jobs using a local fit estimate that credits direct and transferable evidence, with separate confidence and eligibility. Provisional results are never used for strict high-match alerts. Include incomplete and eligibility-review listings in automatic and bulk analysis without model requests; stale scores stay hidden.
+- Default to highest fit score, show minimum fit and strict/estimate filters prominently, and reanalyze after owner-reviewed posting enrichment. Website and Discord show the same fit estimate and coverage.
+
 ## 0.3.8 — 2026-12-24
 
 - Simplify Discord opportunity embeds with clickable approved posting titles, compact location and compatibility fields, native publication timestamps, status colors, and detailed evidence on demand. Rate-limit notices use amber and show retry status. Save and Dismiss refresh the original notification after a verified local decision.

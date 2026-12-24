@@ -59,6 +59,9 @@ export type Listing = {
   freshness: "recent" | "stale" | "unknown"
   relevance: "relevant" | "potential" | "transition" | "irrelevant" | "uncertain" | "not_internship"
   match_score?: number | null
+  fit_estimate?: number | null
+  fit_confidence?: number | null
+  fit_status?: "assessed" | "provisional" | "needs_details" | null
   analysis?: Analysis | null
   analysis_state?: "current" | "stale" | "pending"
   priority: number
@@ -137,6 +140,9 @@ export type Analysis = {
   candidate_examples?: {name: string; section: string; scope: string; excerpt: string; topics: string[]}[]
   talking_points?: string[]
   score: number | null
+  fit_estimate?: number | null
+  fit_confidence?: number | null
+  fit_status?: "assessed" | "provisional" | "needs_details" | null
   assessment_scope?: string
   role_score?: number | null
   role_evidence?: { topic: string; scope: string; candidate?: string; candidate_excerpt?: string; job_excerpt: string; points: number; note?: string }[]

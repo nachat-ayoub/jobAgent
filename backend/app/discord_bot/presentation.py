@@ -131,7 +131,16 @@ def job_card(job, when, *, kind="job", actions=True, details=False):
     incomplete = bool(job.eligibility_review or job.description_is_snippet or not job.has_description or not job.company)
     current = (not incomplete and job.analysis_version==VERSION and not job.analysis_stale_reason
                and job.match_score is not None)
-    score = f"{job.match_score}/100" if current else "Pending review"
+    assessment_current = job.analysis_version == VERSION and not job.analysis_stale_reason
+    estimate = job.fit_estimate if assessment_current else None
+    if estimate is not None:
+        score = f"{estimate}/100"
+        if job.fit_status == "provisional":
+            score += " · Provisional"
+        if job.fit_confidence is not None:
+            score += f"\n{job.fit_confidence}% evidence coverage"
+    else:
+        score = f"{job.match_score}/100" if current else "Pending review"
     neutral = job.state == "dismissed" or status == "closed"
     color = SLATE if neutral else AMBER if incomplete or status != "open" else GREEN
     availability_text = {"open":"Verified open","unverified":"Unverified",
@@ -160,7 +169,7 @@ def job_card(job, when, *, kind="job", actions=True, details=False):
                 if labels:
                     fields.append(field(name, " · ".join(labels), False))
         if incomplete:
-            fields.append(field("Match evidence", "Insufficient evidence for a confirmed compatibility score.", False))
+            fields.append(field("Match evidence", "Provisional evidence only; confirm the full posting.", False))
     embed = {
         "title":plain(job.title,240), "color":color, "author":{"name":label},
         "description": f"**{plain(job.company)}**\n📍 {plain(compact_location(job.location))} · {plain(source_label(job.source),80)}",

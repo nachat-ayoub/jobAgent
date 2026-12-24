@@ -13,7 +13,7 @@ export function OpportunityEnrichment({ job }: { job: Listing }) {
   const refresh = () => cache.invalidateQueries({ queryKey: ["discovery"] })
   const save = useMutation({
     mutationFn: (body: object) => discover("/jobs/" + job.id + "/enrich", body),
-    onSuccess: () => { void refresh(); setOpen(false) },
+    onSuccess: () => { void refresh(); setOpen(false); analyze.mutate() },
   })
   const analyze = useMutation({
     mutationFn: () => discover("/jobs/" + job.id + "/analyze", {}),
@@ -33,9 +33,9 @@ export function OpportunityEnrichment({ job }: { job: Listing }) {
   }
   return <Card className="panel" id="job-enrichment">
     <SectionHeader title="Employer information" action={<Button type="button" aria-expanded={open}
-      onClick={() => setOpen(!open)}>{open ? "Close editor" : "Enrich opportunity"}</Button>} />
+      onClick={() => setOpen(!open)}>{open ? "Close editor" : job.description_is_snippet || !job.description ? "Complete posting & update score" : "Enrich opportunity"}</Button>} />
     {open && <form onSubmit={submit}>
-      <p>Open the employer’s posting and add the details you confirmed. Saving updates this opportunity and keeps the original provider text.</p>
+      <p>Open the employer’s posting and add the details you confirmed. Saving updates your fit score locally and keeps the original provider text.</p>
       <div className="discovery-fields">
         <label>Official employer URL<Input name="employer_url" type="url" maxLength={2048} defaultValue={job.employer_url ?? ""} /></label>
         <label>Employer requisition ID<Input name="requisition" maxLength={40} defaultValue={job.requisition ?? ""} /></label>
@@ -49,7 +49,7 @@ export function OpportunityEnrichment({ job }: { job: Listing }) {
         defaultValue={job.description_source === "owner" ? job.description : ""} /></label>
       <Button className="primary" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save employer information"}</Button>
     </form>}
-    {save.isSuccess && <div className="toolbar"><p role="status">Employer information saved.</p>
+    {save.isSuccess && <div className="toolbar"><p role="status">{analyze.isPending ? "Employer information saved. Updating fit estimate…" : analyze.isSuccess ? "Employer information saved and fit estimate updated." : "Employer information saved."}</p>
       <Button type="button" disabled={analyze.isPending} onClick={() => analyze.mutate()}>{analyze.isPending ? "Analyzing…" : "Reanalyze opportunity"}</Button></div>}
     {(save.error || analyze.error) && <p role="alert">{(save.error ?? analyze.error)?.message}</p>}
   </Card>

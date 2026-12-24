@@ -312,7 +312,7 @@ SOFTWARE = re.compile(
     r"developpeu(?:r|se)s?|developpement (?:web|informatique|logiciel|d.applications?)|"
     r"web (?:developer|development|engineering)|programming|programmation|genie logiciel|"
     r"data engineer|machine learning|"
-    r"intelligence artificielle|(?:ai|ia) (?:application|engineer)|cloud (?:engineer|engineering)|"
+    r"intelligence artificielle|(?:ai|ia) (?:application|engineer(?:ing)?|developer)|cloud (?:engineer|engineering)|"
     r"bases? de donnees|databases?|database development|ingenierie informatique|informatique|"
     r"embedded(?: software| systems?)?|logiciel embarque|systemes embarques?|(?:ai|ia) agents?|agents? (?:ia|intelligents?)|infrastructure engineering)\b"
     r"|(?<![\w+])c\+\+(?![\w+])"
@@ -335,7 +335,7 @@ SOFTWARE_EXTRA = re.compile(
     r"qa (?:automation|engineer)|data engineering|systemes d.information developpement|"
     r"developpement (?:et )?applicatif|administration (?:de|des) bases? de donnees|"
     r"ingenieur(?:e)? (?:logiciel|devops)|automatisation informatique|"
-    r"(?:ai|ia) (?:agents?|engineer|quality)|(?:reseaux|telecoms?) (?:software|informatique))\b"
+    r"(?:ai|ia) (?:agents?|engineer(?:ing)?|developer|quality)|(?:reseaux|telecoms?) (?:software|informatique))\b"
 )
 DUTIES = re.compile(
     r"\b(?:develop(?:per|ing|pement)?|implement(?:er|ing)?|concevoir|programmer|build|design|"

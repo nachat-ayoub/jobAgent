@@ -8,10 +8,10 @@ from app.profile.normalization import TECH_NAMES, key_for
 from app.matching.posting import ACTION, BACKGROUND, excerpts, posting_summary
 from app.matching.eligibility import LANGUAGES, FIELD, academic_fit, academic_types, language_fit, language_level_in_line
 
-VERSION = "matching-v9"
+VERSION = "matching-v10"
 TECH = ("Python Django FastAPI Flask Java JavaScript TypeScript React Vue Angular SQL PostgreSQL MySQL "
         "Docker Kubernetes Linux Git GitLab Jenkins Terraform AWS Azure Go Rust PHP Laravel Spring Kotlin "
-        "C++ C# C R HTML CSS ServiceNow Node.js Ruby PowerShell Bash .NET Jira CMake GoogleTest GMock UART MCP LLM FPGA RTL VHDL Verilog QuestaSim Xcelium SystemVerilog YAML Makefiles").split() + ["Power Automate", "Embedded Linux", "Embedded C", "Gemini API"]
+        "C++ C# C R HTML CSS ServiceNow Node.js Ruby PowerShell Bash .NET Jira CMake GoogleTest GMock UART MCP LLM FPGA RTL VHDL Verilog QuestaSim Xcelium SystemVerilog YAML Makefiles").split() + ["Power Automate", "Embedded Linux", "Embedded C", "Gemini API", "Express.js", "Next.js", "NestJS", "Spring Boot"]
 REQUIRED = re.compile(r"\b(required|must|essential|requirements|exige\w*|obligatoire\w*|requis\w*|indispensable\w*)\b")
 PREFERRED = re.compile(r"\b(preferred|nice.to.have|a plus|souhait\w*|apprecie\w*|appreciated|idealement|atout\w*|bonus)\b|\(\s*plus\s*\)")
 CANDIDATE = re.compile(r"\b(knowledge|experience|proficiency|familiar(?:ity)?|proficient|maitris\w*|connaissance\w*|competence\w*|bases)\b")
@@ -225,6 +225,72 @@ def rank_evidence(records, terms, role_topics):
             for section, values in ranked.items()}
 
 
+# Directional foundational evidence. A related technology is not proof of
+# proficiency in the requested tool, so it gets only partial estimate credit.
+ESTIMATE_FOUNDATIONS = {
+    "node.js": ("javascript", "typescript", "express.js", "nestjs"),
+    "express.js": ("node.js", "javascript", "typescript", "nestjs"),
+    "nestjs": ("node.js", "typescript", "express.js"),
+    "react": ("next.js",), "next.js": ("react", "typescript"),
+    "vue": ("javascript", "typescript", "react"), "angular": ("typescript", "react", "vue"),
+    "postgresql": ("sql", "mysql"), "mysql": ("sql", "postgresql"), "sql": ("postgresql", "mysql"),
+    "django": ("python", "flask", "fastapi"), "flask": ("python", "django", "fastapi"),
+    "fastapi": ("python", "django", "flask"), "laravel": ("php",),
+    "typescript": ("javascript",), "javascript": ("typescript",),
+    "embedded linux": ("linux",), "embedded c": ("c", "c++"),
+    "kubernetes": ("docker",), "c++": ("c",), "c": ("c++",),
+}
+FIT_ROLE_CREDIT = {"individual": 1., "verified_skill": .9, "learning": .5,
+                   "ai_assisted": .45, "team_context": .35, "transferable": .5, "unverified": 0.}
+
+
+def estimate_fit(scope, groups, relevance, records, *, incomplete=False, eligibility_review=False,
+                 coverage=None, unresolved=(), conflicts=(), strict_score=None, title_only=False):
+    """Estimate suitability independently of eligibility and evidence coverage.
+
+    Direct evidence is full credit, related skills partial credit. Unknown
+    profile evidence does not become a verified skill. This estimate is not
+    used by automatic high-match notifications or the strict score threshold.
+    """
+    if relevance <= 0 or not (groups or scope) or not any(
+        record.section in {"skill", "programming", "framework", "project", "experience"} for record in records
+    ):
+        return None, None, "needs_details"
+    weighted_possible = sum(group["weight"] for group in groups)
+    tech = None
+    if weighted_possible:
+        points = sum(group["weight"] * (1. if group["status"]=="verified" else
+                      .4 if group["status"]=="transferable" else 0.) for group in groups)
+        tech = points / weighted_possible
+    role = sum(FIT_ROLE_CREDIT[row["scope"]] for row in scope) / len(scope) if scope else None
+    fit = round(100 * (.6*tech + .4*role if tech is not None and role is not None else
+                       tech if tech is not None else role))
+    # Coverage measures how much was comparable, not the chance of a job offer.
+    # Low coverage remains separate from fit and cannot pass a strict gate.
+    role_known = sum(row["scope"] in {"individual", "verified_skill"} for row in scope)
+    role_coverage = round(100*role_known/len(scope)) if scope else None
+    confidence_parts = [value for value in (coverage, role_coverage) if value is not None]
+    confidence = round(sum(confidence_parts)/len(confidence_parts)) if confidence_parts else 0
+    # Role-only reports do not establish the full required technology set;
+    # complete-looking text without strict evidence is still provisional.
+    if not groups:
+        confidence = min(confidence,70)
+    if strict_score is None:
+        confidence = min(confidence,85)
+    if title_only:
+        confidence = min(confidence,25)
+    if incomplete:
+        confidence = min(confidence,35)
+    if eligibility_review:
+        confidence = min(confidence,60)
+    # Shrink limited-evidence predictions toward neutral instead of projecting a
+    # perfect or zero observed match onto the unknown parts of a whole posting.
+    # Confidence is still displayed separately; this isn't a hiring probability.
+    fit = round(50 + (fit - 50) * (.45 + .55 * confidence / 100))
+    provisional = bool(title_only or incomplete or eligibility_review or unresolved or conflicts or strict_score is None or confidence < 70)
+    return fit, confidence, "provisional" if provisional else "assessed"
+
+
 def evaluate(job, records):
     skills = {}
     for record in records:
@@ -297,9 +363,9 @@ def evaluate(job, records):
                 hits = [alternate]
                 label += " / another programming language"
         technical_possible += weight
-        relationship = next(((term, skills[foundation]) for term, _ in members
-                             for foundation in ({"embedded linux": ("linux",), "embedded c": ("c", "c++")}.get(term, ()))
-                             if foundation in skills), None)
+        relationship = next(((term, skills[skill_key(foundation)]) for term, _ in members
+                             for foundation in ESTIMATE_FOUNDATIONS.get(term, ())
+                             if skill_key(foundation) in skills), None)
         if hits:
             matches.extend(hits)
             technical_points += weight
@@ -307,8 +373,8 @@ def evaluate(job, records):
         else:
             state = "transferable" if relationship else "unverified"
             if relationship:
-                target = "Embedded Linux" if relationship[0] == "embedded linux" else "Embedded C"
-                transferable.append(f"{relationship[1]} → {target}: verified foundations are relevant; embedded experience needs confirmation.")
+                target = next(name for term, name in members if term == relationship[0])
+                transferable.append(f"{relationship[1]} → {target}: verified foundations are relevant; direct experience still needs confirmation.")
             if skills and not alternative_language:
                 gaps.append(label)
             (required_gaps if category == "Required" else preferred_gaps).append(label)
@@ -516,8 +582,19 @@ def evaluate(job, records):
     for section, _, _, hits in technology_mentions(segments):
         if section in {"purpose", "duties", "environment"}:
             work_tools.update(hits)
+    coverage = round(100 * known / assessed) if assessed and (relevance > 0 or technical_groups) else None
+    fit_estimate, fit_confidence, fit_status = estimate_fit(
+        scope, technical_groups, relevance, records,
+        incomplete=bool(getattr(job,"description_is_snippet",False) or not job.description.strip()),
+        eligibility_review=bool(getattr(job,"eligibility_review",None)), coverage=coverage,
+        unresolved=unresolved, conflicts=conflicts, strict_score=overall,
+        title_only=bool(scope and not technical_groups and all(row["job_excerpt"] == job.title for row in scope)))
+    if fit_estimate is not None and priority == "Insufficient information":
+        priority = "Promising lead" if fit_estimate >= 75 else "Review demonstrated fit"
+        recommendation = "Use the estimated fit to rank the lead; confirm the full responsibilities and eligibility."
     return dict(
-        version=VERSION, score=overall,
+        version=VERSION, score=overall, fit_estimate=fit_estimate,
+        fit_confidence=fit_confidence, fit_status=fit_status,
         assessment_scope=("combined" if role_score is not None and technical_score is not None else
                           "role evidence only" if role_score is not None else
                           "technical evidence only" if technical_score is not None else "unscored"),
@@ -537,7 +614,7 @@ def evaluate(job, records):
         talking_points=talking_points,
         technical_score=technical_score,
         unresolved_requirements=list(dict.fromkeys(unresolved)),
-        evidence_coverage=round(100 * known / assessed) if assessed and (relevance > 0 or technical_groups) else None,
+        evidence_coverage=coverage,
         basis=(f"Technical {technical_points}/{technical_possible} · role evidence {role_points}/{role_possible}"
                if technical_possible or role_possible else "No comparable technical or role evidence"),
         matching=matches, missing=gaps, requirements=important,
