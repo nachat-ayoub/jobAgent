@@ -239,7 +239,9 @@ it("persists a source mode and displays bounded discovery logs", async () => {
   expect(mode).toBe("disabled")
   fireEvent.click(screen.getByRole("button", { name: "View logs" }))
   expect(await screen.findByText(/Storage cap: 50 MB/)).toBeTruthy()
-  expect(await screen.findByText(/rate limit · 0 rows/)).toBeTruthy()
+  expect(await screen.findByText("Rate limit")).toBeTruthy()
+  expect(screen.getByText("Warning", {selector: ".badge"})).toBeTruthy()
+  expect(screen.getByText("Rows")).toBeTruthy()
 })
 
 it("keeps source selection, modes, and Jooble details independently accessible", async () => {
