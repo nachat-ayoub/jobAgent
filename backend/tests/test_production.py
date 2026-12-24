@@ -121,3 +121,27 @@ def test_restore_preserves_documents_when_workspace_database_is_missing(director
         orphan.chmod(0o600)
         safety = restore(directory, name, config)
         assert (directory / "backups" / safety / "documents" / orphan.name).read_bytes() == b"synthetic orphan"
+
+
+def test_external_top_level_dashboard_links_do_not_allow_cross_site_api(directory, tmp_path):
+    frontend = tmp_path / "frontend"
+    (frontend / "assets").mkdir(parents=True)
+    (frontend / "assets" / "index.js").write_text("export {}")
+    (frontend / "index.html").write_text("<title>JobAgent public shell</title>")
+    app = create_app(directory, frontend=frontend)
+    external = {"Sec-Fetch-Site":"cross-site","Sec-Fetch-Mode":"navigate","Sec-Fetch-Dest":"document"}
+    with TestClient(app,base_url="http://127.0.0.1:8000") as client:
+        # Discord job links, history links, and settings all receive only static HTML.
+        for path in ("/jobs/14","/discovery#search-history","/settings#settings-updates","/applications/1","/"):
+            reply=client.get(path,headers=external)
+            assert reply.status_code==200 and reply.text=="<title>JobAgent public shell</title>"
+            assert reply.headers["X-Frame-Options"]=="DENY"
+            assert reply.headers["Referrer-Policy"]=="no-referrer"
+        for path in ("/api/health","/api/profile/discovery/jobs/14","/api/profile","/api/activity","/assets/index.js","/docs","/data/profile.key"):
+            assert client.get(path,headers=external).status_code==403
+        assert client.get("/jobs/14",headers=external | {"Sec-Fetch-Dest":"iframe"}).status_code==403
+        assert client.get("/jobs/14",headers=external | {"Sec-Fetch-Mode":"cors"}).status_code==403
+        assert client.get("/jobs/14",headers={"Sec-Fetch-Site":"cross-site"}).status_code==403
+        assert client.get("/jobs/14",headers=external | {"Origin":"https://external.test"}).status_code==403
+        assert client.post("/api/profile/discovery/jobs/14/state",headers=external,json={"state":"dismissed"}).status_code==403
+        assert client.get("/api/profile/discovery/jobs/14").status_code==401

@@ -51,6 +51,27 @@ from app.integration_keys import router as integration_keys_router
 
 HOSTS = ["localhost", "127.0.0.1"]
 ORIGINS = [f"http://{host}:{port}" for host in HOSTS for port in (5173, 8000)]
+DASHBOARD_ROUTE = re.compile(
+    r"(?:|profile|discovery|applications|cv-studio|inbox|interviews|agent|activity|settings"
+    r"|(?:jobs|applications)/[0-9]+)/?"
+)
+
+
+def dashboard_navigation(request: Request, frontend: Path | None) -> bool:
+    """Allow navigation to the public SPA shell, not cross-site data access.
+
+    A clicked link in Discord, mail or ChatGPT can have Sec-Fetch-Site:
+    cross-site. Only a top-level GET document navigation to a known UI route
+    may receive index.html; all API requests, frames and subresources retain
+    the existing origin, session and fetch-site protections.
+    """
+    return bool(
+        frontend is not None
+        and request.method == "GET"
+        and request.headers.get("sec-fetch-mode") == "navigate"
+        and request.headers.get("sec-fetch-dest") == "document"
+        and DASHBOARD_ROUTE.fullmatch(request.url.path.removeprefix("/"))
+    )
 
 
 class Health(BaseModel):
@@ -167,7 +188,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
     async def check_origin(request: Request, call_next):
         if request.headers.get("origin") and request.headers["origin"] not in origins:
             return JSONResponse({"detail": "Unexpected browser origin"}, status_code=403)
-        if request.headers.get("sec-fetch-site") == "cross-site":
+        if request.headers.get("sec-fetch-site") == "cross-site" and not dashboard_navigation(request, frontend):
             return JSONResponse({"detail": "Cross-site request blocked"}, status_code=403)
         if request.url.path.startswith("/api/profile"):
             supplied = request.headers.get("x-jobagent-key", "").encode()
@@ -250,10 +271,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
         @app.get("/{path:path}", include_in_schema=False)
         @app.head("/{path:path}", include_in_schema=False)
         def dashboard(path: str):
-            if not re.fullmatch(
-                r"(?:|profile|discovery|applications|cv-studio|inbox|interviews|agent|activity|settings"
-                r"|(?:jobs|applications)/[0-9]+)/?", path
-            ):
+            if not DASHBOARD_ROUTE.fullmatch(path):
                 raise HTTPException(404)
             return FileResponse(frontend / "index.html", headers={"Cache-Control": "no-cache"})
 
