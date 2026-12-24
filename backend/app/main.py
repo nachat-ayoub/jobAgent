@@ -46,6 +46,7 @@ from app.database import Activity, make_engine
 from app.version import VERSION as APP_VERSION
 from app.autostart import Autostart, router as autostart_router
 from app.live_events import activity_delta
+from app.integration_keys import router as integration_keys_router
 
 HOSTS = ["localhost", "127.0.0.1"]
 ORIGINS = [f"http://{host}:{port}" for host in HOSTS for port in (5173, 8000)]
@@ -150,6 +151,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
     app.include_router(calendar_router)
     app.include_router(discord_router)
     app.include_router(discovery_router)
+    app.include_router(integration_keys_router)
     app.include_router(matching_router)
     app.include_router(ollama_setup_router)
     app.include_router(codex_setup_router)

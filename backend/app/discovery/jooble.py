@@ -46,7 +46,7 @@ def credential(workspace):
     try:
         key = read_private(workspace / KEY_FILE, 200).strip()
     except FileNotFoundError:
-        return None, "Install the Jooble Morocco key from your local terminal."
+        return None, "Add your Jooble Morocco API key in Settings → Discovery APIs."
     except (OSError, ValueError):
         return None, "Jooble credential must be an owner-only regular file."
     return (key, None) if KEY_FORMAT.fullmatch(key) else (None, "Jooble credential has an invalid format.")
