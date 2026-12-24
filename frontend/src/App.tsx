@@ -1,18 +1,18 @@
-import { version } from "../package.json"
 import { Button } from "@/components/ui/button"
 import { themePresets, useThemePreset } from "@/lib/theme-presets"
 import { BrandLockup } from "@/components/BrandLockup"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom"
-import { ChevronRight, PanelLeft, Moon, Sun, Laptop, Server, Menu, X } from "lucide-react"
-import { modules } from "@/lib/modules"
+import { ChevronRight, PanelLeft, Moon, Sun, Server, Menu, X } from "lucide-react"
+import { modules, updatePage } from "@/lib/modules"
 import { useWorkspace } from "@/lib/workspace"
 import { LiveNotices } from "@/components/LiveNotices"
+import { UpdateSidebar } from "@/components/UpdateSidebar"
 import { WorkspaceRoutes } from "@/components/WorkspaceRoutes"
 
 export default function App() {
   const {pathname, search} = useLocation()
-  const page = modules.find(item => item.path === pathname) ?? (/^\/jobs\/[^/]+$/.test(pathname)
+  const page = pathname === "/updates" ? updatePage : modules.find(item => item.path === pathname) ?? (/^\/jobs\/[^/]+$/.test(pathname)
     ? {...modules[1], title:"Job details"} : /^\/applications\/\d+$/.test(pathname) ? {...modules[2], title:"Application details"} : undefined)
   const {health,journal,notices,dismiss} = useWorkspace(pathname === "/")
   const [collapsed,setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed")
@@ -76,8 +76,7 @@ export default function App() {
           <NavLink key={m.path} to={m.path} end={m.path === "/"} title={m.title} aria-label={m.title}
             className={({isActive}) => isActive || (m.path === "/discovery" && pathname.startsWith("/jobs/")) ? "active" : ""}
             onClick={() => setMobile(false)}><m.icon size={17} aria-hidden="true"/><span>{m.title}</span></NavLink>)}</section>)}</nav>
-      <div className="local"><span className="local-icon"><Laptop size={17} aria-hidden="true"/></span>
-        <div><b>Local workspace</b><small>Data stays on this device</small></div></div>
+      <UpdateSidebar connected={connected} onNavigate={()=>setMobile(false)}/>
     </aside>
     <div className="body">
       <header className="bar">
@@ -92,6 +91,6 @@ export default function App() {
         <WorkspaceRoutes pathname={pathname} search={search} page={page}
           dashboard={{entries:journal.data ?? [], loading:journal.isPending, error:journal.isError, connected}}
           appearance={{preset, onPresetChange:setPreset, dark, onDarkChange:setDark}}/>
-    <footer><Server size={14}/> Local workspace <span><Link to="/settings#settings-updates" title="Check for JobAgent updates">JobAgent · v{version}</Link></span></footer></main></div>
+    <footer><Server size={14} aria-hidden="true"/> Data stays on this device</footer></main></div>
   </div>
 }

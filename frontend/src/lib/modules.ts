@@ -1,4 +1,4 @@
-import { LayoutDashboard, Search, ClipboardList, FileText, UserRound, Mail, CalendarClock, Bot, History, Settings } from "lucide-react"
+import { LayoutDashboard, Search, ClipboardList, FileText, UserRound, Mail, CalendarClock, Bot, History, Settings, ArrowUpCircle } from "lucide-react"
 export const modules = [
   {path:"/", title:"Overview", icon:LayoutDashboard, group:"Workspace", phase:1, detail:"Your internship search at a glance."},
   {path:"/discovery", title:"Internship discovery", icon:Search, group:"Workspace", phase:3, detail:"Find internships using your verified preferences and permitted job sources."},
@@ -11,3 +11,5 @@ export const modules = [
   {path:"/activity", title:"Activity logs", icon:History, group:"System", phase:1, detail:"A chronological journal of workspace events."},
   {path:"/settings", title:"Settings", icon:Settings, group:"System", phase:7, detail:"Customize appearance and manage Gmail, Calendar, Discord and CV provider settings."}
 ]
+
+export const updatePage = {path:"/updates", title:"Updates", icon:ArrowUpCircle, group:"System", phase:10, detail:"Check for new versions and securely update your local installation."}

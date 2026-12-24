@@ -112,6 +112,23 @@ def latest(root, env, remote):
     return fields[0]
 
 
+def release_version(remote, revision):
+    """Best-effort display only; installation is always bound to the Git SHA."""
+    match = ORIGIN.fullmatch(remote)
+    if not match or not SHA.fullmatch(revision):
+        return None
+    url = f"https://raw.githubusercontent.com/{match[1]}/{match[2]}/{revision}/frontend/package.json"
+    try:
+        with build_opener(ProxyHandler({})).open(url, timeout=5) as response:
+            raw = response.read(16385)
+        if len(raw) > 16384:
+            return None
+        version = json.loads(raw).get("version")
+        return version if isinstance(version, str) and re.fullmatch(r"\d{1,5}\.\d{1,5}\.\d{1,5}", version) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def write_state(workspace, **state):
     directory = workspace.lstat()
     if not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid() or directory.st_mode & 0o077:

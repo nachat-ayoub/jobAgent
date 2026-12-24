@@ -132,7 +132,7 @@ def test_external_top_level_dashboard_links_do_not_allow_cross_site_api(director
     external = {"Sec-Fetch-Site":"cross-site","Sec-Fetch-Mode":"navigate","Sec-Fetch-Dest":"document"}
     with TestClient(app,base_url="http://127.0.0.1:8000") as client:
         # Discord job links, history links, and settings all receive only static HTML.
-        for path in ("/jobs/14","/discovery#search-history","/settings#settings-updates","/applications/1","/"):
+        for path in ("/jobs/14","/discovery#search-history","/settings#settings-updates","/updates","/applications/1","/"):
             reply=client.get(path,headers=external)
             assert reply.status_code==200 and reply.text=="<title>JobAgent public shell</title>"
             assert reply.headers["X-Frame-Options"]=="DENY"

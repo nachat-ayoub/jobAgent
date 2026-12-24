@@ -17,6 +17,7 @@ def test_authenticated_confirmed_exact_revision(client, directory, monkeypatch):
     up = client.app.state.app_update
     monkeypatch.setattr(up, "inspect", lambda:(BASE,REMOTE,{"PATH":"/usr/bin:/bin"}))
     monkeypatch.setattr(worker, "latest", lambda *args:TARGET)
+    monkeypatch.setattr(worker, "release_version", lambda *args:"0.4.0")
     commands=[]
     def launch(args, **kwargs):
         commands.append(args)
@@ -28,7 +29,7 @@ def test_authenticated_confirmed_exact_revision(client, directory, monkeypatch):
     client.headers["X-JobAgent-Key"]=auth
     assert client.post(ROUTE+"/install",json={"revision":TARGET,"confirm":True}).status_code==409
     check=client.post(ROUTE+"/check",json={}).json()
-    assert check["latest"]==TARGET and check["current"]==BASE
+    assert check["latest"]==TARGET and check["current"]==BASE and check["latest_version"]=="0.4.0"
     assert client.post(ROUTE+"/install",json={"revision":TARGET,"confirm":False}).status_code==422
     assert client.post(ROUTE+"/install",json={"revision":"c"*40,"confirm":True}).status_code==409
     assert not commands
@@ -143,3 +144,49 @@ def test_inspect_real_checkout_refuses_dirty_branch_and_unknown_origin(tmp_path)
     git("switch","main")
     git("remote","set-url","origin","file:///tmp/unsafe")
     with pytest.raises(worker.UpdateError,match="public GitHub"): worker.inspect(root,env)
+
+
+def test_automatic_update_check_is_authenticated_cached_and_never_installs(client, monkeypatch):
+    up = client.app.state.app_update
+    monkeypatch.setattr(up, "inspect", lambda:(BASE,REMOTE,{"PATH":"/usr/bin:/bin"}))
+    calls = []
+    def latest(*args):
+        calls.append(args)
+        return TARGET
+    monkeypatch.setattr(worker, "latest", latest)
+    monkeypatch.setattr(worker, "release_version", lambda *args:"0.4.0")
+    route = ROUTE + "/summary"
+    auth = client.headers.pop("X-JobAgent-Key")
+    assert client.get(route).status_code == 401
+    client.headers["X-JobAgent-Key"] = auth
+    assert client.get(route,headers={"Origin":"https://foreign.test"}).status_code == 403
+    assert not calls
+    first = client.get(route).json()
+    assert first["latest"] == TARGET and first["latest_version"] == "0.4.0"
+    assert client.get(route).json() == first
+    assert len(calls) == 1
+    assert not up.active()
+    assert client.post(ROUTE+"/check",json={}).json()["latest"] == TARGET
+    assert len(calls) == 2
+    assert client.get(route).json()["latest"] == TARGET
+    assert len(calls) == 2
+    up.summary_checked = (time.monotonic()-601, first)
+    assert client.get(route).json()["latest"] == TARGET
+    assert len(calls) == 3
+
+
+def test_remote_version_uses_only_validated_repo_and_revision(monkeypatch):
+    calls = []
+    class Reply:
+        def __enter__(self): return self
+        def __exit__(self,*args): pass
+        def read(self,*args): return b'{"version":"0.4.0"}'
+    def open_url(url, timeout):
+        calls.append((url,timeout))
+        return Reply()
+    monkeypatch.setattr(worker,"build_opener",lambda *args:SimpleNamespace(open=open_url))
+    assert worker.release_version(REMOTE, TARGET) == "0.4.0"
+    assert calls == [("https://raw.githubusercontent.com/nachat-ayoub/jobAgent/"+TARGET+"/frontend/package.json",5)]
+    assert worker.release_version("https://example.org/jobAgent.git", TARGET) is None
+    assert worker.release_version(REMOTE, "../unsafe") is None
+    assert len(calls) == 1

@@ -31,6 +31,7 @@ class AppUpdate:
         self.root, self.workspace, self.production = root, workspace, production
         self.lock = Lock()
         self.checked = None
+        self.summary_checked = None
 
     def last(self):
         try:
@@ -73,7 +74,7 @@ class AppUpdate:
         active = self.active()
         if last and last.get("state") == "running" and not active:
             last = last | {"state":"failed","message":"Updater stopped before confirming completion. Check the recovery command."}
-        result = {"version":VERSION,"available":False,"running":active,"last":last,"current":None,"latest":None,"reason":None}
+        result = {"version":VERSION,"available":False,"running":active,"last":last,"current":None,"latest":None,"latest_version":None,"reason":None}
         if active:
             return result
         try:
@@ -85,12 +86,27 @@ class AppUpdate:
                     latest = updater.latest(self.root, env, remote)
                 except (updater.UpdateError, OSError, subprocess.SubprocessError):
                     raise updater.UpdateError("Could not check GitHub main. Check your connection and try again.") from None
-                self.checked = (current, remote, latest, time.monotonic())
+                latest_version = VERSION if latest == current else updater.release_version(remote, latest)
+                self.checked = (current, remote, latest, time.monotonic(), latest_version)
             if self.checked and self.checked[:2] == (current, remote) and time.monotonic()-self.checked[3]<600:
                 result["latest"] = self.checked[2]
+                result["latest_version"] = self.checked[4]
         except (updater.UpdateError, OSError, subprocess.SubprocessError) as error:
             result["reason"] = str(error) if isinstance(error, updater.UpdateError) else "Could not verify app update availability."
         return result
+
+    def check(self, automatic=False):
+        # One bounded background check across all dashboard tabs. Manual checks
+        # always revalidate checkout and remote before offering an installation.
+        with self.lock:
+            if self.active():
+                return self.status()
+            now = time.monotonic()
+            if automatic and self.summary_checked and now - self.summary_checked[0] < 600:
+                return self.summary_checked[1]
+            result = self.status(check=True)
+            self.summary_checked = (time.monotonic(), result)
+            return result
 
     def install(self, revision):
         with self.lock:
@@ -122,11 +138,14 @@ def status(request: Request):
     return request.app.state.app_update.status()
 
 
+@router.get("/summary")
+def summary(request: Request):
+    return request.app.state.app_update.check(automatic=True)
+
+
 @router.post("/check")
 def check(request: Request):
-    operation = request.app.state.app_update
-    with operation.lock:
-        return operation.status(check=True)
+    return request.app.state.app_update.check()
 
 
 @router.post("/install",status_code=202)
