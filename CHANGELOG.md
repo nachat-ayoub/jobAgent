@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 — 2026-12-24
+
+- Restore a vivid, fixed-color favicon using the original transparent J/checkmark: white J, fine dark outline, blue-to-violet checkmark. Dashboard themes and wordmark remain unchanged.
+
 ## 0.3.2 — 2026-12-24
 
 - Configure Tavily and Jooble API keys and the Discord bot token directly in the unlocked dashboard. Masked input, private local storage, explicit replace/remove, no automatic test or quota reset. Existing Google OAuth client uploads remain available.
