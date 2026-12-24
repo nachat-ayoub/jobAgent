@@ -5,41 +5,23 @@ import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Badge, SectionHeader } from "@/components/ui/workspace"
-import { profileRequest, ProfileError } from "@/lib/profile"
+import { ProfileError } from "@/lib/profile"
+import { updateRequest, updateStatusKey as key, updateSummaryKey, type UpdateStatus } from "@/lib/app-update"
 
-type UpdateState = {
-  state: "running" | "complete" | "failed"
-  stage: string
-  message: string
-  backup?: string | null
-  target?: string
-  updated?: number
-}
-type Status = {
-  version: string; available: boolean; running: boolean; current: string | null
-  latest: string | null; reason: string | null; last: UpdateState | null
-}
-const key = ["settings", "app-update"] as const
 const recovery = "./jobagent update && ./jobagent start && ./jobagent status"
-
-async function request(path = "", body?: unknown) {
-  return (await profileRequest("/settings/app-update"+path,body===undefined?{}:{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)
-  })).json()
-}
 
 export function AppUpdateSettings() {
   const cache = useQueryClient()
   const [waiting, setWaiting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [requestedAt, setRequestedAt] = useState(0)
-  const status = useQuery({queryKey:key,queryFn:():Promise<Status>=>request(),retry:false,
+  const status = useQuery({queryKey:key,queryFn:():Promise<UpdateStatus>=>updateRequest(),retry:false,
     refetchInterval:query => waiting || query.state.data?.running ? 2500 : false})
-  const check = useMutation({mutationFn:():Promise<Status>=>request("/check",{}),
-    onSuccess:data=>cache.setQueryData(key,data)})
-  const install = useMutation({mutationFn:(revision:string)=>request("/install",{revision,confirm:true}),
-    onMutate:()=>{setRequestedAt(Date.now()/1000);setWaiting(true)}, onSuccess:()=>void status.refetch(),
-    onError:error=>{if(error instanceof ProfileError) setWaiting(false); void status.refetch()}})
+  const check = useMutation({mutationFn:():Promise<UpdateStatus>=>updateRequest("/check",{}),
+    onSuccess:data=>{cache.setQueryData(key,data);cache.setQueryData(updateSummaryKey,data)}})
+  const install = useMutation({mutationFn:(revision:string)=>updateRequest("/install",{revision,confirm:true}),
+    onMutate:()=>{setRequestedAt(Date.now()/1000);setWaiting(true);cache.setQueryData<UpdateStatus>(updateSummaryKey,old=>old?{...old,running:true}:old)}, onSuccess:()=>void status.refetch(),
+    onError:error=>{if(error instanceof ProfileError) setWaiting(false); void status.refetch();void cache.invalidateQueries({queryKey:updateSummaryKey})}})
   const data = status.data
   const busy = waiting || !!data?.running
   const available = data?.available && data.latest && data.current !== data.latest
@@ -47,9 +29,9 @@ export function AppUpdateSettings() {
     if (waiting && data?.last && data.last.state !== "running" && !data.running && !install.isPending && !status.isError) {
       if (data.last.target !== install.variables || (data.last.updated ?? 0) < Math.floor(requestedAt)-1) return
       if (data.last.state === "complete") window.location.reload()
-      else setWaiting(false)
+      else {setWaiting(false);cache.setQueryData(updateSummaryKey,data)}
     }
-  },[waiting,data,install.isPending,install.variables,status.isError,requestedAt])
+  },[waiting,data,install.isPending,install.variables,status.isError,requestedAt,cache])
   return <Card className="panel profile">
     <SectionHeader title="JobAgent updates" description="Check GitHub for new app releases and update this local installation." action={
       data ? <Badge tone={busy?"info":"neutral"}>{busy?"Updating":"v"+data.version}</Badge> : undefined
@@ -60,6 +42,7 @@ export function AppUpdateSettings() {
       </div>
       <div><h3 className="font-semibold">GitHub main</h3>
         <p>{available ? "Update available" : data?.latest && data.latest===data.current ? "Up to date" : "Not checked"}</p>
+        {data?.latest_version && <strong>v{data.latest_version}</strong>}
         {data?.latest && <small>Git revision {data.latest.slice(0,8)}</small>}
       </div>
     </div>
@@ -67,7 +50,7 @@ export function AppUpdateSettings() {
     <div className="profile-actions">
       <Button type="button" disabled={!data?.available || busy || check.isPending} onClick={()=>check.mutate()}><RefreshCw aria-hidden="true"/>{check.isPending?"Checking GitHub…":"Check for updates"}</Button>
       {available && <Button type="button" variant="default" disabled={busy || check.isPending || install.isPending} onClick={()=>{
-        if(window.confirm("Update JobAgent to Git revision "+data.latest!.slice(0,8)+"? JobAgent will back up your workspace, temporarily stop the server, rebuild and restart automatically.")) install.mutate(data.latest!)
+        if(window.confirm("Update JobAgent "+(data.latest_version ? "to v"+data.latest_version+" (revision "+data.latest!.slice(0,8)+")" : "to Git revision "+data.latest!.slice(0,8))+"? JobAgent will back up your workspace, temporarily stop the server, rebuild and restart automatically.")) install.mutate(data.latest!)
       }}><ArrowDownToLine aria-hidden="true"/>Update JobAgent</Button>}
     </div>
     {!busy && data?.reason && <div className="flex flex-col gap-2" role="status"><p>{data.reason}</p>

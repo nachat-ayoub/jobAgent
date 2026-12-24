@@ -9,6 +9,7 @@ import type { modules } from "@/lib/modules"
 import type { Settings as SettingsPage } from "@/pages/Settings"
 
 // The overview is the normal first screen. Load other workflows only on navigation.
+const Updates = lazy(()=>import("@/components/AppUpdate").then(m=>({default:m.AppUpdateSettings})))
 const Settings = lazy(()=>import("@/pages/Settings").then(m=>({default:m.Settings})))
 const Inbox = lazy(()=>import("@/pages/Inbox").then(m=>({default:m.Inbox})))
 const Interviews = lazy(()=>import("@/pages/Interviews").then(m=>({default:m.Interviews})))
@@ -42,6 +43,7 @@ function Page({pathname,search,page,dashboard,appearance}:Props) {
   switch(pathname) {
     case "/": return <Dashboard {...dashboard}/>
     case "/settings": return <Settings {...appearance}/>
+    case "/updates": return <Updates/>
     case "/inbox": return <Inbox/>
     case "/interviews": return <Interviews/>
     case "/applications": return <Applications/>

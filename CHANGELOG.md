@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.10 — 2026-12-24
+
+- Replace the sidebar’s local workspace badge with the installed JobAgent version, update availability and a dedicated updater page. A bounded authenticated check detects updates without installing anything automatically.
+
 ## 0.3.9 — 2026-12-24
 
 - Rank viable internships and jobs using a local fit estimate that credits direct and transferable evidence, with separate confidence and eligibility. Provisional results are never used for strict high-match alerts. Include incomplete and eligibility-review listings in automatic and bulk analysis without model requests; stale scores stay hidden.

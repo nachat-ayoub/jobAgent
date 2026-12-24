@@ -1,6 +1,6 @@
 [project]
 name = "jobagent"
-version = "0.3.9"
+version = "0.3.10"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115,<1",

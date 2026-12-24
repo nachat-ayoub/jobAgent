@@ -52,7 +52,7 @@ from app.integration_keys import router as integration_keys_router
 HOSTS = ["localhost", "127.0.0.1"]
 ORIGINS = [f"http://{host}:{port}" for host in HOSTS for port in (5173, 8000)]
 DASHBOARD_ROUTE = re.compile(
-    r"(?:|profile|discovery|applications|cv-studio|inbox|interviews|agent|activity|settings"
+    r"(?:|profile|discovery|applications|cv-studio|inbox|interviews|agent|activity|settings|updates"
     r"|(?:jobs|applications)/[0-9]+)/?"
 )
 
