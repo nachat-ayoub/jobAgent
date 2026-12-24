@@ -503,6 +503,7 @@ function SearchForm({
                       (state?.checked ? "Last request succeeded" : state ? "No requests recorded" : "Status unavailable")}
                   </small>
                   {state?.detail && <small>{state.detail}</small>}
+                  {(k === "tavily" || k === "jooble") && <small><Link to="/settings#settings-discovery">{state?.configured ? "Manage API key" : "Set up API key"} ↗</Link></small>}
                   {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">{k === "tavily" ? "Get a free Tavily API key ↗" : "Open provider / native alerts ↗"}</a>{k !== "tavily" && " · paste a listing in Import a job URL"}</small>}
                   {state?.checked && <small className="flex flex-wrap items-baseline gap-1">Last checked <SearchHistoryTimestamp started={new Date(state.checked * 1000).toISOString()}/></small>}
                   {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}

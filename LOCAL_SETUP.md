@@ -151,11 +151,13 @@ None are required for first use. Set these up only after local discovery and doc
 
 ### Tavily web search (optional)
 
-Create a free account and API key at [Tavily](https://app.tavily.com/), with no paid overage enabled. Stop JobAgent, run `./jobagent tavily-install` and enter the key at the hidden prompt. Start JobAgent, open **Discovery → Configure search**, enable **Tavily · Web search**, and optionally test the connection (one credit; no saved jobs). JobAgent uses basic search only, with at most 10 local credits per search, 30 per day by default and a maximum of 1,000 per UTC month. Adjust down via ignored .env if using your key elsewhere. The private credential and atomic credit ledger are not included in DB snapshots. See the [Tavily guide](USER_GUIDE.md#tavily-web-search-optional) for coverage and review of incomplete listings.
+Create a free account and API key at [Tavily](https://app.tavily.com/), with no paid overage enabled. Unlock My profile, open **Settings → Discovery APIs → Tavily API key**, paste the key and confirm the free-tier conditions, then click **Save Tavily API key**. Open **Discovery → Configure search**, enable **Tavily · Web search**, and optionally test the connection (one credit; no saved jobs). JobAgent uses basic search only, with at most 10 local credits per search, 30 per day by default and a maximum of 1,000 per UTC month. Adjust down via ignored .env if using your key elsewhere. The private credential and atomic credit ledger are not included in DB snapshots. See the [Tavily guide](USER_GUIDE.md#tavily-web-search-optional) for coverage and review of incomplete listings.
 
 ### Jooble Morocco
 
-Obtain your own API key under the [official API portal](https://ma.jooble.org/api/about), and check that your grant covers the planned local scheduled use. Stop the service, run `./jobagent jooble-install` and provide the key at the hidden prompt. Restart. In Discovery, select **Test Jooble connection**, then enable it in a saved preset. The default local request budget is 60/day. Never copy the key into chat, source code or command arguments.
+Obtain your own API key under the [official API portal](https://ma.jooble.org/api/about), and check that your grant covers the planned local scheduled use. Unlock My profile, open **Settings → Discovery APIs → Jooble Morocco API key**, paste the key, confirm your grant, and save. In Discovery, select **Test Jooble connection**, then enable it in a saved preset. The default local request budget is 60/day. Never copy the key into chat, source code or command arguments.
+
+To replace or remove a credential, use the same Settings panel. Finish active searches and connection tests first. The old terminal installers remain optional offline fallbacks. No restart is needed for dashboard changes.
 
 ### Gmail (read-only)
 
@@ -169,16 +171,9 @@ Open **Settings → Calendar** and follow the same guided OAuth setup for the Go
 
 1. Create a private Discord server you own. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application and its bot.
 2. Under **Installation**, add the `bot` and `applications.commands` scopes for Guild Install. Invite it to your own server using the installation link. No Administrator permissions, message-content intent or public webhook URL are needed.
-3. Under **Bot**, generate/reset the token. Enter it privately at the hidden terminal prompt; do not paste it into a chat, URL, repository or log.
-
-   ```bash
-   install -d -m 700 "$HOME/.local/share/jobagent/private/discord"
-   (umask 077; read -rsp "Discord bot token: " token; printf '\n'; printf '%s\n' "$token" > "$HOME/.local/share/jobagent/private/discord/token")
-   chmod 600 "$HOME/.local/share/jobagent/private/discord/token"
-   ```
-
+3. Under **Bot**, generate/reset the token. In JobAgent open **Settings → Notifications**, paste the token into the password field, confirm and save it privately. Do not paste it into a chat, URL, repository or log.
 4. Enable **Developer Mode** under Discord **User Settings → Advanced**. Copy your user ID and server ID by right-clicking their icons. These are numeric strings, not your display name.
-5. Unlock My profile in JobAgent. In **Settings → Discord bot**, enter the two IDs, save while disabled, then send a test notification. Check your private direct messages (allow DMs from server members). If the test passes, choose categories, enable the bot and save.
+5. Unlock My profile in JobAgent. In **Settings → Notifications**, enter the two IDs, save while disabled, then send a test notification. Check your private direct messages (allow DMs from server members). If the test passes, choose categories, enable the bot and save.
 6. Open a direct message with the bot and type `/jobs`, `/status`, `/applications`, `/interviews` or `/help`. Replies are private and read-only. Your laptop and running JobAgent service are required. No public server or interaction endpoint is needed. The private Discord server is only for authorization; you do not need to use its channels.
 
 [Detailed Discord setup](README.md#discord-optional) · [Discord bot documentation](https://docs.discord.com/developers/bots/overview). A previous Telegram token is not reusable. The update leaves old Telegram records intact and retires Telegram delivery.

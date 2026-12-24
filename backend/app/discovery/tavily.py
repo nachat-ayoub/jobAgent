@@ -65,7 +65,7 @@ def credential(workspace):
     try:
         key = read_private(workspace / KEY_FILE, 220).strip()
     except FileNotFoundError:
-        return None, "Install your free Tavily API key with ./jobagent tavily-install."
+        return None, "Add your free Tavily API key in Settings → Discovery APIs."
     except (OSError, ValueError):
         return None, "Tavily credential must be an owner-only regular file."
     return (key, None) if KEY_FORMAT.fullmatch(key) else (None, "Tavily credential has an invalid format.")

@@ -1,3 +1,4 @@
+import { IntegrationKey } from "@/components/IntegrationKey"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useState } from "react"
@@ -52,8 +53,7 @@ function Preferences({ status }: { status: Status }) {
     status.minimum_score !== score || status.notifications.join() !== selected.join()
   return <>
     <p>{status.connected ? "Bot connected" : status.enabled ? "Waiting for the bot connection" : "Bot disabled"}</p>
-    <p>{status.token_configured ? "Private bot token file found." :
-      <>Place the token in the private workspace file <code>discord/token</code> with permissions 0600.</>}</p>
+    <IntegrationKey service="discord" blocked={status.enabled}/>
     <form onSubmit={(event) => {
       event.preventDefault()
       if (enabled && (!status.enabled || status.user_id !== user || status.guild_id !== guild) &&
