@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.7 — 2026-12-24
+
+- Allow external top-level document links to the public dashboard shell, including Discord job review links. Cross-site API calls, writes, assets and iframes remain blocked; profile authorization is unchanged.
+
 ## 0.3.6 — 2026-12-24
 
 - Native Discord notification embeds distinguish incomplete leads, verified matches, source errors and reminders. Owner-only Details, Shortlist and Dismiss buttons recheck current private DM ownership and delivery state; posting and local review links are separated. Slash commands remain read-only. No notification history is replayed.

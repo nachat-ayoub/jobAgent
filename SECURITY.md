@@ -17,7 +17,7 @@ Avoid touching other users' accounts, real credentials, provider infrastructure 
 
 ## Safe operation
 
-- Use the service only on loopback. Do not expose it through a public reverse proxy or open port.
+- Use the service only on loopback. Do not expose it through a public reverse proxy or open port. Top-level external navigation to known dashboard pages may load the public static shell; cross-site API calls, embedded frames and non-navigation requests remain blocked. The subsequent same-origin dashboard still requires local profile authorization.
 - Store profiles, databases, keys, OAuth clients, bot tokens, CVs, logs and backup snapshots in an owner-only workspace outside the project checkout.
 - Never paste your access key or API token into a chat, public issue, screenshot, URL or commit. Revoke and rotate an exposed credential promptly; deleting a file alone does not erase it from Git history.
 - Review and approve imported facts and model suggestions. External job text, recruiter messages and model output are untrusted input, not instructions that can authorize actions.
