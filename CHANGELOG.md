@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — 2026-12-24
+
+- Configure Tavily and Jooble API keys and the Discord bot token directly in the unlocked dashboard. Masked input, private local storage, explicit replace/remove, no automatic test or quota reset. Existing Google OAuth client uploads remain available.
+- Discovery source cards link directly to key setup. No database migration.
+
 ## 0.3.1 — 2026-12-23
 
 - Codex CLI settings now distinguish the installed executable, latest stable release and CV-compatible version. With explicit confirmation, update the existing verified user-owned npm global package in place; otherwise use copyable official terminal update instructions. No second installation is created for an update. Node 16+ is sufficient for the current Codex npm package; JobAgent's Node 24 build prerequisite is separate.
