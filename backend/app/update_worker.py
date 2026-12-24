@@ -66,8 +66,10 @@ def local_env():
 
 def inspect(root, env):
     metadata = root.lstat()
-    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o022:
-        raise UpdateError("The checkout is not an owner-controlled directory.")
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid():
+        raise UpdateError("The JobAgent directory is not owned by the running Linux user. Use your own checkout.")
+    if metadata.st_mode & 0o022:
+        raise UpdateError("The JobAgent directory is writable by other users or groups. Remove group/other write permission in your own checkout, then refresh status.")
     if git(root, env, "rev-parse", "--show-toplevel") != str(root):
         raise UpdateError("The running app is not an unpacked Git checkout.")
     if git(root, env, "symbolic-ref", "--short", "HEAD") != "main":

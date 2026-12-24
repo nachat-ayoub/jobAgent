@@ -70,7 +70,10 @@ export function AppUpdateSettings() {
         if(window.confirm("Update JobAgent to Git revision "+data.latest!.slice(0,8)+"? JobAgent will back up your workspace, temporarily stop the server, rebuild and restart automatically.")) install.mutate(data.latest!)
       }}><ArrowDownToLine aria-hidden="true"/>Update JobAgent</Button>}
     </div>
-    {!busy && data?.reason && <p role="status">{data.reason}</p>}
+    {!busy && data?.reason && <div className="flex flex-col gap-2" role="status"><p>{data.reason}</p>
+      {data.reason.includes("writable by other users") && <><p>From your JobAgent directory (if you own it), remove group and other write permission. This does not change your own access.</p><pre>chmod go-w .</pre><Button type="button" size="sm" onClick={()=>void navigator.clipboard.writeText("chmod go-w .").then(()=>setCopied(true)).catch(()=>setCopied(false))}><Copy aria-hidden="true"/>{copied?"Copied":"Copy permission fix"}</Button></>}
+      <Button type="button" size="sm" disabled={status.isFetching} onClick={()=>void status.refetch()}><RefreshCw aria-hidden="true"/>Refresh status</Button>
+    </div>}
     {check.error && <p role="alert">{check.error.message}</p>}
     {install.error instanceof ProfileError && <p role="alert">{install.error.message}</p>}
     {status.error && !busy && <p role="alert">{status.error instanceof ProfileError && status.error.status===401?<Link to="/profile">Unlock My profile to manage updates.</Link>:"Could not check update status."}</p>}
