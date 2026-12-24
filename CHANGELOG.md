@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6 — 2026-12-24
+
+- Native Discord notification embeds distinguish incomplete leads, verified matches, source errors and reminders. Owner-only Details, Shortlist and Dismiss buttons recheck current private DM ownership and delivery state; posting and local review links are separated. Slash commands remain read-only. No notification history is replayed.
+- Search result toasts now focus and expand the latest search history report even when already on Discovery. Soft shadows no longer clip into a rectangular block.
+- Discovery logs expand across the full workspace with filters, severity, local timestamps, metrics, pagination, exact diagnostics and copy controls; underlying storage limits and discovery behavior are unchanged.
+
 ## 0.3.5 — 2026-12-24
 
 - Settings → Updates checks the public GitHub origin and installs an explicitly confirmed fast-forward revision through a detached systemd user job, with validated backup, dependency rebuild, restart and health check. The footer version opens Updates. Local changes, active work and unsupported installations are blocked. No automatic update or database migration is required.

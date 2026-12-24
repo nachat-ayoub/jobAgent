@@ -10,7 +10,7 @@
   <a href="#job-sources">Job sources</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="CHANGELOG.md">v0.3.5</a>
+  <a href="CHANGELOG.md">v0.3.6</a>
 </p>
 
 JobAgent is a personal career workspace for students, graduates and early-career developers. Discover internships and junior software jobs, compare them against a verified profile, tailor your CV, prepare application materials and track your recruitment journey in one dashboard.
@@ -137,7 +137,7 @@ Core discovery, matching and template CV preparation do not require these accoun
 | **Tavily** | Optional bounded official web-search API; [install a key and review credit limits](LOCAL_SETUP.md#tavily-web-search-optional). |
 | **Gmail** | Review recruitment messages and possible interviews with read access. [OAuth setup](LOCAL_SETUP.md#gmail-read-only). |
 | **Google Calendar** | Review interviews and confirm changes to your own calendar. [OAuth setup](LOCAL_SETUP.md#google-calendar). |
-| **Discord** | Private messages and read-only bot commands. [Authorization and configuration](#discord-optional). |
+| **Discord** | Private embed notifications, local opportunity buttons and read-only bot commands. [Authorization and configuration](#discord-optional). |
 
 ### Discord (optional)
 
