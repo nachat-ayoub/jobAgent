@@ -110,7 +110,7 @@ export function Dashboard({ entries, loading, error, connected }: {entries:Entry
     </section>
     <div className="overview-layout">
       <div className="overview-main">
-        <Card className="panel opportunity-panel"><SectionHeader title="Recent opportunities" description={summary ? `${summary.relevant} relevant opportunities` : "Review listings and decide which jobs to shortlist."}
+        <Card className="panel opportunity-panel"><SectionHeader title="Recent opportunities" description={summary ? `${summary.relevant} relevant opportunities` : "Review listings and save jobs for later review."}
           action={<Button asChild variant="outline" size="sm"><Link to="/discovery">All opportunities <ArrowRight size={14} aria-hidden="true"/></Link></Button>} />
           {stats.isPending ? <Skeleton label="Loading opportunities" /> : summary?.recent?.length ? <ul className="opportunity-list">
             {summary.recent.map(job => <RecentOpportunity key={job.id} job={job} />)}

@@ -126,7 +126,7 @@ export function JobDetails({ id }: { id: string }) {
           {job.availability !== "closed" && <TrackApplication job={id}/>}
           <Button disabled={action.isPending || (job.availability === "closed" && job.state !== "shortlisted")} onClick={() => action.mutate({
             path: "/jobs/" + id + "/state", body: { state: job.state === "shortlisted" ? "discovered" : "shortlisted" },
-          })}><Bookmark size={15} aria-hidden="true" />{job.state === "shortlisted" ? "Remove from shortlist" : "Shortlist"}</Button>
+          })}><Bookmark size={15} aria-hidden="true" />{job.state === "shortlisted" ? "Remove from saved" : "Save"}</Button>
           <Link className="button" to={"/cv-studio?job=" + id}><FileText size={16} aria-hidden="true"/>Create tailored CV</Link>
           <details className="job-more"><summary>More actions</summary><div className="toolbar">
             <Button disabled={action.isPending} onClick={() => action.mutate({
@@ -838,7 +838,7 @@ function ListingStatus({ job }: { job: Listing }) {
   return <Badge tone={job.freshness === "unknown" || job.freshness === "stale" || job.availability === "closed" ? "warning" :
     job.state === "shortlisted" ? "success" : "neutral"}>{
       job.availability === "closed" || job.availability === "potentially_stale" ? availabilityLabels[job.availability] :
-      job.state === "shortlisted" ? "Shortlisted" : job.state === "dismissed" ? "Dismissed" :
+      job.state === "shortlisted" ? "Saved" : job.state === "dismissed" ? "Dismissed" :
       job.relevance === "uncertain" ? "Needs information" : job.relevance === "irrelevant" ? "Irrelevant" :
       job.relevance === "not_internship" ? "Not an internship" : job.relevance === "transition" ? "Career transition" : job.relevance === "potential" ? "Related technical" : "Direct software"
   }</Badge>
@@ -849,7 +849,7 @@ function ListingActions({ job, action, disabled }: { job: Listing; action: Retur
   const decide = (state: string) => action.mutate({ path: "/jobs/" + job.id + "/state", body: { state } })
   const shortlisted = job.state === "shortlisted"
   const dismissed = job.state === "dismissed"
-  const shortlistLabel = shortlisted ? "Remove from shortlist" : "Shortlist"
+  const shortlistLabel = shortlisted ? "Remove from saved" : "Save"
   const dismissLabel = dismissed ? "Restore" : "Dismiss"
   const analyzePath = "/jobs/" + job.id + "/analyze"
   const analyzing = action.isPending && action.variables?.path === analyzePath
@@ -1026,7 +1026,7 @@ export function Discovery() {
             Status
             <NativeSelect value={filters.state} onChange={(e) => filter("state", e.target.value)}>
               {["all", "discovered", "shortlisted", "dismissed"].map((s) => (
-                <NativeSelectOption key={s}>{s}</NativeSelectOption>
+                <NativeSelectOption key={s} value={s}>{s === "shortlisted" ? "Saved" : s}</NativeSelectOption>
               ))}
             </NativeSelect>
           </label>

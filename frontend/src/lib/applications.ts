@@ -1,7 +1,7 @@
 import { profileRequest } from "./profile"
 
 export const stages = {
-  shortlisted: "Shortlisted",
+  shortlisted: "Saved",
   preparing: "Preparing application",
   awaiting_approval: "Awaiting approval",
   approved: "Approved",
