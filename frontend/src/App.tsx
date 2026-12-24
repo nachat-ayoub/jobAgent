@@ -92,6 +92,6 @@ export default function App() {
         <WorkspaceRoutes pathname={pathname} search={search} page={page}
           dashboard={{entries:journal.data ?? [], loading:journal.isPending, error:journal.isError, connected}}
           appearance={{preset, onPresetChange:setPreset, dark, onDarkChange:setDark}}/>
-    <footer><Server size={14}/> Local workspace <span>JobAgent · v{version}</span></footer></main></div>
+    <footer><Server size={14}/> Local workspace <span><Link to="/settings#settings-updates" title="Check for JobAgent updates">JobAgent · v{version}</Link></span></footer></main></div>
   </div>
 }
