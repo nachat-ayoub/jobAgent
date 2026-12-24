@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.5 — 2026-12-24
+
+- Settings → Updates checks the public GitHub origin and installs an explicitly confirmed fast-forward revision through a detached systemd user job, with validated backup, dependency rebuild, restart and health check. The footer version opens Updates. Local changes, active work and unsupported installations are blocked. No automatic update or database migration is required.
+
 ## 0.3.4 — 2026-12-24
 
 - Opportunity avatars show recognizable source favicons from Google’s favicon endpoint using only fixed public domain names and no referrer; missing icons use redesigned, opaque company initials. No favicon files are bundled or saved.
