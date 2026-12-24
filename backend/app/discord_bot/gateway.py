@@ -6,6 +6,8 @@ from discord import app_commands
 from sqlalchemy.orm import Session
 
 from app.discord_bot.messages import command_reply
+from app.discord_bot.presentation import ACTION, opportunity_action, command_card, command_view
+from app.applications.workflow import write
 
 COMMANDS = {
     "status": "Show JobAgent connection and workload",
@@ -64,9 +66,47 @@ class Gateway(discord.Client):
                     text = command_reply(db, "/"+name, int(time.time()))
             except Exception:
                 text = "JobAgent could not verify this command. Check the local dashboard."
-            await interaction.followup.send(text[:1900], ephemeral=True,
-                                            allowed_mentions=discord.AllowedMentions.none(),
-                                            suppress_embeds=True)
+            await interaction.followup.send("JobAgent is running." if name=="status" and text.startswith("JobAgent is running.") else None,
+                                            embed=command_card(name,text), view=command_view(name,text), ephemeral=True,
+                                            allowed_mentions=discord.AllowedMentions.none())
+
+    async def on_interaction(self, interaction):
+        if interaction.type != discord.InteractionType.component:
+            return
+        custom_id = (interaction.data or {}).get("custom_id")
+        if not isinstance(custom_id,str) or not custom_id.startswith("jobagent:"):
+            return
+        cfg = self.config
+        try:
+            permitted = (ACTION.fullmatch(custom_id) and cfg.enabled and cfg == self.worker.config()
+                         and str(interaction.user.id)==cfg.user_id and not interaction.user.bot
+                         and interaction.guild_id is None
+                         and getattr(interaction.channel,"type",None)==discord.ChannelType.private
+                         and not interaction.context.private_channel and self.user is not None
+                         and interaction.message is not None and interaction.message.author.id == self.user.id
+                         and (interaction.data or {}).get("component_type")==2)
+        except Exception:
+            permitted = False
+        if not permitted:
+            await interaction.response.send_message("This private JobAgent action is not available to you.",
+                                                    ephemeral=True,allowed_mentions=discord.AllowedMentions.none())
+            return
+        await interaction.response.defer(ephemeral=True,thinking=True)
+        async with self.worker.lock:
+            try:
+                if cfg != self.worker.config():
+                    raise ValueError("changed")
+                await self.worker.bot.verify_owner(cfg)
+                if self.worker.state.app_update.active():
+                    raise ValueError("update running")
+                with write(self.worker.engine) as db:
+                    message, card = opportunity_action(db,cfg,custom_id,int(time.time()))
+            except Exception:
+                message, card = "Could not verify or complete that action. Review it in JobAgent.",None
+            options = {"ephemeral":True,"allowed_mentions":discord.AllowedMentions.none()}
+            if card:
+                options["embed"] = discord.Embed.from_dict(card)
+            await interaction.followup.send(message,**options)
 
     async def on_ready(self):
         try:

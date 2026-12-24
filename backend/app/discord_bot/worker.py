@@ -19,6 +19,7 @@ from app.discord_bot.messages import CATEGORY_BY_PREFIX, notification_events, re
 from app.discord_bot.models import Delivery, DiscordCursor, DiscordSettings
 from app.discord_bot.transport import Bot, BotError
 from app.discord_bot.gateway import Gateway
+from app.discord_bot.presentation import present_delivery
 
 MAX_ATTEMPTS = 3
 
@@ -123,11 +124,12 @@ class DiscordWorker:
                 if not text:
                     row.state, row.message = "skipped", ""
                     return row.state
+                notice = present_delivery(db, key, now, text)
                 row.state = "dispatching"
                 row.attempts += 1
                 attempts = row.attempts
             try:
-                await self.bot.send(cfg, text)
+                await self.bot.send(cfg, notice)
             except BotError as exc:
                 self.error, self.connected = str(exc), False
                 if exc.retry_after is not None:

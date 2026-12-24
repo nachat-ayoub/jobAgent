@@ -16,9 +16,10 @@ def valid_id(value):
 
 
 class BotError(Exception):
-    def __init__(self, message, *, retry_after=None, uncertain=False):
+    def __init__(self, message, *, retry_after=None, uncertain=False, status_code=None):
         super().__init__(message)
         self.retry_after, self.uncertain = retry_after, uncertain
+        self.status_code = status_code
 
 
 class Bot:
@@ -67,7 +68,7 @@ class Bot:
         if response.status_code >= 500:
             raise BotError("Discord service error.", uncertain=dispatch, retry_after=None if dispatch else 30)
         if not response.is_success:
-            raise BotError("Discord rejected the request. Check the bot token, server ownership, and DM settings.")
+            raise BotError("Discord rejected the request. Check the bot token, server ownership, and DM settings.",status_code=response.status_code)
         try:
             body = response.json()
         except ValueError:
@@ -94,9 +95,35 @@ class Bot:
                 or len(recipients) != 1 or not isinstance(recipients[0], dict)
                 or recipients[0].get("id") != cfg.user_id):
             raise BotError("Discord did not confirm a private conversation with the owner.")
-        result = await self._call(cfg.token, "POST", "/channels/"+channel+"/messages",
-                                  {"content": text[:1900], "allowed_mentions": {"parse": []}, "flags": 4},
-                                  dispatch=True)
+        from app.discord_bot.presentation import RichNotice
+        payload = text.payload() if isinstance(text, RichNotice) else {"content": text[:1900], "allowed_mentions": {"parse": []}, "flags": 4}
+        path = "/channels/"+channel+"/messages"
+        try:
+            result = await self._call(cfg.token, "POST", path, payload, dispatch=True)
+        except BotError as error:
+            # HTTP 400 is a definite rejected payload, never a possible
+            # delivery. If Discord rejects a loopback link button, preserve
+            # the native embed and other actions; never retry an uncertain send.
+            if not isinstance(text, RichNotice) or error.status_code != 400:
+                raise
+            rows = []
+            for action_row in payload.get("components", []):
+                components = [part for part in action_row["components"]
+                              if not part.get("url","").startswith("http://127.0.0.1:")]
+                if components:
+                    rows.append({"type":1,"components":components})
+            fallback = {key:value for key,value in payload.items() if key!="components"}
+            if rows:
+                fallback["components"] = rows
+            try:
+                if rows == payload.get("components", []):
+                    raise error
+                result = await self._call(cfg.token,"POST",path,fallback,dispatch=True)
+            except BotError as second:
+                if second.status_code != 400:
+                    raise
+                result = await self._call(cfg.token,"POST",path,
+                    {"content":text[:1900],"allowed_mentions":{"parse":[]},"flags":4},dispatch=True)
         if not valid_id(result.get("id")) or result.get("channel_id") != channel:
             raise BotError("Discord did not confirm delivery.", uncertain=True)
         return result
