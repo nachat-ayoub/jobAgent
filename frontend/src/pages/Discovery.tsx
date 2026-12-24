@@ -15,7 +15,7 @@ import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
 import { TrackApplication } from "@/components/TrackApplication"
 import { Fragment, useEffect, useRef, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
 import {
@@ -922,6 +922,9 @@ function DiscoveryLogs({ sources }: { sources: Record<string, string> }) {
 
 export function Discovery() {
   const [routeParams] = useSearchParams()
+  const {hash, key: navigationKey} = useLocation()
+  const handledHistoryLink = useRef<string | undefined>(undefined)
+  const historyPanel = useRef<HTMLDivElement>(null)
   const importFromAlert = routeParams.get("import") === "alert"
   const settings = useQuery({
     queryKey: ["discovery", "config"],
@@ -943,6 +946,22 @@ export function Discovery() {
     queryFn: () => discover<Run[]>("/searches?page=" + historyPage),
     enabled: !!settings.data && historyPage > 1,
   })
+  // A notification links to the newest report, not merely the Discovery route.
+  // A distinct navigation key also handles repeated clicks on the same fragment.
+  useEffect(() => {
+    if (hash !== "#search-history" || handledHistoryLink.current === navigationKey) return
+    if (historyPage !== 1) {
+      setHistory(1)
+      return
+    }
+    if (!settings.data || latest.isPending || latest.isFetching || !historyPanel.current) return
+    const panel = historyPanel.current
+    handledHistoryLink.current = navigationKey
+    const disclosure = panel.querySelector<HTMLDetailsElement>("details.run-disclosure")
+    if (disclosure) disclosure.open = true
+    panel.scrollIntoView?.({behavior: "instant", block: "start"})
+    panel.focus({preventScroll: true})
+  }, [hash, navigationKey, historyPage, latest.isPending, latest.isFetching, settings.data])
   const runs = historyPage === 1 ? latest : older
   const active = latest.data?.find((r) => r.status === "running")
   const unfinished = active ?? (latest.data?.[0] && ["paused", "interrupted"].includes(latest.data[0].status) ? latest.data[0] : undefined)
@@ -1128,7 +1147,7 @@ export function Discovery() {
       </Card>
       <div className="workspace-section-label"><h2>Search management</h2><p>Manage sources, inspect logs and import a specific listing.</p></div>
       <div className="discovery-management"><div className="management-column"><DiscoveryLogs sources={settings.data.sources}/><OtherSources/>{!importFromAlert && <ManualImport/>}</div>
-      <Card className="panel search-history-panel">
+      <Card className="panel search-history-panel" id="search-history" tabIndex={-1} ref={historyPanel}>
         <SectionHeader title="Search history" description="Newest first · local time" action={<CopyHistoryReport key={historyPage} runs={runs.data ?? []} label="Copy history page" />} />
         {active && historyPage > 1 && <Button onClick={() => setHistory(1)}>View active search</Button>}
         {runs.error && <Failure error={runs.error} />}

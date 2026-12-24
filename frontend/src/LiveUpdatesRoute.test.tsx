@@ -74,3 +74,53 @@ it("refreshes mounted dashboard data and only shows new committed meaningful out
   mounted.unmount()
   client.clear()
 })
+
+it("opens and focuses the latest report from a search notification even from older history on Discovery", async () => {
+  vi.stubGlobal("WebSocket",MockSocket)
+  const config = {keyword:"stage",location:"Morocco",kind:"internship",days:7,months:0,skill:"",limit:5,sources:["alten"]}
+  const runs = Array.from({length:10}, (_,i)=>({id:20-i,started:new Date(Date.now()-120000*(i+1)).toISOString(),status:"partial",config,current:null,reports:[]}))
+  const older = [{...runs[0],id:10,status:"completed"}]
+  const scroll = vi.fn()
+  const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype,"scrollIntoView")
+  Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{configurable:true,value:scroll})
+  vi.stubGlobal("fetch", async (url:string) => Response.json(
+    url.endsWith("/health") ? {status:"ready",database:"connected"}
+      : url.endsWith("/config") ? {defaults:config,previous:null,keywords:[],locations:[],skills:[],sources:{alten:"ALTEN"}}
+      : url.includes("/searches?page=1") ? runs
+      : url.includes("/searches?page=2") ? older
+      : url.includes("/jobs?") ? {items:[],total:0}
+      : url.endsWith("/sources") ? {} : []
+  ))
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}})
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/discovery"]}><App/></MemoryRouter></QueryClientProvider>)
+    await screen.findByText("Latest")
+    fireEvent.click(screen.getByRole("button",{name:"Older searches"}))
+    await waitFor(()=>expect(screen.queryByText("Latest")).toBeNull())
+    const socket = MockSocket.sockets[0]
+    act(()=>socket.message({type:"activity",latest:1}))
+    act(()=>socket.message({type:"activity",latest:2,events:[{id:2,code:"discovery.partial"}]}))
+    const link = await screen.findByRole("link",{name:"View latest search report"})
+    expect(link.getAttribute("href")).toBe("/discovery#search-history")
+    fireEvent.click(link)
+    await waitFor(()=>{
+      const panel = document.getElementById("search-history")!
+      expect(document.activeElement).toBe(panel)
+      expect(panel.querySelector("details.run-disclosure")?.hasAttribute("open")).toBe(true)
+      expect(within(panel).getByText("Latest")).toBeTruthy()
+      expect(scroll).toHaveBeenCalled()
+    })
+    expect(screen.queryByRole("region",{name:"Workspace notifications"})).toBeNull()
+    const panel = document.getElementById("search-history")!
+    panel.querySelector("details.run-disclosure")!.removeAttribute("open")
+    fireEvent.click(screen.getByRole("button",{name:"Older searches"}))
+    act(()=>socket.message({type:"activity",latest:3,events:[{id:3,code:"discovery.failed"}]}))
+    fireEvent.click(await screen.findByRole("link",{name:"View latest search report"}))
+    await waitFor(()=>expect(panel.querySelector("details.run-disclosure")?.hasAttribute("open")).toBe(true))
+    expect(scroll).toHaveBeenCalledTimes(2)
+  } finally {
+    client.clear()
+    if (originalScroll) Object.defineProperty(HTMLElement.prototype,"scrollIntoView",originalScroll)
+    else Reflect.deleteProperty(HTMLElement.prototype,"scrollIntoView")
+  }
+})
