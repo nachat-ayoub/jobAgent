@@ -9,7 +9,7 @@ external assets.
   compact navigation and icon sizes.
 - `wordmark-light.svg` / `wordmark-dark.svg`: complete JobAgent lockup for the
   expanded sidebar and other horizontal contexts. Keep its aspect ratio (178:40).
-- `favicon.svg`: original transparent J/check mark in fixed neutral mid-gray. It
+- `favicon.svg`: original transparent J/check mark in fixed white and blue-violet gradient, with a slim dark outline. It
   stays the same in all app and browser themes; the application
   lockup separately follows the dashboard theme.
 - Light mode uses Catppuccin Latte mauve and blue; dark mode uses Catppuccin

@@ -69,10 +69,19 @@ def assets() -> dict[str, str]:
             wordmark += "    </g>\n"
         wordmark += "  </g>\n"
         result[f"wordmark-{mode}.svg"] = document("0 0 178 40", icon + wordmark, "JobAgent")
-    # Keep the original open silhouette at its full size. Mid-gray provides
-    # at least 3:1 contrast on common light and dark browser toolbars without
-    # a background tile or dependence on the dashboard/browser theme.
-    favicon = mark("#7d7d7d", "#7d7d7d")
+    # Fixed brand colors from the Discord bot avatar. The thin dark outline
+    # keeps the white J legible on pale tabs without adding a background tile.
+    favicon = (
+        '  <defs>\n'
+        '    <linearGradient id="match-gradient" x1="0%" y1="100%" x2="100%" y2="0%">\n'
+        '      <stop offset="0%" stop-color="#078ef2"/>\n'
+        '      <stop offset="100%" stop-color="#8629ee"/>\n'
+        '    </linearGradient>\n'
+        '  </defs>\n'
+        f'  <path fill="#ffffff" stroke="#30364b" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill" d="{MONOGRAM}"/>\n'
+        f'  <path d="{MATCH}" fill="none" stroke="url(#match-gradient)" stroke-width="4.5"'
+        ' stroke-linecap="round" stroke-linejoin="round"/>\n'
+    )
     result["favicon.svg"] = document("0 0 40 40", favicon, "JobAgent")
     return result
 
