@@ -10,7 +10,7 @@
   <a href="#job-sources">Job sources</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="CHANGELOG.md">v0.3.3</a>
+  <a href="CHANGELOG.md">v0.3.4</a>
 </p>
 
 JobAgent is a personal career workspace for students, graduates and early-career developers. Discover internships and junior software jobs, compare them against a verified profile, tailor your CV, prepare application materials and track your recruitment journey in one dashboard.
@@ -199,6 +199,7 @@ See [architecture and implementation boundaries](ARCHITECTURE.md).
 
 - The service is bound to loopback for single-user operation. Do not expose it to the internet.
 - Profiles, imported CVs, generated materials, logs, databases, backups and keys belong in an owner-only private workspace. Never commit them.
+- Opportunity avatars request Google’s favicon service using a fixed public source domain and no referrer. Google can see the request IP and source domain; no private listing URL, keywords, profile or API key is sent. Missing icons show initials.
 - Search providers receive configured keywords and locations. Optional account integrations contact their respective services. If you explicitly select Codex, verified evidence and job text may leave the machine for remote inference; Ollama runs locally.
 - Match scores are based on verified evidence, not an employer decision. A job listing or model output cannot authorize an action.
 - Keep AI and integration accounts optional, and check provider time/usage limits before enabling them.
