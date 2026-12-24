@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-labelledby="title">
   <title id="title">JobAgent</title>
-  <path fill="#7d7d7d" d="M6 4H30L25 12H19V22A15 15 0 0 1 4 37H2V30H4A8 8 0 0 0 12 22V12H6Z"/>
-  <path d="M23 20L28 25L37 14" fill="none" stroke="#7d7d7d" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="match-gradient" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#078ef2"/>
+      <stop offset="100%" stop-color="#8629ee"/>
+    </linearGradient>
+  </defs>
+  <path fill="#ffffff" stroke="#30364b" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill" d="M6 4H30L25 12H19V22A15 15 0 0 1 4 37H2V30H4A8 8 0 0 0 12 22V12H6Z"/>
+  <path d="M23 20L28 25L37 14" fill="none" stroke="url(#match-gradient)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

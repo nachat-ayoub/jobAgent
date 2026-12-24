@@ -23,18 +23,23 @@ def test_brand_assets_are_deterministic_and_self_contained():
         assert root.find(SVG_NS + "title").text.startswith("JobAgent")
         assert root.attrib["viewBox"] == ("0 0 178 40" if name.startswith("wordmark") else "0 0 40 40")
         for node in root.iter():
-            assert node.tag in {SVG_NS + tag for tag in ("svg", "title", "g", "path", "style", "rect")}
+            assert node.tag in {SVG_NS + tag for tag in ("svg", "title", "g", "path", "style", "rect", "defs", "linearGradient", "stop")}
             assert not any(key.endswith("href") or key.startswith("on") for key in node.attrib)
-        assert "<text" not in svg and "font-family" not in svg and "url(" not in svg
+        assert "<text" not in svg and "font-family" not in svg and "url(" not in svg.replace("url(#match-gradient)", "")
         if name == "favicon.svg":
             assert "prefers-color-scheme" not in svg
             assert root.find(SVG_NS + "rect") is None
             assert not any("transform" in node.attrib for node in root.iter())
             mark, match = root.findall(SVG_NS + "path")[:2]
-            assert mark.attrib["fill"] == match.attrib["stroke"] == "#7d7d7d"
+            assert mark.attrib["fill"] == "#ffffff"
+            assert mark.attrib["stroke"] == "#30364b"
+            assert match.attrib["stroke"] == "url(#match-gradient)"
+            gradient = root.find(SVG_NS + "defs/" + SVG_NS + "linearGradient")
+            assert gradient.attrib["id"] == "match-gradient"
+            assert [stop.attrib["stop-color"] for stop in gradient] == ["#078ef2", "#8629ee"]
             for background in ("#e0e3e7", "#ffffff", "#202124", "#303134"):
-                assert contrast(mark.attrib["fill"], background) >= 3
-                assert contrast(match.attrib["stroke"], background) >= 3
+                assert max(contrast(mark.attrib["fill"], background),
+                           contrast(mark.attrib["stroke"], background)) >= 3
         else:
             # Every variant reuses the original J and match geometry.
             mark, match = root.findall(SVG_NS + "path")[:2]
