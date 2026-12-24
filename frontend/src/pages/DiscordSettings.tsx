@@ -101,7 +101,7 @@ export function DiscordSettingsCard() {
   })
   return <Card className="panel profile">
     <h2>Discord bot</h2>
-    <p>Use your own private server. The server is only for authorization. Notifications and slash commands work in your private Discord direct messages. Opportunity buttons can show details, shortlist or dismiss local listings. They never submit applications or send recruiter emails.</p>
+    <p>Use your own private server. The server is only for authorization. Notifications and slash commands work in your private Discord direct messages. Opportunity buttons can show details, save or dismiss local listings. They never submit applications or send recruiter emails.</p>
     {status.error && <Failure error={status.error} />}
     {status.data && <Preferences status={status.data} />}
   </Card>

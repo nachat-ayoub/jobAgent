@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.8 — 2026-12-24
+
+- Simplify Discord opportunity embeds with clickable approved posting titles, compact location and compatibility fields, native publication timestamps, status colors, and detailed evidence on demand. Rate-limit notices use amber and show retry status. Save and Dismiss refresh the original notification after a verified local decision.
+- Rename Shortlist to Save throughout the website and Discord labels; existing state, filters and persisted jobs remain unchanged.
+
 ## 0.3.7 — 2026-12-24
 
 - Allow external top-level document links to the public dashboard shell, including Discord job review links. Cross-site API calls, writes, assets and iframes remain blocked; profile authorization is unchanged.

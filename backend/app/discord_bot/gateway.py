@@ -6,7 +6,7 @@ from discord import app_commands
 from sqlalchemy.orm import Session
 
 from app.discord_bot.messages import command_reply
-from app.discord_bot.presentation import ACTION, opportunity_action, command_card, command_view
+from app.discord_bot.presentation import ACTION, opportunity_action, command_card, command_view, component_view
 from app.applications.workflow import write
 
 COMMANDS = {
@@ -100,9 +100,27 @@ class Gateway(discord.Client):
                 if self.worker.state.app_update.active():
                     raise ValueError("update running")
                 with write(self.worker.engine) as db:
-                    message, card = opportunity_action(db,cfg,custom_id,int(time.time()))
+                    message, card, replacement = opportunity_action(db,cfg,custom_id,int(time.time()))
             except Exception:
-                message, card = "Could not verify or complete that action. Review it in JobAgent.",None
+                message, card, replacement = "Could not verify or complete that action. Review it in JobAgent.",None,None
+            if replacement:
+                embed_data, rows = replacement
+                try:
+                    await interaction.message.edit(embed=discord.Embed.from_dict(embed_data),
+                        view=component_view(rows),allowed_mentions=discord.AllowedMentions.none())
+                except discord.HTTPException as error:
+                    # A definite rejection of loopback links may be retried as an
+                    # edit (not a second delivery); local decision is already committed.
+                    if error.status == 400:
+                        try:
+                            await interaction.message.edit(embed=discord.Embed.from_dict(embed_data),
+                                view=component_view(rows,local_links=False),allowed_mentions=discord.AllowedMentions.none())
+                        except Exception:
+                            message += " The original notification could not refresh."
+                    else:
+                        message += " The original notification could not refresh."
+                except Exception:
+                    message += " The original notification could not refresh."
             options = {"ephemeral":True,"allowed_mentions":discord.AllowedMentions.none()}
             if card:
                 options["embed"] = discord.Embed.from_dict(card)

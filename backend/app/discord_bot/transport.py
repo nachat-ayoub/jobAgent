@@ -115,6 +115,14 @@ class Bot:
             fallback = {key:value for key,value in payload.items() if key!="components"}
             if rows:
                 fallback["components"] = rows
+            # Keep a copyable local destination only when Discord refused its link button.
+            local_urls = [part["url"] for action_row in payload.get("components", [])
+                          for part in action_row["components"]
+                          if part.get("url","").startswith("http://127.0.0.1:")]
+            if local_urls and fallback.get("embeds"):
+                original = fallback["embeds"][0]
+                fallback["embeds"] = [original | {"fields": [*original.get("fields", []),
+                    {"name":"Review locally","value":f"`{local_urls[0]}`","inline":False}]}]
             try:
                 if rows == payload.get("components", []):
                     raise error
