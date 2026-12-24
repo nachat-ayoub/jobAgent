@@ -1,3 +1,4 @@
+import { DiscoveryLogs } from "@/components/DiscoveryLogs"
 import { ListingMatch } from "@/components/ListingMatch"
 import { SectionNavigation } from "@/components/SectionNavigation"
 import { SourceQuality } from "@/components/SourceQuality"
@@ -15,7 +16,7 @@ import { OpportunityEnrichment } from "@/components/OpportunityEnrichment"
 import { SearchHistoryTimestamp } from "@/components/SearchHistoryTimestamp"
 import { TrackApplication } from "@/components/TrackApplication"
 import { Fragment, useEffect, useRef, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@/components/ui/card"
 import {
@@ -881,47 +882,11 @@ function ListingActions({ job, action, disabled }: { job: Listing; action: Retur
   </div>
 }
 
-type DiscoveryLog = {
-  time: string; event: string; source?: string | null; run?: number | null;
-  status?: string; duration_ms?: number; rows?: number; added?: number; seen?: number;
-  existing?: number; filtered?: number; planned?: number; offset?: number;
-}
-function DiscoveryLogs({ sources }: { sources: Record<string, string> }) {
-  const [open, setOpen] = useState(false)
-  const [source, setSource] = useState("")
-  const logs = useQuery({
-    queryKey: ["discovery", "logs", source],
-    queryFn: () => discover<{ entries: DiscoveryLog[]; cap_bytes: number; available: boolean }>(
-      "/logs?" + new URLSearchParams({ ...(source ? { source } : {}), limit: "100" })),
-    enabled: open, refetchInterval: open ? 5000 : false, retry: false,
-  })
-  return <Card className="panel">
-    <SectionHeader title="Discovery logs" description="Detailed request events and errors, stored locally with automatic rotation."
-      action={<Button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide logs" : "View logs"}</Button>} />
-    {open && <>
-      <div className="toolbar"><label>Log source <NativeSelect value={source} onChange={e => setSource(e.target.value)}>
-        <NativeSelectOption value="">All sources</NativeSelectOption>{Object.entries(sources).map(([key, name]) => <NativeSelectOption key={key} value={key}>{name}</NativeSelectOption>)}
-      </NativeSelect></label><Button onClick={() => logs.refetch()}>Refresh logs</Button></div>
-      {logs.error && <Failure error={logs.error} />}
-      {!logs.data && !logs.error && <Skeleton label="Loading discovery logs" />}
-      {logs.data && <><p>Storage cap: {Math.round(logs.data.cap_bytes / 1000000)} MB across five rotating files.</p>
-        {!logs.data.available ? <p role="alert">Discovery logs are unavailable.</p> : logs.data.entries.length === 0 ? <p>No events recorded yet.</p> :
-          <div className="table-scroll"><table><thead><tr><th>Time</th><th>Source</th><th>Run</th><th>Event</th><th>Details</th></tr></thead>
-            <tbody>{logs.data.entries.map((entry, index) => <tr key={entry.time + index}>
-              <td><DateTime value={entry.time} relative /></td><td>{entry.source ? sourceName(entry.source) : "All"}</td>
-              <td>{entry.run ?? "—"}</td><td>{entry.event.replaceAll("_", " ")}</td>
-              <td>{[entry.status?.replaceAll("_", " "), entry.duration_ms != null ? entry.duration_ms + " ms" : null,
-                entry.rows != null ? entry.rows + " rows" : null, entry.seen != null ? entry.seen + " seen" : null,
-                entry.added != null ? entry.added + " added" : null, entry.existing != null ? entry.existing + " existing" : null,
-                entry.filtered != null ? entry.filtered + " filtered" : null, entry.planned != null ? entry.planned + " planned" : null,
-                entry.offset != null ? "offset " + entry.offset : null].filter(Boolean).join(" · ")}</td>
-            </tr>)}</tbody></table></div>}</>}
-    </>}
-  </Card>
-}
-
 export function Discovery() {
   const [routeParams] = useSearchParams()
+  const {hash, key: navigationKey} = useLocation()
+  const handledHistoryLink = useRef<string | undefined>(undefined)
+  const historyPanel = useRef<HTMLDivElement>(null)
   const importFromAlert = routeParams.get("import") === "alert"
   const settings = useQuery({
     queryKey: ["discovery", "config"],
@@ -943,6 +908,22 @@ export function Discovery() {
     queryFn: () => discover<Run[]>("/searches?page=" + historyPage),
     enabled: !!settings.data && historyPage > 1,
   })
+  // A notification links to the newest report, not merely the Discovery route.
+  // A distinct navigation key also handles repeated clicks on the same fragment.
+  useEffect(() => {
+    if (hash !== "#search-history" || handledHistoryLink.current === navigationKey) return
+    if (historyPage !== 1) {
+      setHistory(1)
+      return
+    }
+    if (!settings.data || latest.isPending || latest.isFetching || !historyPanel.current) return
+    const panel = historyPanel.current
+    handledHistoryLink.current = navigationKey
+    const disclosure = panel.querySelector<HTMLDetailsElement>("details.run-disclosure")
+    if (disclosure) disclosure.open = true
+    panel.scrollIntoView?.({behavior: "instant", block: "start"})
+    panel.focus({preventScroll: true})
+  }, [hash, navigationKey, historyPage, latest.isPending, latest.isFetching, settings.data])
   const runs = historyPage === 1 ? latest : older
   const active = latest.data?.find((r) => r.status === "running")
   const unfinished = active ?? (latest.data?.[0] && ["paused", "interrupted"].includes(latest.data[0].status) ? latest.data[0] : undefined)
@@ -1127,8 +1108,8 @@ export function Discovery() {
         </div>
       </Card>
       <div className="workspace-section-label"><h2>Search management</h2><p>Manage sources, inspect logs and import a specific listing.</p></div>
-      <div className="discovery-management"><div className="management-column"><DiscoveryLogs sources={settings.data.sources}/><OtherSources/>{!importFromAlert && <ManualImport/>}</div>
-      <Card className="panel search-history-panel">
+      <div className="discovery-management"><DiscoveryLogs sources={settings.data.sources}/><div className="management-column"><OtherSources/>{!importFromAlert && <ManualImport/>}</div>
+      <Card className="panel search-history-panel" id="search-history" tabIndex={-1} ref={historyPanel}>
         <SectionHeader title="Search history" description="Newest first · local time" action={<CopyHistoryReport key={historyPage} runs={runs.data ?? []} label="Copy history page" />} />
         {active && historyPage > 1 && <Button onClick={() => setHistory(1)}>View active search</Button>}
         {runs.error && <Failure error={runs.error} />}

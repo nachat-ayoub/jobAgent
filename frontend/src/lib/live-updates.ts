@@ -7,7 +7,7 @@ type EventSpec = {keys: readonly (readonly string[])[]; notice?: Notice}
 const discoveryKeys = [["discovery","runs"],["discovery","jobs"],["discovery","stats"],["discovery","sources"],["automation"]] as const
 const analysisKeys = [["discovery","jobs"],["discovery","detail"],["discovery","stats"],["automation"]] as const
 const allLiveKeys = [...discoveryKeys,...analysisKeys,["applications"],["gmail"],["calendar"],["discord"],["profile"]] as const
-const discoveryNotice = (title:string, detail:string, tone:Notice["tone"]):Notice => ({title,detail,tone,path:"/discovery",action:"View discovery"})
+const discoveryNotice = (title:string, detail:string, tone:Notice["tone"]):Notice => ({title,detail,tone,path:"/discovery#search-history",action:"View latest search report"})
 const agentNotice = (title:string, detail:string, tone:Notice["tone"]):Notice => ({title,detail,tone,path:"/agent",action:"View agent"})
 const settingsNotice = (title:string, detail:string):Notice => ({title,detail,tone:"danger",path:"/settings",action:"View settings"})
 const specs: Record<string, EventSpec> = {
