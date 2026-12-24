@@ -183,7 +183,7 @@ main :where(iframe, img) { max-width: 100%; }
 main p[role="alert"], .profile-dialog [role="alert"] { border-radius: 8px; border: 1px solid color-mix(in srgb,var(--danger) 28%,var(--border)); background: var(--danger-bg); color: var(--danger); padding: 10px; }
 .feedback { border-radius: 8px; background: var(--highlight); color: var(--ui-accent) !important; padding: 8px 11px; }
 .icon-tile, .company-mark { display: inline-grid; place-items: center; flex: none; border-radius: 10px; width: 38px; height: 38px; background: var(--highlight); color: var(--ui-accent); }
-.company-mark { font-size: .79rem; font-weight: 760; border: 1px solid var(--line); }
+.company-mark { font-size: .9rem; font-weight: 700; letter-spacing: -.025em; border: 1px solid var(--border); background: color-mix(in srgb,var(--card) 72%,var(--foreground)); color: var(--foreground); overflow: hidden; }
 .muted-icon, .row-arrow { color: var(--muted-foreground); flex: none; }
 .badge { border-radius:calc(var(--radius) + 2px); display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; padding: 3px 7px; font-size: .74rem; font-weight: 670; line-height: 1.4; overflow-wrap: anywhere; }
 .badge > span { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
@@ -554,7 +554,7 @@ main a[data-slot=button]:hover {text-decoration:none;}
 .job-table tr:last-child td { border-bottom:0; }
 /* Keep the opaque company mark distinct from the softer row hover. */
 .job-table tbody tr:hover { background:color-mix(in srgb,var(--highlight) 70%,transparent); }
-.job-table .company-mark { border-color:color-mix(in srgb,var(--primary) 80%,var(--card)); }
+.job-table .company-mark { border-color:var(--border); }
 .job-table td a { text-decoration:none;color:var(--foreground);font-weight:650; }
 .job-table td a:hover { color:var(--primary);text-decoration:underline; }
 .job-table td small { margin-top:4px; }
@@ -802,3 +802,18 @@ main a[data-slot=button]:hover {text-decoration:none;}
 .live-notice-copy p { margin:3px 0 6px; color:var(--muted-foreground); font-size:.75rem; line-height:1.45; }
 .live-notice-copy a { font-size:.74rem; color:var(--ui-accent); font-weight:600; text-underline-offset:3px; text-decoration:underline; }
 .live-notice button { flex:none; }
+
+/* Scores use their own visual hierarchy instead of squeezing into status pills. */
+.listing-match { display:grid; gap:5px; width:min(100%,116px); min-width:0; text-align:start; }
+.listing-match-value { display:flex; align-items:baseline; gap:2px; font-variant-numeric:tabular-nums; white-space:nowrap; line-height:1.1; }
+.listing-match-value strong { font-size:1.02rem; font-weight:740; color:var(--foreground); }
+.listing-match-value > span { color:var(--muted-foreground); font-size:.72rem; }
+.listing-match-track { height:5px; border-radius:99px; background:color-mix(in srgb,var(--foreground) 12%,var(--card)); overflow:hidden; display:block; }
+.listing-match-track > span { display:block; height:100%; border-radius:inherit; background:var(--primary); }
+.listing-match-unscored { grid-template-columns:auto 1fr; align-items:center; color:var(--muted-foreground); font-size:.72rem; line-height:1.25; gap:5px; }
+.listing-match-unscored > span:first-child { font-size:.95rem; }
+
+.company-mark { position:relative; }
+.company-mark > .source-favicon { position:absolute; inset:0; margin:auto; object-fit:contain; width:72%; height:72%; border-radius:5px; opacity:0; }
+.company-mark > .source-favicon.is-loaded { opacity:1; }
+.company-mark[data-source-icon=true] { background:color-mix(in srgb,var(--card) 92%,var(--foreground)); }

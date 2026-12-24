@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4 — 2026-12-24
+
+- Opportunity avatars show recognizable source favicons from Google’s favicon endpoint using only fixed public domain names and no referrer; missing icons use redesigned, opaque company initials. No favicon files are bundled or saved.
+- Match column and recent opportunities use a readable numeric score and compact comparison meter, with a neutral explanation for unscored, pending and stale listings.
+
 ## 0.3.3 — 2026-12-24
 
 - Restore a vivid, fixed-color favicon using the original transparent J/checkmark: white J, fine dark outline, blue-to-violet checkmark. Dashboard themes and wordmark remain unchanged.

@@ -1,3 +1,4 @@
+import { ListingMatch } from "@/components/ListingMatch"
 import { DateTime } from "@/components/DateTime"
 import { formatCalendarDate } from "@/lib/dates"
 import { Button } from "@/components/ui/button"
@@ -70,12 +71,9 @@ function SourceDistribution({ sources = [], loading }: { sources: Stats["sources
 
 function RecentOpportunity({ job }: { job: Listing }) {
   return <li><Link to={"/jobs/" + job.id} className="opportunity-row">
-    <CompanyMark name={job.company} />
+    <CompanyMark name={job.company} source={job.source} />
     <div><strong>{job.title}</strong><small>{[job.company, job.location].filter(Boolean).join(" · ")}</small></div>
-    {job.match_score != null ? <Badge tone="success">{job.match_score}/100</Badge> :
-      <Badge tone={job.freshness === "stale" ? "warning" : "neutral"}>
-        {job.freshness === "stale" ? "Stale" : job.analysis_state === "current" ? "Insufficient evidence" : "Needs analysis"}
-      </Badge>}
+    <ListingMatch job={job} />
     <ArrowUpRight className="row-arrow" size={15} aria-hidden="true" />
   </Link></li>
 }
