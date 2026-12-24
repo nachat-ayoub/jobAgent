@@ -4,15 +4,15 @@ import re
 from app.discovery.rules import fold
 
 DOMAINS = {
-    "AI application development": r"\b(?:ai[- ]powered|generative ai|ia generative|intelligence artificielle|genai|llms?|large language models?|gemini(?:[- ](?:api|assisted|powered))?|google gemini|openai)\b",
+    "AI application development": r"\b(?:ai[- ]powered|(?:applied|delivery) ai|ai (?:engineer(?:ing)?|developer|intern|development)|ingenieur ia|ia appliquee|generative ai|ia generative|intelligence artificielle|machine learning|ml engineer(?:ing)?|computer vision|genai|llms?|large language models?|gemini(?:[- ](?:api|assisted|powered))?|google gemini|openai)\b",
     "Agentic systems": r"\b(?:ai agents?|agentic systems?|agents? (?:ia|intelligents?)|systemes? agentiques?)\b",
     "Programming foundations": r"\b(?:programming|programmation|coding|developpement logiciel|software development|algorithmes?|algorithms?|shell programming)\b",
     "Software architecture": r"\b(?:software (?:architecture|design)|architecture logicielle|design patterns?|architecture principles|maintainable systems|systemes? .*maintenables?)\b",
     "Software lifecycle and quality": r"\b(?:software (?:development )?(?:life[ -]?cycles?|quality)|quality assurance|qualite logicielle|cycle de vie logiciel|architecture compliance)\b",
-    "Software testing": r"\b(?:unit tests?|integration tests?|tests? unitaires?|googleTest|gmock|software testing|"
+    "Software testing": r"\b(?:unit tests?|integration tests?|tests? unitaires?|googleTest|gmock|software testing|qa automation|automated qa|"
                         r"system tests?|tests? systeme|test automation|automatisation (?:des|de) tests?)\b",
     "Workflow automation": r"\b(?:automat\w*|workflows?|pipelines?|ci/cd|power automate|scheduling|scheduler|ordonnancement)\b",
-    "Systems programming": r"(?<!\w)c\+\+\d*|\b(?:embedded|embarque\w*|systems? programming|programmation systeme|irc|ipc|socket server|pipes|redirections|process creation|signals|system calls|appels systeme)\b",
+    "Systems programming": r"(?<!\w)c\+\+\d*|\b(?:embedded|embarque\w*|systems? programming|programmation systeme|irc|ipc|socket server|network programming|ip networking|programmation reseau|pipes|redirections|process creation|signals|system calls|appels systeme)\b",
     "Hardware verification": r"\b(?:fpga|vhdl|rtl|questasim|system.on.chip|soc architecture|hardware verification|verification materielle)\b",
     "Linux environments": r"\b(?:linux|gnu/linux)\b",
     "Software development": r"\b(?:programming|programmation|software (?:engineer(?:ing)?|developer|development)|genie logiciel|developpement (?:logiciel|informatique)|developpeu[rs]e? logiciel|architecture logicielle)\b",

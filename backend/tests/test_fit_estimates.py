@@ -74,3 +74,13 @@ def test_stale_fit_hidden_until_reanalysis(client):
     client.post(BASE+f"/jobs/{key}/analyze",json={}).raise_for_status()
     row=client.get(BASE+f"/jobs/{key}").json()
     assert row["analysis"]["version"]==VERSION and row["fit_estimate"] is not None
+
+
+def test_ai_engineering_title_without_description_gets_bounded_estimate(client):
+    save(client,"skill","REST API").raise_for_status()
+    save(client,"programming","JavaScript").raise_for_status()
+    key=create(client,"ai-title","Delivery AI Engineering Intern","",snippet=True)
+    result=client.post(BASE+f"/jobs/{key}/analyze",json={}).raise_for_status().json()
+    assert result["fit_estimate"] is not None and result["fit_confidence"] <= 25
+    assert result["fit_status"]=="provisional" and result["score"] is None
+    assert any(item["topic"]=="AI application development" and item["scope"]=="transferable" for item in result["role_evidence"])
