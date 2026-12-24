@@ -178,6 +178,10 @@ Open **Settings → Calendar** and follow the same guided OAuth setup for the Go
 
 [Detailed Discord setup](README.md#discord-optional) · [Discord bot documentation](https://docs.discord.com/developers/bots/overview). A previous Telegram token is not reusable. The update leaves old Telegram records intact and retires Telegram delivery.
 
+## Update from the dashboard
+
+After installing v0.3.5, open **Settings → Updates** (or click the version in the footer), click **Check for updates**, then **Update JobAgent** and confirm the offered Git revision. JobAgent must run as its installed systemd user service from a clean main branch with a public GitHub JobAgent origin. Node.js 24+, npm and uv must be available; the updater also checks standard nvm locations. The detached updater verifies the revision and fast-forward before stopping the service, makes a validated private backup, rebuilds, restarts, and checks health. The tab reconnects when ready. If rebuilding fails after advancing the checkout, it keeps the backup and does not force-reset or restore your private data. The dashboard displays the recovery command; run it from the terminal if needed. This updates JobAgent, not your Codex CLI, Ollama models or operating system.
+
 ## 9. Verify and maintain
 
 - Search once, confirm no duplicate records on an identical mocked/controlled run, analyze a job, create a PDF and check that you can open it.

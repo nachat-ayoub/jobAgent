@@ -165,6 +165,12 @@ class Scheduler:
     async def loop(self):
         while not self.closing:
             self.wake.clear()
+            if self.app.state.app_update.active():
+                try:
+                    await asyncio.wait_for(self.wake.wait(), 2)
+                except TimeoutError:
+                    pass
+                continue
             claimed = self.claim()
             if not claimed:
                 try:
