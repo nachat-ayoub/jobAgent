@@ -45,6 +45,7 @@ from app.applications.api import router as applications_router
 from app.database import Activity, make_engine
 from app.version import VERSION as APP_VERSION
 from app.autostart import Autostart, router as autostart_router
+from app.app_update import AppUpdate, router as app_update_router
 from app.live_events import activity_delta
 from app.integration_keys import router as integration_keys_router
 
@@ -74,6 +75,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
                 if path.exists() or path.is_symlink():
                     private(path, directory=filename == "documents")
             app.state.engine = make_engine(workspace)
+            app.state.app_update = AppUpdate(workspace, frontend is not None and os.getenv("JOBAGENT_PRODUCTION") == "1")
             app.state.profile_key = access_key(Path(app.state.engine.url.database).parent)
             app.state.gmail = Google(Path(app.state.engine.url.database).parent)
             app.state.gmail_ops = Lock()
@@ -146,6 +148,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
     app.state.autostart = Autostart(production=frontend is not None and os.getenv("JOBAGENT_PRODUCTION") == "1")
     app.include_router(router)
     app.include_router(autostart_router)
+    app.include_router(app_update_router)
     app.include_router(agent_router)
     app.include_router(gmail_router)
     app.include_router(calendar_router)
@@ -176,6 +179,9 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             if not (has_key or (has_session and request.headers.get("x-jobagent-client") == "dashboard")):
                 return JSONResponse({"detail":"Unlock the profile with your local access key"}, status_code=401)
             if request.method == "POST":
+                if (not request.url.path.startswith("/api/profile/settings/app-update") and
+                        request.app.state.app_update.active()):
+                    return JSONResponse({"detail":"JobAgent is preparing an update. Wait for the service to restart."}, status_code=409)
                 size = request.headers.get("content-length", "")
                 limit = PDF_LIMIT if request.url.path.endswith("/imports/pdf") else 65536
                 if request.url.path.endswith("/imports/markdown"):
