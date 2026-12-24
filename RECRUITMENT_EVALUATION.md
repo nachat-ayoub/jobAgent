@@ -187,3 +187,21 @@ The validated production backup is `backup-20261215T200553Z-d52de71e`. Migration
 The project checks cover 193 backend tests, 20 frontend tests, ESLint, strict TypeScript, the production build and an isolated Alembic schema comparison. The existing TestClient deprecation warning remains.
 
 Run the owner review in **My profile → Localization → Localized wording review**. Save any interim edits as drafts, then approve an individual entry or check **Include in approval** for each reviewed entry and approve the selection. Repeat for the other language. After approval, prepare fresh TRIGO versions in CV Studio. The replay artifacts are private test material and the real application package retains its saved versions.
+
+
+## Fit ranking benchmark — v0.3.9
+
+Run `backend/.venv/bin/python scripts/benchmark-fit.py` for a fictional developer profile and ten fictional listings. All scoring is offline and deterministic; no Ollama, Codex, discovery calls or personal data. The estimate compares observed technical and role evidence, with partial credit for directional transferable skills; low-confidence extremes are moderated toward neutral. The displayed confidence is evidence coverage, not the probability of an interview. A strict score remains separate for high-match alerts.
+
+| Fixture | Fit estimate | Evidence coverage | Strict score |
+| --- | ---: | ---: | ---: |
+| Backend API development | 96 | 85% | — |
+| Frontend React | 96 | 85% | — |
+| General web/role evidence without named skills | 89 | 70% | — |
+| Backend excerpt | 79 | 25% | — |
+| Frontend title only | 79 | 25% | — |
+| Related Angular stack | 60 | 50% | — |
+| Embedded stretch | 74 | 75% | 57 |
+| FPGA, unrelated accounting, generic PFE | — | — | — |
+
+The first two have strong observed skill fit but still require eligibility confirmation; they do not become verified high-match notifications. The generic title and unrelated roles have no defensible software fit estimate. A single run took about 2–10 milliseconds per listing on the test computer, not the user's Acer. Synthetic ranking demonstrates behavior and calibration examples, not a measured hiring-success or real-profile accuracy rate. Provider excerpts can gain confidence by supplying reviewed full descriptions or by subsequently matching an authorized employer feed.

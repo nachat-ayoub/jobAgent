@@ -28,6 +28,9 @@ class Job(Base):
     match_key: Mapped[str | None]
     analysis: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), deferred=True)
     analysis_version = column_property(analysis["version"].as_string())
+    fit_estimate = column_property(analysis["fit_estimate"].as_integer())
+    fit_confidence = column_property(analysis["fit_confidence"].as_integer())
+    fit_status = column_property(analysis["fit_status"].as_string())
     analysis_stale_reason: Mapped[str | None]
     previous_analysis: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), deferred=True)
     employer_url: Mapped[str | None]

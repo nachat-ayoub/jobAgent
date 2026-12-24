@@ -15,8 +15,8 @@ DOMAINS = {
     "Systems programming": r"(?<!\w)c\+\+\d*|\b(?:embedded|embarque\w*|systems? programming|programmation systeme|irc|ipc|socket server|pipes|redirections|process creation|signals|system calls|appels systeme)\b",
     "Hardware verification": r"\b(?:fpga|vhdl|rtl|questasim|system.on.chip|soc architecture|hardware verification|verification materielle)\b",
     "Linux environments": r"\b(?:linux|gnu/linux)\b",
-    "Software development": r"\b(?:programming|programmation|software (?:engineering|development)|genie logiciel|developpement (?:logiciel|informatique)|architecture logicielle)\b",
-    "Web and API development": r"\b(?:web|rest|apis?|frontend|backend|full.stack|react|nestjs|typeScript|javascript)\b",
+    "Software development": r"\b(?:programming|programmation|software (?:engineer(?:ing)?|developer|development)|genie logiciel|developpement (?:logiciel|informatique)|developpeu[rs]e? logiciel|architecture logicielle)\b",
+    "Web and API development": r"\b(?:web|rest|apis?|front[- ]?end|back[- ]?end|full[- ]?stack|react|next\.js|node\.js|express(?:\.js)?|nestjs|django|fastapi|laravel|typescript|javascript)\b",
     "Relational databases": r"\b(?:databases?|bases? de donnees|sql|postgresql|migrations?)\b",
     "Containers and deployment": r"\b(?:container\w*|conteneur\w*|docker|nginx|deploiement|deployment)\b",
 }

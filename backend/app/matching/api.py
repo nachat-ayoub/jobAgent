@@ -109,19 +109,19 @@ def analyze_local(engine, key):
             return job.analysis
         result = evaluate(job, records)
         if job.eligibility_review:
-            result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
-                          coverage_counts=None, assessment_scope="Provisional · eligibility review",
+            result.update(score=None, fit_status="provisional" if result["fit_estimate"] is not None else "needs_details",
+                          assessment_scope="Provisional · eligibility review",
                           basis="Discovery eligibility is not established.",
                           eligibility="Verify duration or worldwide remote scope against the employer posting",
-                          priority_label="Insufficient information",
-                          recommendation="Resolve the eligibility review before treating this as a confirmed match.")
+                          priority_label="Eligibility review",
+                          recommendation="Use the provisional fit to rank this lead; confirm eligibility before applying.")
         elif job.description_is_snippet or not job.description.strip():
-            result.update(score=None, role_score=None, technical_score=None, evidence_coverage=None,
-                          coverage_counts=None, assessment_scope="Provisional · incomplete listing",
+            result.update(score=None, fit_status="provisional" if result["fit_estimate"] is not None else "needs_details",
+                          assessment_scope="Provisional · incomplete listing",
                           basis="The available text does not establish the scope of the complete posting.",
                           eligibility="Academic eligibility needs confirmation from the full listing",
-                          priority_label="Insufficient information",
-                          recommendation="Potential opportunity. Review the full listing for requirements and eligibility.")
+                          priority_label="Provisional opportunity",
+                          recommendation="Use the provisional fit to rank this lead; review the full listing to improve confidence.")
     result.update(status="Rules only", highlights=[], model=None,
                   method="Deterministic section parsing and verified profile comparison. Matching uses no model.")
     with Session(engine) as db, db.begin():
@@ -149,7 +149,7 @@ BATCH_SIZE = 25
 
 def pending_analysis(db, ids=None):
     query = select(Job.id).where(
-        *active_opportunities(), Job.has_description, ~Job.description_is_snippet,
+        *active_opportunities(include_eligibility_review=True),
         or_(func.coalesce(Job.analysis_version, "") != VERSION,
             Job.analysis_stale_reason.is_not(None), Job.match_key.is_(None)),
     )
@@ -162,7 +162,7 @@ def analyze_pending(engine, ids=None):
     """Process a small batch without network, model calls, or document generation.
 
     Both discovery and the explicit bulk action use this path. Already current,
-    closed, dismissed or provisional listings are not re-scored.
+    closed or dismissed listings are not re-scored. Incomplete and eligibility-review leads get provisional estimates.
     """
     with Session(engine) as db:
         if not matching_records(db):

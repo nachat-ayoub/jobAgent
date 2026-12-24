@@ -12,7 +12,7 @@ TECH_NAMES = {
     "langage c": "C", "c language": "C", "go": "Go", "js": "JavaScript", "ts": "TypeScript",
     "html5": "HTML", "css3": "CSS", "html": "HTML", "css": "CSS", "postgres": "PostgreSQL",
     "postgresql": "PostgreSQL", "mysql": "MySQL", "sqlite": "SQLite", "nodejs": "Node.js",
-    "node.js": "Node.js", "vue.js": "Vue", "vuejs": "Vue", "react.js": "React", "reactjs": "React",
+    "node.js": "Node.js", "expressjs": "Express.js", "express.js": "Express.js", "express": "Express.js", "nextjs": "Next.js", "vue.js": "Vue", "vuejs": "Vue", "react.js": "React", "reactjs": "React",
     "gnu/linux": "Linux", "rest api": "REST API", "rest apis": "REST API", "api rest": "REST API",
     "apis rest": "REST API", "api gemini": "Gemini API", "gemini api": "Gemini API",
 }
