@@ -86,7 +86,7 @@ class Entry(BaseModel):
     created_at: datetime
 
 
-def create_app(directory: Path | None = None, *, frontend: Path | None = None) -> FastAPI:
+def create_app(directory: Path | None = None, *, frontend: Path | None = None, preview: bool = False) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         workspace = (directory or data_path()).resolve()
@@ -133,7 +133,9 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
                 await app.state.discovery.stop()
                 app.state.engine.dispose()
 
-    origins = ORIGINS if frontend is None else [origin for origin in ORIGINS if origin.endswith(":8000")]
+    # The opt-in discovery preview uses a separate loopback host and port,
+    # avoiding production cookies, service changes, and cross-origin access.
+    origins = ["http://127.0.0.2:8001"] if preview else ORIGINS if frontend is None else [origin for origin in ORIGINS if origin.endswith(":8000")]
     app = FastAPI(title="JobAgent", version=APP_VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
     @app.get("/docs", include_in_schema=False)
     @app.get("/redoc", include_in_schema=False)
@@ -182,7 +184,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
     app.include_router(document_router)
     app.include_router(applications_router)
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET"])
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.2"] if preview else HOSTS)
 
     @app.middleware("http")
     async def check_origin(request: Request, call_next):
@@ -190,6 +192,8 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             return JSONResponse({"detail": "Unexpected browser origin"}, status_code=403)
         if request.headers.get("sec-fetch-site") == "cross-site" and not dashboard_navigation(request, frontend):
             return JSONResponse({"detail": "Cross-site request blocked"}, status_code=403)
+        if preview and request.method == "POST" and request.url.path in {"/api/profile/gmail/connect", "/api/profile/calendar/connect"}:
+            return JSONResponse({"detail":"OAuth connections belong to the normal installation. Use the isolated preview for discovery tests."}, status_code=409)
         if request.url.path.startswith("/api/profile"):
             supplied = request.headers.get("x-jobagent-key", "").encode()
             has_key = secrets.compare_digest(supplied, request.app.state.profile_key.encode())

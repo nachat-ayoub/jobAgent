@@ -243,3 +243,14 @@ In **Settings → Source permissions**, record actual provider authorization for
 Full-time searches can include all seniorities; the existing junior-only option is still available. The experimental branch should be tested in a distinct local workspace or against a private backup before replacing a running installation.
 
 An optional **Native job alerts** source reads only already-synced, explicitly identified job-alert excerpts belonging to the currently connected Gmail account. It never fetches a job-board page, sends email or assumes the alert is a fresh open posting. Activate it manually and keep Gmail sync enabled if desired. The local equal-credit indexed-search benchmark in Discovery compares broad and targeted retrieval without saving jobs.
+
+To test the experimental branch without changing the installed service or database, create a separate Git worktree and run its isolated preview:
+
+```bash
+git fetch origin
+git worktree add ../jobAgent-discovery-v2 origin/discovery-v2
+cd ../jobAgent-discovery-v2
+./scripts/discovery-preview
+```
+
+Open http://127.0.0.2:8001. The preview uses a new private workspace, separate browser host, and no systemd installation. Import a profile and configure a free API key if you want to test the live indexed-search benchmark. OAuth connection flows belong to the normal installation rather than this preview.

@@ -145,3 +145,19 @@ def test_external_top_level_dashboard_links_do_not_allow_cross_site_api(director
         assert client.get("/jobs/14",headers=external | {"Origin":"https://external.test"}).status_code==403
         assert client.post("/api/profile/discovery/jobs/14/state",headers=external,json={"state":"dismissed"}).status_code==403
         assert client.get("/api/profile/discovery/jobs/14").status_code==401
+
+
+def test_discovery_preview_has_isolated_origin_and_no_service_controls(directory,tmp_path,monkeypatch):
+    monkeypatch.delenv("JOBAGENT_PRODUCTION",raising=False)
+    frontend=tmp_path/"preview-dist"
+    (frontend/"assets").mkdir(parents=True)
+    (frontend/"index.html").write_text("<title>Preview</title>")
+    app=create_app(directory,frontend=frontend,preview=True)
+    with TestClient(app,base_url="http://127.0.0.2:8001") as browser:
+        assert browser.get("/api/health").json()["status"]=="ready"
+        assert browser.get("/").text=="<title>Preview</title>"
+        assert browser.get("/api/health",headers={"Host":"127.0.0.1:8000"}).status_code==400
+        assert browser.get("/api/health",headers={"Origin":"http://127.0.0.1:8000"}).status_code==403
+        assert browser.get("/api/health",headers={"Origin":"http://127.0.0.2:8001"}).status_code==200
+        assert app.state.autostart.status().available is False
+        assert browser.post("/api/profile/gmail/connect").status_code==409

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+preview_dir="${XDG_DATA_HOME:-$HOME/.local/share}/jobagent-discovery-v2/private"
+if [[ -L "$preview_dir" || -L "$(dirname "$preview_dir")" ]]; then
+  echo "Preview data directory must not be a symlink." >&2
+  exit 1
+fi
+install -d -m 700 "$preview_dir"
+export JOBAGENT_DATA_DIR="$preview_dir"
+export PYTHONPATH="$PWD/backend"
+unset JOBAGENT_PRODUCTION
+# Do not source .env, copy credentials, stop or modify the installed service.
+./scripts/setup
+npm --prefix frontend run build
+backend/.venv/bin/python -m app.maintenance migrate
+echo "Discovery preview: http://127.0.0.2:8001"
+echo "Separate workspace: $preview_dir"
+echo "The installed JobAgent service is untouched. Ctrl+C stops this preview."
+exec backend/.venv/bin/python -m app.discovery_preview
