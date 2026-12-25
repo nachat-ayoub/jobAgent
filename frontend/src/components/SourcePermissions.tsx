@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ShieldCheck, ExternalLink } from "lucide-react"
 import { Card } from "@/components/ui/card"
@@ -11,6 +11,7 @@ function PermissionCard({ source, title, status }: {source: string; title: strin
   const cache = useQueryClient()
   const [reference, setReference] = useState("")
   const [confirmed, setConfirmed] = useState(false)
+  const [now, setNow] = useState(() => Date.now()/1000)
   const change = useMutation({
     mutationFn: (enabled: boolean) => discover<SourceStatus>("/sources/" + source + "/permission", { enabled, confirmed, reference: enabled ? reference : "" }),
     onSuccess: async () => {
@@ -20,11 +21,24 @@ function PermissionCard({ source, title, status }: {source: string; title: strin
     },
   })
   const test = useMutation({
-    mutationFn: () => discover<{ok: boolean; error?: string; rows?: number}>("/sources/" + source + "/test", {}),
+    mutationFn: () => discover<{ok: boolean; error?: string; rows?: number; retry_at?: number; rate_limited?: boolean}>("/sources/" + source + "/test", {}),
     onSuccess: () => cache.invalidateQueries({queryKey:["discovery","sources"]}),
   })
   const enabled = !!status.allowed
   const disabled = change.isPending || test.isPending
+  const retryAt = Math.max(status.available || 0, test.data?.retry_at || 0)
+  useEffect(() => {
+    if (!enabled || retryAt <= Date.now()/1000) return
+    const timer = window.setInterval(() => {
+      const t=Date.now()/1000
+      setNow(t)
+      if (t>=retryAt) window.clearInterval(timer)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [enabled,retryAt])
+  const cooling = retryAt > Math.max(now,Date.now()/1000)
+  const rateLimited = test.data?.rate_limited || /429|rate limit/i.test(status.error ?? "")
+  const retryText = cooling ? new Date(retryAt*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : ""
   return <section className="rounded-xl border bg-background/40 p-4 flex flex-col gap-3" aria-label={title + " direct access"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">{title}</h3>
@@ -40,9 +54,10 @@ function PermissionCard({ source, title, status }: {source: string; title: strin
       <Button type="button" disabled={!confirmed || !reference.trim() || disabled} onClick={()=>change.mutate(true)}>Activate authorized connector</Button>
     </>}
     {status.permission_supported && enabled && <div className="flex flex-wrap gap-2">
-      <Button type="button" disabled={disabled || status.mode !== "active"} onClick={()=>test.mutate()}>{test.isPending ? "Testing…" : "Test connection"}</Button>
+      <Button type="button" disabled={disabled || cooling || status.mode !== "active"} onClick={()=>test.mutate()}>{test.isPending ? "Testing…" : "Test connection"}</Button>
       <Button type="button" variant="outline" disabled={disabled} onClick={()=>change.mutate(false)}>Revoke access</Button>
     </div>}
+    {enabled && cooling && <p role="status" className="text-sm">{rateLimited ? "Provider rate limit. " : "Connection cooldown. "}Next test available at {retryText}. No retry will be sent before then.</p>}
     {!status.permission_supported && <p className="text-sm">Use indexed discovery or native job alerts. A direct connector cannot be enabled without a supported authorized interface.</p>}
     {change.error && <p role="alert" className="text-sm">{change.error.message}</p>}
     {test.error && <p role="alert" className="text-sm">{test.error.message}</p>}

@@ -650,7 +650,8 @@ class Discovery:
         """One bounded connection probe; never persists any returned jobs."""
         markets = {"linkedin": "Morocco", "bayt": "Morocco", "hellowork": "France",
                    "zip_recruiter": "United States", "bdjobs": "Bangladesh", "seek": "Australia",
-                   "emploi_ma": "Morocco", "stagiaires_ma": "Morocco", "rekrute_ma": "Morocco"}
+                   "emploi_ma": "Morocco", "stagiaires_ma": "Morocco", "rekrute_ma": "Morocco",
+                   "wellfound_direct": "Worldwide remote", "indeed_direct": "Morocco"}
         if source not in markets:
             return {"ok": False, "error": "No authorized direct connector test."}
         async with self.transport_lock:
@@ -660,7 +661,9 @@ class Discovery:
             with Session(self.engine) as db, db.begin():
                 gate = db.get(SourceLimit, source)
                 if gate and gate.available > now:
-                    return {"ok": False, "error": "Source is cooling down. Try again later."}
+                    return {"ok": False, "error": "Source is cooling down. No provider request was made.",
+                            "retry_at": gate.available, "source": source,
+                            "last_error": gate.last_error}
                 db.merge(SourceLimit(source=source, available=now + 60))
             cfg = Config(keyword="software developer", location=markets[source], sources=[source], days=7, limit=1)
             cfg._workspace = str(self.workspace)
@@ -673,8 +676,10 @@ class Discovery:
                 gate.checked = time.time()
                 gate.last_error = result.get("error")
                 gate.available = gate.checked + max(60, result.get("cooldown", 60))
+                retry_at = gate.available
             return {"ok": not result.get("error"), "error": result.get("error"),
-                    "rows": len(result.get("rows", [])), "source": source}
+                    "rows": len(result.get("rows", [])), "source": source,
+                    "retry_at": retry_at, "rate_limited": bool(result.get("rate_limited"))}
 
     async def test_jooble(self):
         if self.source_mode(jooble.SOURCE) != "active":

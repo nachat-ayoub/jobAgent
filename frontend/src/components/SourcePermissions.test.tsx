@@ -43,3 +43,31 @@ it("requires explicit authorization, tests the real connector endpoint and revok
   await waitFor(()=>expect(posts[1]).toEqual({enabled:false,confirmed:false,reference:""}))
   await screen.findByText("Disabled")
 })
+
+it("shows provider cooldown and prevents immediate retest after HTTP 429", async () => {
+  let tests=0
+  let checked=false
+  const retryAt=Date.now()/1000+3600
+  const meta=()=>({allowed:true,configured:true,permission_supported:true,access:"licensed",mode:"active",
+    available:checked?retryAt:0,checked:checked?Math.floor(Date.now()/1000):null,
+    error:checked?"HTTP 429: provider rate limit":null,detail:"Guest listing interface"})
+  vi.stubGlobal("fetch", async (url:string)=>{
+    const path=url.replace("/api/profile/discovery","")
+    if(path==="/config")return Response.json({sources:{linkedin:"LinkedIn"}})
+    if(path==="/sources")return Response.json({linkedin:meta()})
+    if(path==="/sources/linkedin/test"){
+      tests++
+      checked=true
+      return Response.json({ok:false,error:"HTTP 429: provider rate limit",rate_limited:true,retry_at:retryAt})
+    }
+    throw new Error("Unexpected request "+url)
+  })
+  const cache=new QueryClient({defaultOptions:{queries:{retry:false}}})
+  render(<QueryClientProvider client={cache}><SourcePermissions/></QueryClientProvider>)
+  const test=await screen.findByRole("button",{name:"Test connection"}) as HTMLButtonElement
+  fireEvent.click(test)
+  await screen.findByText(/Next test available at/)
+  expect(test.disabled).toBe(true)
+  fireEvent.click(test)
+  expect(tests).toBe(1)
+})

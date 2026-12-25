@@ -690,6 +690,22 @@ def moroccan_city_aliases(location):
 
 def canonical_url(url):
     split = urlsplit(url)
+    # Stable identity across direct authorized pages, manual imports and
+    # indexed results; retain the exact public listing URL separately.
+    host = split.hostname or ""
+    if split.scheme in {"https", "http"} and not split.username and not split.password and split.port in (None, 443, 80):
+        if host in {"wellfound.com", "www.wellfound.com"}:
+            match = re.fullmatch(r"/jobs/([0-9]{1,18})(?:-[a-zA-Z0-9][a-zA-Z0-9-]{0,249})?", split.path.rstrip("/"))
+            if match:
+                return "https://wellfound.com/jobs/" + match[1]
+        if host in {"indeed.com", "www.indeed.com", "ma.indeed.com", "fr.indeed.com", "www.indeed.fr"} and split.path.rstrip("/") == "/viewjob":
+            keys = [value for key, value in parse_qsl(split.query) if key == "jk"]
+            if len(keys) == 1 and re.fullmatch(r"[a-fA-F0-9]{8,32}", keys[0]):
+                return "https://www.indeed.com/viewjob?jk=" + keys[0].lower()
+        if host in {"linkedin.com", "www.linkedin.com", "ma.linkedin.com", "fr.linkedin.com"}:
+            match = re.fullmatch(r"/jobs/view/(?:[^/]+-)?([0-9]{1,20})", split.path.rstrip("/"))
+            if match:
+                return "https://www.linkedin.com/jobs/view/" + match[1]
     return urlunsplit(
         (
             split.scheme,

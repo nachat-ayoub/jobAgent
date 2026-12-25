@@ -57,7 +57,7 @@ const availabilityLabels = {
 }
 
 function sourceName(source?: string) {
-  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", tavily: "Tavily · Web search", native_alerts: "Native job alerts", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts" }[source] ??
+  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", tavily: "Tavily · Web search", native_alerts: "Native job alerts", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts", wellfound_direct: "Wellfound · authorized direct", indeed_direct: "Indeed Morocco · authorized direct" }[source] ??
     source[0].toUpperCase() + source.slice(1)) : "Source unspecified"
 }
 

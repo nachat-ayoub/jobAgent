@@ -1,6 +1,7 @@
 """Synthetic tests; no real provider authorization or external network."""
 from datetime import UTC, datetime
 import json
+import time
 
 import httpx
 import pytest
@@ -141,3 +142,63 @@ def test_opt_in_cached_native_alert_source_respects_account_and_privacy(client,m
     items=client.get(BASE+"/jobs").json()["items"]
     assert len(items)==1 and items[0]["description_source"]=="native_alert" and items[0]["availability"]=="unverified"
     assert "other@example.invalid" not in str(items)
+
+def test_new_public_sources_require_permission_and_parse_realistic_jobposting(monkeypatch):
+    for source, flag, host, path, href, location in [
+        ("wellfound_direct", "JOBAGENT_WELLFOUND_DIRECT_LICENSED", "wellfound.com", "/role/r/software-engineer", "/jobs/1234567-backend-intern", "Worldwide remote"),
+        ("wellfound_direct", "JOBAGENT_WELLFOUND_DIRECT_LICENSED", "wellfound.com", "/role/l/software-engineer/morocco", "/jobs/1234567-backend-intern", "Morocco"),
+        ("indeed_direct", "JOBAGENT_INDEED_DIRECT_LICENSED", "ma.indeed.com", "/jobs", "/viewjob?jk=abcdef1234567890", "Morocco"),
+    ]:
+        cfg = Config(keyword="backend",location=location,sources=[source],days=7,limit=1)
+        calls = []
+        detail = {"@type":"JobPosting","title":"Backend Developer Intern","hiringOrganization":{"name":"Example"},
+                  "description":"Build REST APIs using Python for six months.",
+                  "jobLocation":{"address":{"addressLocality":"Casablanca","addressCountry":"MA"}},
+                  "employmentType":"INTERN","datePosted":datetime.now(UTC).date().isoformat()}
+        if source == "wellfound_direct":
+            detail.update(jobLocationType="TELECOMMUTE", applicantLocationRequirements={"@type":"Country","name":"Morocco"})
+        def handler(req):
+            calls.append(req.url)
+            assert req.url.host == host
+            if req.url.path == path:
+                return httpx.Response(200,text='<a href="https://invalid.example'+href+'">bad</a><a href="'+href+'">Backend Developer Intern</a>')
+            return httpx.Response(200,text='<script type="application/ld+json">'+json.dumps(detail)+'</script>')
+        monkeypatch.delenv(flag,raising=False)
+        with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(SourceError,match="not authorized"):
+                fetch_page(source,cfg,http)
+            assert not calls
+            monkeypatch.setenv(flag,"1")
+            monkeypatch.setattr("app.discovery.sources.time.sleep",lambda _:None)
+            result=fetch_page(source,cfg,http)
+        assert len(calls)==2
+        row=result["rows"][0]
+        assert row["title"]=="Backend Developer Intern" and row["company"]=="Example"
+        if source == "wellfound_direct":
+            assert "Applicant location requirements: Morocco" in row["plain"]
+            assert row["is_remote"]
+            assert row["location"]=="Remote, Morocco"
+
+
+def test_rate_limited_connection_reserves_cooldown_and_never_retries(client):
+    base=BASE+"/sources/linkedin"
+    client.post(base+"/permission",json={"enabled":True,"confirmed":True,"reference":"fixture grant"}).raise_for_status()
+    calls=[]
+    async def mocked(source,cfg):
+        calls.append(source)
+        return {"error":"HTTP 429: provider rate limit","rate_limited":True,"cooldown":3600}
+    client.app.state.discovery.fetch=mocked
+    first=client.post(base+"/test").raise_for_status().json()
+    assert first["rate_limited"] and not first["ok"] and first["retry_at"]>time.time()+3500
+    second=client.post(base+"/test").raise_for_status().json()
+    assert not second["ok"] and second["retry_at"]==first["retry_at"] and calls==["linkedin"]
+    assert second["last_error"]=="HTTP 429: provider rate limit"
+
+def test_canonical_direct_and_indexed_links_share_provider_identity():
+    from app.discovery.rules import canonical_url
+    assert canonical_url("https://wellfound.com/jobs/1234567-backend-developer?utm_source=search") == "https://wellfound.com/jobs/1234567"
+    assert canonical_url("https://www.wellfound.com/jobs/1234567-backend-developer") == canonical_url("https://wellfound.com/jobs/1234567")
+    assert canonical_url("https://ma.indeed.com/viewjob?jk=ABCDEF1234567890&from=search") == "https://www.indeed.com/viewjob?jk=abcdef1234567890"
+    assert canonical_url("https://www.linkedin.com/jobs/view/backend-intern-1234567890?trackingId=foo") == "https://www.linkedin.com/jobs/view/1234567890"
+    assert canonical_url("https://wellfound.com.example.org/jobs/1234567-backend-developer") != "https://wellfound.com/jobs/1234567"
+    assert canonical_url("https://ma.indeed.com/viewjob?jk=abcdef1234567890&jk=1234567890abcdef") != "https://www.indeed.com/viewjob?jk=abcdef1234567890"

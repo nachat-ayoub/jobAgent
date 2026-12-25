@@ -54,6 +54,12 @@ CONTROLLED_SOURCES = {
     "rekrute_ma": dict(label="ReKrute · authorized direct", scope="Morocco jobs and internships",
                         website="https://www.rekrute.com/emploi-stagiaires", license="JOBAGENT_REKRUTE_MA_LICENSED",
                         reason="Authorized public listing index and JobPosting detail pages; fixed HTTP transport."),
+    "wellfound_direct": dict(label="Wellfound · authorized public pages", scope="Worldwide remote and Morocco; verify remote eligibility",
+                           website="https://wellfound.com/role/r/software-engineer", license="JOBAGENT_WELLFOUND_DIRECT_LICENSED",
+                           reason="Written provider authorization for the public Morocco/remote software-engineer role indexes and JobPosting detail pages. No browser or proxy bypass; actual access must be tested."),
+    "indeed_direct": dict(label="Indeed Morocco · authorized public pages", scope="Morocco only; verify remote eligibility",
+                        website="https://ma.indeed.com/", license="JOBAGENT_INDEED_DIRECT_LICENSED",
+                        reason="Written provider authorization for Morocco public search and job detail pages. Uses JobSpy data models, not its restricted mobile-client transport. Actual access must be tested."),
     "wellfound": dict(label="Wellfound", scope="Startup roles worldwide, including Morocco; verify remote eligibility",
                       website="https://help.wellfound.com/article/782-saved-searches", license=None,
                       reason="Native saved-search alerts and reviewed direct links. No authorized automated search interface verified."),
@@ -119,7 +125,10 @@ def explicit_country(location, supported):
 
 
 def location_problem(source, location):
-    if source in {"emploi_ma", "stagiaires_ma", "rekrute_ma"}:
+    if source == "wellfound_direct":
+        from app.discovery.rules import location_matches
+        return None if location_matches("Morocco", location) or location_matches("Worldwide remote", location) else "Wellfound direct supports Morocco and worldwide remote searches."
+    if source in {"emploi_ma", "stagiaires_ma", "rekrute_ma", "indeed_direct"}:
         from app.discovery.rules import location_matches
         return None if location_matches("Morocco", location) else "Moroccan listing source requires a Moroccan location."
     if source not in JOBSPY:

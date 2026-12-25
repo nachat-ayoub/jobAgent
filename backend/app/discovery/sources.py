@@ -8,7 +8,7 @@ import time
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from uuid import UUID
-from urllib.parse import urlsplit, urljoin, quote, urlunsplit
+from urllib.parse import urlsplit, urljoin, quote, urlunsplit, parse_qs, urlencode
 
 import httpx
 from bs4 import BeautifulSoup
@@ -299,7 +299,7 @@ class Remotive(PublicBoard):
     """Public attributed remote software feed, delayed by 24 hours."""
 
     def scrape(self, scraper_input):
-        from urllib.parse import urlsplit, urljoin, quote, urlunsplit
+        from urllib.parse import urlsplit, urljoin, quote, urlunsplit, parse_qs, urlencode
         payload = self.read("https://remotive.com/api/remote-jobs", {
             "category": "software-dev", "limit": 50,
         })
@@ -363,7 +363,7 @@ class Jobicy(PublicBoard):
             if fold(row.get("jobGeo")) not in {"anywhere", "worldwide"}:
                 continue
             url = safe_url(row.get("url"))
-            from urllib.parse import urlsplit, urljoin, quote, urlunsplit
+            from urllib.parse import urlsplit, urljoin, quote, urlunsplit, parse_qs, urlencode
             if not url or urlsplit(url).hostname not in {"jobicy.com", "www.jobicy.com"}:
                 continue
             if row.get("id") is None or not str(row["id"]).isdigit():
@@ -511,6 +511,18 @@ class LicensedMoroccoBoard(LicensedBoard):
                     parts = [address.get("addressLocality"), region]
                     details.append(", ".join(p for p in parts if isinstance(p, str) and p))
                 location = next((x for x in details if x), "")
+                if self.source == "wellfound_direct" and row.get("jobLocationType") == "TELECOMMUTE":
+                    areas = row.get("applicantLocationRequirements") or []
+                    if not isinstance(areas, list):
+                        areas = [areas]
+                    countries = [v.get("name") for v in areas if isinstance(v, dict) and isinstance(v.get("name"), str)]
+                    if countries:
+                        # These are explicitly named by the provider; do not
+                        # equate a generic remote listing with worldwide access.
+                        desc += "\nApplicant location requirements: " + ", ".join(countries)
+                        location = "Remote, " + ", ".join(countries)
+                    elif not location:
+                        location = "Remote"
                 employment = row.get("employmentType")
                 if isinstance(employment, list):
                     employment = " ".join(x for x in employment if isinstance(x, str))
@@ -559,6 +571,76 @@ class LicensedMoroccoBoard(LicensedBoard):
                 results.append(job)
         if not results and self.unavailable_details:
             raise SourceError("No recognized structured listing details; source needs adapter verification.")
+        return results
+
+
+class LicensedPublicJobs(LicensedMoroccoBoard):
+    """Public role/search indexes and schema.org details only. No hidden APIs,
+    browser impersonation, proxies, access retries, or credentials in requests.
+    Provider permissions are enforced by fetch_page before any transport.
+    """
+
+    def scrape(self, scraper_input):
+        if self.source == "wellfound_direct":
+            base = "https://wellfound.com"
+            # Role page known to publish a software engineering index. Apply
+            # the existing exact role, location and eligibility filters to
+            # the retrieved records rather than inventing narrow route slugs.
+            from app.discovery.rules import location_matches
+            remote = location_matches("Worldwide remote", self.config.location)
+            url = base + ("/role/r/software-engineer" if remote else "/role/l/software-engineer/morocco")
+            params = None
+        else:
+            base = "https://ma.indeed.com"
+            url = base + "/jobs"
+            params = {"q": self.config.keyword, "l": "Maroc", "sort": "date"}
+        soup = BeautifulSoup(self.read(url, params, html=True), "html.parser")
+        host = urlsplit(base).hostname
+        links = {}
+        for anchor in soup.select("a[href]"):
+            try:
+                part = urlsplit(urljoin(base, anchor.get("href")))
+                if (part.scheme != "https" or part.hostname != host or part.username or part.password
+                    or part.port not in (None, 443)):
+                    continue
+            except (TypeError, ValueError):
+                continue
+            if self.source == "wellfound_direct":
+                match = re.fullmatch(r"/jobs/([0-9]{1,18})(?:-[^/]+)?", part.path.rstrip("/"))
+                if not match:
+                    continue
+                key = match[1]
+                link = base + part.path.rstrip("/")
+            else:
+                if part.path != "/viewjob":
+                    continue
+                ids = parse_qs(part.query).get("jk", [])
+                if len(ids) != 1 or not re.fullmatch(r"[a-fA-F0-9]{8,32}", ids[0]):
+                    continue
+                key = ids[0]
+                link = base + "/viewjob?" + urlencode({"jk": key})
+            links.setdefault(key, (link, anchor.get_text(" ", strip=True)))
+        if not links:
+            raise SourceError("No recognizable public listing index; access or format may have changed.", cooldown=3600)
+        tokens = {t for t in fold(self.config.keyword).split() if t not in {"stage", "pfe", "intern", "de", "en"}}
+        candidates = sorted(links.items(), key=lambda item: -sum(t in fold(" ".join(item[1])) for t in tokens))
+        cap = min(6, self.config.limit)
+        self.limited = len(candidates) > cap
+        results = []
+        for key, (link, _) in candidates[:cap]:
+            document = self.detail(link)
+            if document is None:
+                self.unavailable_details += 1
+                continue
+            try:
+                job = self.parse_posting(document, link, key)
+            except SourceError:
+                self.unavailable_details += 1
+                continue
+            if job is not None:
+                results.append(job)
+        if not results and self.unavailable_details:
+            raise SourceError("No recognized structured listing details; access or format may have changed.", cooldown=3600)
         return results
 
 
@@ -754,6 +836,8 @@ def fetch_page(source, cfg, client):
         board = SmartRecruiters(client, cfg, SMART_TENANTS[source])
     elif source in LEVER_BOARDS:
         board = Lever(client, cfg, source)
+    elif source in {"wellfound_direct", "indeed_direct"}:
+        board = LicensedPublicJobs(client, cfg, source)
     elif source in LicensedMoroccoBoard.INDEXES:
         board = LicensedMoroccoBoard(client, cfg, source)
     else:
