@@ -92,6 +92,6 @@ def apply_owner_enrichment(job, data):
         job.description_source = "owner"
         if explicit_closure(description):
             record_evidence(job, closed=True, source="owner")
-    job.priority = relevance_priority(job.title, job.description, junior_fulltime=job.contract_kind == "junior_fulltime")
+    job.priority = relevance_priority(job.title, job.description, junior_fulltime=job.contract_kind in {"junior_fulltime", "fulltime"})
     recheck_eligibility_review(job)
     job.enriched_at = datetime.now(UTC).replace(tzinfo=None)

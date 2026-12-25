@@ -100,7 +100,7 @@ class Config(BaseModel):
     location: Short = "France"
     keywords: list[Short] | None = Field(None, min_length=1, max_length=10)
     locations: list[Short] | None = Field(None, min_length=1, max_length=8)
-    kind: Literal["internship", "pfe", "apprenticeship", "junior_fulltime"] = "internship"
+    kind: Literal["internship", "pfe", "apprenticeship", "junior_fulltime", "fulltime"] = "internship"
     days: int = Field(default_factory=default_age, ge=0, le=365)
     months: int = Field(0, ge=0, le=36)
     minimum_months: int = Field(0, ge=0, le=36)
@@ -109,6 +109,7 @@ class Config(BaseModel):
     skill: Short = ""
     limit: int = Field(20, ge=1, le=100)
     _page_offset: int = PrivateAttr(default=0)
+    _index_group: str | None = PrivateAttr(default=None)
     _workspace: str | None = PrivateAttr(default=None)
     _status_ids: list[str] = PrivateAttr(default_factory=list)
     sources: list[str] = Field(
@@ -134,8 +135,8 @@ class Config(BaseModel):
         national = next((place for place in places if fold(place) in COUNTRIES["Morocco"]), None)
         return [
             (source, keyword, place)
-            for place in places
             for keyword in terms
+            for place in places
             for source in self.sources
             if source != "jooble" or (place == national if national else location_matches("Morocco", place))
         ]
@@ -209,13 +210,13 @@ def preferences(db):
         ("Stage développement logiciel", "Software Engineer Intern"),
     )
     terms = list(dict.fromkeys([keyword, *pair, "Stage PFE informatique", "Software Engineering Internship"]))
-    places = locations or ["Morocco", "France", "Remote"]
+    places = locations or ["Morocco", "Worldwide remote"]
     places = sorted(places, key=lambda place: next((i for i, region in enumerate(("Morocco", "France", "Remote"))
                                                   if location_matches(region, place)), 3))
     config = Config(
         keywords=terms,
         locations=places[:8],
-        sources=["scalian", "trigo", "inetum", "alten", "devoteam", "nuitee", "sqli", "coface", "scaleway"],
+        sources=["tavily", "jooble", "jobicy", "remotive", "inetum", "alten", "devoteam", "nuitee", "sqli", "theodo"],
         keyword=keyword,
         location=places[0],
         months=min(36, int(match[1])) if match else 0,
@@ -543,21 +544,22 @@ def normalize(row, config, skills, *, rejections=None):
     internship = bool(INTERN.search(role))
     pfe = bool(PFE.search(role) or (internship and PFE.search(corpus)))
     apprentice = bool(APPRENTICE.search(role))
-    junior = bool(JUNIOR.search(role) and FULL_TIME.search(role) and not SENIOR.search(role)
-                  and not internship and not apprentice)
+    fulltime = bool(FULL_TIME.search(role) and not internship and not apprentice)
+    junior = bool(fulltime and JUNIOR.search(role) and not SENIOR.search(role))
+    employment_search = config.kind in {"junior_fulltime", "fulltime"}
     if not {"internship": internship or pfe, "pfe": pfe, "apprenticeship": apprentice,
-            "junior_fulltime": junior}[config.kind]:
+            "junior_fulltime": junior, "fulltime": fulltime}[config.kind]:
         # A search snippet may omit employment type or seniority. Keep only
         # plausible unknowns as review leads, not verified contract matches.
-        uncertain_contract = (web and not SENIOR.search(role) and not apprentice
+        uncertain_contract = (web and (config.kind == "fulltime" or not SENIOR.search(role)) and not apprentice
                               and (not internship or config.kind == "pfe")
-                              and not (FULL_TIME.search(role) and config.kind != "junior_fulltime"))
+                              and not (FULL_TIME.search(role) and not employment_search))
         if not uncertain_contract:
             return reject("contract")
         web_review = True
     review = {"reasons": [], "worldwide": fold(config.location) in WORLDWIDE,
-              "minimum_months": config.minimum_months if not junior else 0,
-              "exact_months": config.months if not junior else 0}
+              "minimum_months": config.minimum_months if not employment_search else 0,
+              "exact_months": config.months if not employment_search else 0}
     if fold(config.location) in WORLDWIDE:
         remote_status = worldwide_eligibility(location, desc, bool(row.get("is_remote")))
         if remote_status == "restricted":
@@ -578,7 +580,7 @@ def normalize(row, config, skills, *, rejections=None):
         posted = None
     if posted and posted > datetime.now(UTC).date():
         posted = None
-    priority = relevance_priority(title, desc, junior_fulltime=junior)
+    priority = relevance_priority(title, desc, junior_fulltime=employment_search)
     if priority < 0:
         return reject("contract" if priority == -2 else "irrelevant_role")
     if jooble and priority == 0 and config.days:
@@ -588,7 +590,7 @@ def normalize(row, config, skills, *, rejections=None):
         return reject("stale" if posted else "unknown_date")
     if web and not posted:
         web_review = True
-    if config.minimum_months and not junior:
+    if config.minimum_months and not employment_search:
         status = duration_eligibility(corpus, config.minimum_months, row.get("min_months"), row.get("max_months"))
         if status in {"short", "incompatible"}:
             return reject("duration")
@@ -597,7 +599,7 @@ def normalize(row, config, skills, *, rejections=None):
             if not config.allow_unknown_duration:
                 return reject(reason)
             review["reasons"].append(reason)
-    if config.months and not junior:
+    if config.months and not employment_search:
         status = duration_eligibility(corpus, 0, row.get("min_months"), row.get("max_months"), exact=config.months)
         if status != "confirmed":
             reason = "duration_conflict" if status == "conflict" else "unknown_duration"
@@ -655,7 +657,7 @@ def normalize(row, config, skills, *, rejections=None):
         **provenance,
         eligibility_review=review if review["reasons"] else None,
         title=title,
-        contract_kind="junior_fulltime" if junior else "apprenticeship" if apprentice else "pfe" if pfe else "internship" if internship or not web else None,
+        contract_kind="fulltime" if fulltime and config.kind == "fulltime" else "junior_fulltime" if junior else "apprenticeship" if apprentice else "pfe" if pfe else "internship" if internship or not web else None,
         **({"provider_status": "active", "provider_expires_at": row.get("provider_expires_at")} if row.get("jobicy_verified") else {}),
         company=company,
         original_company=original_company,

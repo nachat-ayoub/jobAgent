@@ -45,6 +45,15 @@ JOBSPY = {
 # Additional provider is independent of the pinned JobSpy enum.
 CONTROLLED_SOURCES = {
     **JOBSPY,
+    "emploi_ma": dict(label="Emploi.ma · authorized direct", scope="Morocco",
+                      website="https://www.emploi.ma/recherche-jobs-maroc/web", license="JOBAGENT_EMPLOI_MA_LICENSED",
+                      reason="Authorized public search and JobPosting detail pages; fixed HTTP transport."),
+    "stagiaires_ma": dict(label="Stagiaires.ma · authorized direct", scope="Morocco internships",
+                          website="https://www.stagiaires.ma/", license="JOBAGENT_STAGIAIRES_MA_LICENSED",
+                          reason="Authorized public listing index and JobPosting detail pages; fixed HTTP transport."),
+    "rekrute_ma": dict(label="ReKrute · authorized direct", scope="Morocco jobs and internships",
+                        website="https://www.rekrute.com/emploi-stagiaires", license="JOBAGENT_REKRUTE_MA_LICENSED",
+                        reason="Authorized public listing index and JobPosting detail pages; fixed HTTP transport."),
     "wellfound": dict(label="Wellfound", scope="Startup roles worldwide, including Morocco; verify remote eligibility",
                       website="https://help.wellfound.com/article/782-saved-searches", license=None,
                       reason="Native saved-search alerts and reviewed direct links. No authorized automated search interface verified."),
@@ -72,8 +81,13 @@ def norm(value):
 
 
 def licensed(source):
-    key = CONTROLLED_SOURCES[source]["license"]
-    return bool(key and os.getenv(key) == "1")
+    info = CONTROLLED_SOURCES[source]
+    key = info["license"]
+    if not key:
+        return False
+    from app.discovery.permissions import permission_state
+    saved = permission_state(source, info["reason"])
+    return bool(saved if saved is not None else os.getenv(key) == "1")
 
 
 def access(source):
@@ -85,13 +99,13 @@ def access(source):
         message = info["reason"] + " Use native alerts or manual import."
         kind = "manual_only"
     elif not configured:
-        message = f"Automation not authorized. Set {flag}=1 only when permission covers this interface; restart JobAgent. Use manual import otherwise."
+        message = "Automation disabled. Obtain provider authorization for this exact interface, then enable it in Settings → Source permissions."
         kind = "license_required"
     else:
         message = None
         kind = "licensed"
     return dict(allowed=configured, configured=configured, access=kind, geography=info["scope"],
-                setup=message, detail=info["reason"], website=info["website"])
+                setup=message, detail=info["reason"], website=info["website"], permission_supported=bool(flag))
 
 
 def explicit_country(location, supported):
@@ -105,6 +119,9 @@ def explicit_country(location, supported):
 
 
 def location_problem(source, location):
+    if source in {"emploi_ma", "stagiaires_ma", "rekrute_ma"}:
+        from app.discovery.rules import location_matches
+        return None if location_matches("Morocco", location) else "Moroccan listing source requires a Moroccan location."
     if source not in JOBSPY:
         return None
     if source == "zip_recruiter" and not explicit_country(location, ("USA", "Canada")):

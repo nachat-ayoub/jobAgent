@@ -90,7 +90,7 @@ export function JobDetails({ id }: { id: string }) {
   if (!query.data) return <Card className="panel"><Skeleton label="Loading opportunity" /></Card>
   const job = query.data
   const analysis = job.analysis
-  const contract = job.contract_kind === "junior_fulltime" ? "Junior full-time" : /\bpfe\b/i.test(job.title) ? "Stage PFE" : /\b(?:alternance|apprentice)\b/i.test(job.title) ? "Apprenticeship" :
+  const contract = job.contract_kind === "fulltime" ? "Full-time" : job.contract_kind === "junior_fulltime" ? "Junior full-time" : /\bpfe\b/i.test(job.title) ? "Stage PFE" : /\b(?:alternance|apprentice)\b/i.test(job.title) ? "Apprenticeship" :
     /\b(?:stage|stagiaire|intern|internship)\b/i.test(job.title) ? "Internship" : "Contract unspecified"
   return (
     <div className="profile discovery job-details">
@@ -443,6 +443,7 @@ function SearchForm({
               <NativeSelectOption value="pfe">Stage PFE</NativeSelectOption>
               <NativeSelectOption value="apprenticeship">Apprenticeship</NativeSelectOption>
               <NativeSelectOption value="junior_fulltime">Junior full-time</NativeSelectOption>
+              <NativeSelectOption value="fulltime">Full-time (all seniorities)</NativeSelectOption>
             </NativeSelect>
           </label>
           <div className="search-field-guide"><label>Maximum age in days (0 for any)
@@ -454,14 +455,14 @@ function SearchForm({
             </div>
             <small id="search-age-guide">7 days focuses on new postings. 30 days gives broader coverage, but older roles may have closed.</small>
           </div>
-          {form.kind !== "junior_fulltime" && <div className="search-field-guide"><label>Duration in months (0 for any)
+          {!["junior_fulltime","fulltime"].includes(form.kind) && <div className="search-field-guide"><label>Duration in months (0 for any)
             <Input type="number" min={0} max={36} value={form.months} aria-describedby="search-duration-guide" onChange={e => update("months", Number(e.target.value))}/>
           </label><small id="search-duration-guide">Exact duration is optional. Use minimum duration instead if longer internships are acceptable.</small></div>}
           <div className="search-field-guide"><label>Match limit per query and source
             <Input type="number" min={1} max={100} value={form.limit} aria-describedby="search-limit-guide" onChange={e => update("limit", Number(e.target.value))}/>
           </label><small id="search-limit-guide">Start with 10–20. Increase only if a focused search misses relevant roles; provider limits still apply.</small></div>
         </div>
-        {form.kind !== "junior_fulltime" && <div className="discovery-fields">
+        {!["junior_fulltime","fulltime"].includes(form.kind) && <div className="discovery-fields">
           <label>Minimum internship duration (months, 0 for any)
             <Input type="number" min={0} max={36} value={form.minimum_months ?? 0}
               onChange={e => update("minimum_months", Number(e.target.value))} />
@@ -509,6 +510,7 @@ function SearchForm({
                   </small>
                   {state?.detail && <small>{state.detail}</small>}
                   {(k === "tavily" || k === "jooble") && <small><Link to="/settings#settings-discovery">{state?.configured ? "Manage API key" : "Set up API key"} ↗</Link></small>}
+                  {state?.permission_supported && <small><Link to="/settings#settings-source-permissions">Manage direct source permission ↗</Link></small>}
                   {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">{k === "tavily" ? "Get a free Tavily API key ↗" : "Open provider / native alerts ↗"}</a>{k !== "tavily" && " · paste a listing in Import a job URL"}</small>}
                   {state?.checked && <small className="flex flex-wrap items-baseline gap-1">Last checked <SearchHistoryTimestamp started={new Date(state.checked * 1000).toISOString()}/></small>}
                   {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}
@@ -523,7 +525,7 @@ function SearchForm({
                 {k === "tavily" && <div className="source-extra">
                   {typeof state?.used === "number" && <small>{state.used}/{state.budget} credits today · Resets at midnight UTC</small>}
                   {typeof state?.monthly_used === "number" && <small>{state.monthly_used}/{state.monthly_budget} credits this UTC month · {state.run_budget} per search</small>}
-                  <small>One basic request costs one credit. Check your free-tier balance; no paid features.</small>
+                  <small>Each focused source-group request costs one credit. A market search uses up to three groups; all share the same free-tier budget.</small>
                   <small>Unknown publication dates are review leads. Filter for uncertain/incomplete jobs to see them.</small>
                   <Button type="button" size="sm" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || tavilyProbe.isPending || wait > 0 ||
                     (state.used ?? 0) >= (state.budget ?? 0) || (state.monthly_used ?? 0) >= (state.monthly_budget ?? 0)}
@@ -694,6 +696,8 @@ function formatRunReport(run: Run) {
           r.deferred ? `Deferred: ${r.deferred}` : "",
           r.deferred_until != null ? `Resumes after ${new Date(r.deferred_until * 1000).toISOString()}` : "",
           r.pages != null ? `${r.pages} provider pages` : "",
+          r.index_groups?.length ? `Index groups: ${r.index_groups.join(", ")}` : "",
+          r.partial_reason ? `Partial coverage: ${r.partial_reason}` : "",
           r.relevant != null || r.potential != null || r.incomplete != null
             ? `${r.relevant ?? 0} relevant · ${r.potential ?? 0} potential · ${r.incomplete ?? 0} incomplete` : "",
           r.next_offset != null ? `More results queued (offset ${r.next_offset})` : "",

@@ -4,7 +4,7 @@ export type SearchTemplate = {
   id: string
   title: string
   location: "Morocco" | "Worldwide remote"
-  kind: "internship" | "junior_fulltime"
+  kind: "internship" | "junior_fulltime" | "fulltime"
   keywords: readonly string[]
 }
 
@@ -24,6 +24,10 @@ export const searchTemplates: readonly SearchTemplate[] = [
     keywords: ["Développeur backend junior", "Junior Backend Developer", "Développeur full stack junior", "Junior Software Engineer"] },
   { id: "worldwide-junior", title: "Remote junior software roles", location: "Worldwide remote", kind: "junior_fulltime",
     keywords: ["Développeur logiciel junior", "Junior Software Engineer", "Développeur backend junior", "Junior Backend Developer"] },
+  { id: "morocco-fulltime", title: "Software roles · all seniorities", location: "Morocco", kind: "fulltime",
+    keywords: ["Développeur backend", "Backend Developer", "Développeur full stack", "Software Engineer"] },
+  { id: "worldwide-fulltime", title: "Remote software roles · all seniorities", location: "Worldwide remote", kind: "fulltime",
+    keywords: ["Backend Developer", "Software Engineer", "Full Stack Developer"] },
 ]
 
 /** Apply only on user request. Preserve existing sources and other chosen limits. */

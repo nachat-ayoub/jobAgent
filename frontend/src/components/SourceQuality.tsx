@@ -56,6 +56,8 @@ export function SourceQuality({ run, sources }: {run:Run; sources:Record<string,
             {report.distinct != null && <small>{report.distinct} reported distinct{report.pages != null ? ` · ${report.pages} provider pages` : ""}</small>}
             {(report.relevant != null || report.potential != null || report.incomplete != null) &&
               <small>{[report.relevant != null ? `${report.relevant} relevant` : "", report.potential != null ? `${report.potential} potential` : "", report.incomplete != null ? `${report.incomplete} incomplete` : ""].filter(Boolean).join(" · ")}</small>}
+            {!!report.index_groups?.length && <small>Index groups: {report.index_groups.join(" · ")}</small>}
+            {report.partial_reason && <small>Partial coverage: {report.partial_reason}</small>}
             {report.error && <div className="quality-query-issue"><Badge tone="danger">Query error</Badge><p>{report.error}</p></div>}
             {report.deferred && <div className="quality-query-issue"><Badge tone="warning">Deferred</Badge><p>{report.deferred}</p></div>}
             {report.deferred_until != null && <small>Retry after <DateTime value={report.deferred_until*1000} /></small>}

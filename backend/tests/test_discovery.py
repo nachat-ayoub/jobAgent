@@ -244,7 +244,7 @@ def test_saved_queries_and_manual_links(directory):
         save(c, "framework", "FastAPI")
         defaults = c.get(BASE + "/config").json()["defaults"]
         assert "Backend Developer Intern" in defaults["keywords"]
-        assert defaults["locations"][:3] == ["Morocco", "France", "Remote"]
+        assert defaults["locations"][:2] == ["Morocco", "Worldwide remote"]
         body = {"name": "Morocco and remote", "config": defaults}
         saved = c.post(BASE + "/presets", json=body)
         assert saved.status_code == 201
@@ -444,8 +444,8 @@ def test_query_api_dispatch_and_retry_after(client, monkeypatch):
     assert [(k, loc) for _, k, loc, _ in calls] == [
         ("stage", "Morocco"),
         ("stage", "Morocco"),
-        ("backend", "Morocco"),
         ("stage", "Remote"),
+        ("backend", "Morocco"),
         ("backend", "Remote"),
     ]
     assert sum(r["distinct"] for r in run["reports"]) == 1

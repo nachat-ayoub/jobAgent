@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.agent.models import Control, Policy
-from app.discovery import jooble, tavily
+from app.discovery import jooble, tavily, permissions
 from app.discovery.jobspy_catalog import CONTROLLED_SOURCES, access
 from app.discovery.duplicates import suggestions
 from app.discovery.enrichment import Enrichment, apply_owner_enrichment
@@ -141,6 +141,31 @@ def set_source_mode(source: str, body: SourceMode, request: Request):
     return {"source": source, "mode": body.mode}
 
 
+class SourcePermission(BaseModel):
+    enabled: bool
+    confirmed: bool = False
+    reference: str = Field("", max_length=500)
+
+
+@router.post("/sources/{source}/permission")
+async def source_permission(source: str, body: SourcePermission, request: Request):
+    meta = CONTROLLED_SOURCES.get(source)
+    if not meta or not meta["license"]:
+        raise HTTPException(422, "No approved direct connector interface is implemented for this source.")
+    if body.enabled and (not body.confirmed or not body.reference.strip()):
+        raise HTTPException(422, "Confirm actual provider authorization for this interface and enter a reference.")
+    discovery = request.app.state.discovery
+    async with discovery.transport_lock:
+        try:
+            permissions.record(discovery.workspace, source, meta["reason"], body.reference, body.enabled)
+        except (OSError, RuntimeError, ValueError, TypeError):
+            raise HTTPException(422, "Could not update private source permissions. Check workspace permissions.") from None
+        with Session(request.app.state.engine) as db, db.begin():
+            db.merge(SourceControl(source=source, mode="active" if body.enabled else "disabled"))
+    discovery.logs.write("permission_changed", source=source, status="enabled" if body.enabled else "disabled")
+    return {**access(source), "source": source, "mode": "active" if body.enabled else "disabled"}
+
+
 @router.get("/logs")
 def logs(request: Request, source: str | None = None, limit: int = Query(100, ge=1, le=200)):
     if source is not None and source not in SOURCES:
@@ -156,6 +181,16 @@ async def test_tavily(request: Request):
 @router.post("/sources/jooble/test")
 async def test_jooble(request: Request):
     return await request.app.state.discovery.test_jooble()
+
+
+@router.post("/sources/{source}/test")
+async def test_licensed_source(source: str, request: Request):
+    meta = CONTROLLED_SOURCES.get(source)
+    if not meta or not meta["license"]:
+        raise HTTPException(422, "No approved direct connector interface is implemented.")
+    if not access(source)["allowed"]:
+        raise HTTPException(403, "Direct source is not authorized.")
+    return await request.app.state.discovery.test_licensed(source)
 
 
 class Preset(BaseModel):
@@ -299,7 +334,7 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
                 job.company_source = "owner"
             job.title, job.company, job.location = body.title.strip() or job.title, company or job.company, location or job.location
             job.published = body.published or job.published
-            job.priority = relevance_priority(job.title, job.description, junior_fulltime=job.contract_kind == "junior_fulltime")
+            job.priority = relevance_priority(job.title, job.description, junior_fulltime=job.contract_kind in {"junior_fulltime", "fulltime"})
             recheck_eligibility_review(job)
             event(db, "Incomplete job listing supplemented")
         return {"id": job.id, "created": created}

@@ -526,7 +526,7 @@ def role_contract(job):
     if not job:
         return None
     kind = getattr(job, "contract_kind", None)
-    if kind in {"junior_fulltime", "internship", "pfe", "apprenticeship"}:
+    if kind in {"junior_fulltime", "fulltime", "internship", "pfe", "apprenticeship"}:
         return kind
     title = fold(job.title)
     if APPRENTICE.search(title):

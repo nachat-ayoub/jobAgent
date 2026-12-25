@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 import httpx
 
 from app.workspace import data_path, read_private, workspace_lock
+from app.discovery.index_plan import GROUPS, query_for
 
 SOURCE = "tavily"
 URL = "https://api.tavily.com/search"
@@ -198,9 +199,15 @@ def direct_listing(value):
         elif host in {"jobsquare.ma", "www.jobsquare.ma", "onejob.ma", "www.onejob.ma"}:
             if re.fullmatch(r"/job/[0-9]{1,18}/[^/]{1,600}", path) and ROLE_SLUG.search(decoded):
                 ident = host.removeprefix("www.") + ":" + path.split("/")[2]
-        elif host in {"rekrute.com", "www.rekrute.com"}:
-            if re.fullmatch(r"/offre-emploi-[^/]+-[0-9]{4,18}\.html", path) and ROLE_SLUG.search(decoded):
+        elif host in {"rekrute.com", "www.rekrute.com", "dimension.rekrute.com"}:
+            if re.fullmatch(r"/(?:fr/|en/)?offre-emploi-[^/]+-[0-9]{4,18}\.html", path) and ROLE_SLUG.search(decoded):
                 ident = "rekrute:" + re.search(r"-([0-9]+)\.html$", path)[1]
+        elif host in {"weworkremotely.com", "www.weworkremotely.com"}:
+            if re.fullmatch(r"/remote-jobs/[a-zA-Z0-9-]{15,250}", path) and ROLE_SLUG.search(decoded):
+                ident = "weworkremotely:" + path
+        elif host in {"emploi.ma", "www.emploi.ma"}:
+            if match := re.fullmatch(r"/offre-emploi-maroc/[^/]+-([0-9]{4,18})", path):
+                ident = "emploi-ma:" + match[1]
         elif host in {"stagiaires.ma", "www.stagiaires.ma"}:
             if match := re.fullmatch(r"/stage-emploi-maroc/([0-9]{1,18})(?:-[^/]+)?", path):
                 ident = "stagiaires:" + match[1]
@@ -280,7 +287,35 @@ def location_evidence(title, content):
     return "", False
 
 
-def parse_response(body, key):
+def explicit_publication(content):
+    """Accept only explicitly labeled absolute dates, never relative index ages."""
+    plain = content[:2500]
+    match = re.search(r"(?im)^\s*(?:date posted|posted date|publication date|date de publication|publi[ée]e? le|post[ée]e? le)\s*[:–-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[/.]\d{1,2}[/.]\d{4}|\d{1,2} [\wÀ-ÿ]+ \d{4})\b", plain)
+    if not match:
+        return None
+    value = match[1]
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            parsed = date.fromisoformat(value)
+        elif re.fullmatch(r"\d{1,2}[/.]\d{1,2}[/.]\d{4}", value):
+            # Numeric non-ISO dates are ambiguous across regions; accept only
+            # a day > 12 or identical day/month.
+            day, month, year = map(int, re.split(r"[/.]", value))
+            if day <= 12 and day != month:
+                return None
+            parsed = date(year, month, day)
+        else:
+            import unicodedata
+            day, month, year = value.split()
+            month = unicodedata.normalize("NFKD", month).encode("ascii", "ignore").decode().casefold()
+            names = {"janvier":1,"january":1,"fevrier":2,"february":2,"mars":3,"march":3,"avril":4,"april":4,"mai":5,"may":5,"juin":6,"june":6,"juillet":7,"july":7,"aout":8,"august":8,"septembre":9,"september":9,"octobre":10,"october":10,"novembre":11,"november":11,"decembre":12,"december":12}
+            parsed = date(int(year), names[month], int(day))
+        return parsed.isoformat() if parsed <= datetime.now(UTC).date() else None
+    except (ValueError, KeyError):
+        return None
+
+
+def parse_response(body, key, index_group=None):
     if not isinstance(body, dict) or not isinstance(body.get("results"), list) or len(body["results"]) > 20:
         raise ValueError("Malformed Tavily response")
     usage = body.get("usage")
@@ -292,6 +327,14 @@ def parse_response(body, key):
             rejected += 1
             continue
         raw_url = item.get("url")
+        if index_group is not None:
+            try:
+                host = urlsplit(raw_url).hostname or "" if isinstance(raw_url, str) else ""
+            except ValueError:
+                host = ""
+            if not any(host == domain or host.endswith("." + domain) for domain in GROUPS[index_group]):
+                rejected += 1
+                continue
         link = direct_listing(raw_url) if isinstance(raw_url, str) and key not in raw_url else None
         title = text_field(item.get("title"), key, 300)
         content = text_field(item.get("content"), key, 2500)
@@ -303,7 +346,7 @@ def parse_response(body, key):
             rejected += 1
             continue
         seen.add(external_id)
-        title = re.sub(r"\s*(?:\||-)[\s]*(?:Wellfound|LinkedIn|Indeed(?:\.com)?|Glassdoor|Greenhouse|Lever|SmartRecruiters|Bayt|Jobsquare\.ma|ReKrute|Welcome to the Jungle|Stagiaires\.ma|PFE Daba|Onejob\.ma)\s*$", "", title, flags=re.I)
+        title = re.sub(r"\s*(?:\||-)[\s]*(?:Wellfound|LinkedIn|Indeed(?:\.com)?|Glassdoor|Greenhouse|Lever|SmartRecruiters|Bayt|Jobsquare\.ma|ReKrute|Welcome to the Jungle|Stagiaires\.ma|Emploi\.ma|PFE Daba|Onejob\.ma)\s*$", "", title, flags=re.I)
         location, conflict = location_evidence(title, content)
         company = field(content, "company|employer|entreprise|employeur")
         role = re.split(r"\s+[•·|]\s+", title)[0]
@@ -314,9 +357,7 @@ def parse_response(body, key):
         # A web result's time-range and metadata describe the index, not the
         # job's original publication. Only explicit ISO publication evidence
         # in the listing snippet is accepted.
-        posted = field(content, "date posted|posted date|publication date|date de publication")
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", posted):
-            posted = None
+        posted = explicit_publication(content)
         rows.append({"id": external_id, "title": role.strip(), "company": company, "location": location,
                      "job_type": contract, "date_posted": posted, "job_url": url,
                      "description": content, "plain": content, "web_search": True,
@@ -326,18 +367,23 @@ def parse_response(body, key):
 
 def search_query(config):
     kind = {"internship": "internship stage", "pfe": "stage PFE final year internship",
-            "apprenticeship": "alternance apprenticeship", "junior_fulltime": "junior full-time emploi CDI"}[config["kind"]]
+            "apprenticeship": "alternance apprenticeship", "junior_fulltime": "junior full-time emploi CDI", "fulltime": "full-time emploi CDI"}[config["kind"]]
     # Search terms only, never verified profile contents, provider key or private data.
     return f"{config['keyword']} {kind} {config['location']} job opening apply".strip()[:340]
 
 
-def request_page(workspace, config, *, client=None):
+def request_page(workspace, config, *, client=None, index_group=None):
     key, issue = credential(workspace)
     if issue:
         return {"error": issue}
     args = {"query": search_query(config), "search_depth": "basic", "auto_parameters": False,
             "topic": "general", "max_results": 10, "include_answer": False,
             "include_raw_content": False, "include_images": False, "include_usage": True}
+    if index_group is not None:
+        if index_group not in GROUPS:
+            return {"error": "Unknown index source group"}
+        args["query"] = query_for(config["keyword"], config["kind"], config["location"], index_group)
+        args["include_domains"] = list(GROUPS[index_group])
     days = config.get("days", 0)
     if days:
         args["time_range"] = "week" if days <= 7 else "month" if days <= 30 else "year"
@@ -356,7 +402,7 @@ def request_page(workspace, config, *, client=None):
                 body.extend(chunk)
                 if len(body) > MAX_BODY:
                     raise ValueError("Large response")
-            return parse_response(json.loads(body), key)
+            return parse_response(json.loads(body), key, index_group)
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
         return {"error": "Tavily search failed or returned an unexpected response; attempted credit counted."}
     finally:
@@ -392,8 +438,8 @@ def main():
         install()
         return
     try:
-        config = json.load(sys.stdin)["config"]
-        response = request_page(data_path(), config)
+        request = json.load(sys.stdin)
+        response = request_page(data_path(), request["config"], index_group=request.get("index_group"))
     except Exception:
         response = {"error": "Tavily worker failed. Attempted credit counted."}
     json.dump(response, sys.stdout)

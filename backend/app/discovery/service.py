@@ -13,6 +13,7 @@ from sqlalchemy import inspect, or_, select, text, update
 from sqlalchemy.orm import Session
 from app.database import Activity
 from app.discovery import jooble, tavily
+from app.discovery.index_plan import groups_for
 from app.discovery.availability import explicit_closure, record_evidence
 from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer, employer_name
 from app.discovery.enrichment import workday_reference
@@ -34,16 +35,6 @@ def provider_keyword(source, keyword):
             return "Stage PFE informatique"
         return keyword or "Stage PFE informatique"
     if source == tavily.SOURCE:
-        term = fold(keyword)
-        for key, shared in (
-            (r"\bbackend\b|back.end", "backend software developer"),
-            (r"\bfrontend\b|front.end", "frontend software developer"),
-            (r"full.stack", "full stack software developer"),
-            (r"devops|cloud", "DevOps cloud engineer"),
-            (r"pfe|software engineering|software engineer|informatique|logiciel", "software engineering développeur logiciel"),
-        ):
-            if re.search(key, term):
-                return shared
         return keyword
     if source in SMART_TENANTS:
         generic = {"stage pfe", "stage informatique", "stage pfe informatique",
@@ -78,7 +69,7 @@ async def fetch_source(source, cfg):
     try:
         async with asyncio.timeout(20 if source in {jooble.SOURCE, tavily.SOURCE} else 55):
             output, _ = await proc.communicate(
-                json.dumps({"source": source, "config": cfg.model_dump(), "offset": cfg._page_offset, "status_ids": cfg._status_ids}).encode()
+                json.dumps({"source": source, "config": cfg.model_dump(), "offset": cfg._page_offset, "status_ids": cfg._status_ids, "index_group": cfg._index_group}).encode()
             )
         if proc.returncode:
             raise RuntimeError("Worker stopped")
@@ -272,6 +263,10 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
     elif "error" in response:
         report["error"] = response["error"]
     else:
+        if response.get("index_groups"):
+            report["index_groups"] = response["index_groups"]
+        if response.get("partial_reason"):
+            report["partial_reason"] = response["partial_reason"]
         for reason in ("unavailable_details", "restricted_origin", "non_listing"):
             if skipped := response.get(reason, 0):
                 report["seen"] += skipped
@@ -334,7 +329,7 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
                 else:
                     report["limit_reason"] = "Provider page budget reached"
             if response.get("limited"):
-                report["limit_reason"] = "Source returned its supported result limit"
+                report["limit_reason"] = response.get("partial_reason") or "Source returned its supported result limit"
         elif source == jooble.SOURCE and (response.get("next_offset") or report["rejections"].get("accepted_limit")):
             report["limit_reason"] = "Accepted-match limit reached; additional provider coverage remains"
     if report_cache is None:
@@ -402,7 +397,7 @@ class Discovery:
         issue = issue or quota.get("quota_error")
         return quota | {
             "configured": issue is None, "allowed": issue is None, "setup": issue,
-            "detail": "Basic public search only. Results are unverified excerpts; incomplete leads need review.",
+            "detail": "Market-specific indexed searches across Moroccan, major, remote and employer source groups; each uses one credit. Indexed leads require independent eligibility and availability review.",
             "geography": "Global web index; verify job eligibility",
             "website": "https://app.tavily.com/",
         }
@@ -430,22 +425,49 @@ class Discovery:
                     return {"run_limit": True, "limit_reason": "Tavily is cooling down; try later."}
                 run = db.get(Search, search_id) if search_id else None
                 run_id = f"{run.id}:{run.started.isoformat()}" if run else None
-            # Atomically reserve before network I/O. Cancelled/timeouts and
-            # tests also consume local credits; backups do not roll this back.
-            if problem := tavily.reserve(self.workspace, now, run_id):
-                return {"run_limit": True, "limit_reason": problem}
-            cfg._workspace = str(self.workspace)
-            try:
-                response = await self.fetch(tavily.SOURCE, cfg)
-            except Exception:
-                response = {"error": "Tavily worker failed. Attempted credit counted."}
+            # One credit per focused group. Probes remain a single request.
+            # Use independent region groups rather than one broad query whose
+            # top ten results can all belong to a single popular site.
+            groups = groups_for(cfg.location) if search_id is not None else groups_for(cfg.location)[:1]
+            response = {"rows": [], "index_groups": []}
+            seen = set()
+            for group in groups:
+                if problem := tavily.reserve(self.workspace, time.time(), run_id):
+                    if not response["index_groups"]:
+                        return {"run_limit": True, "limit_reason": problem}
+                    response["limited"] = True
+                    response["partial_reason"] = problem
+                    break
+                cfg._workspace = str(self.workspace)
+                cfg._index_group = group
+                try:
+                    result = await self.fetch(tavily.SOURCE, cfg)
+                except Exception:
+                    result = {"error": "Tavily worker failed. Attempted credit counted."}
+                if result.get("error"):
+                    if not response["index_groups"]:
+                        response = result
+                    else:
+                        response["partial_reason"] = result["error"]
+                        response["provider_error"] = result["error"]
+                        response["limited"] = True
+                    break
+                response["index_groups"].append(group)
+                for row in result.get("rows", []):
+                    ident = row.get("web_canonical") or row.get("job_url")
+                    if ident and ident not in seen:
+                        seen.add(ident)
+                        response["rows"].append(row)
+                for key in ("non_listing", "restricted_origin"):
+                    response[key] = response.get(key, 0) + result.get(key, 0)
+                response["limited"] = response.get("limited", False) or result.get("limited", False)
             with Session(self.engine) as db, db.begin():
                 gate = db.get(SourceLimit, tavily.SOURCE)
                 if gate is None:
                     gate = SourceLimit(source=tavily.SOURCE, available=0)
                     db.add(gate)
                 gate.checked = time.time()
-                gate.last_error = response.get("error")
+                gate.last_error = response.get("error") or response.get("provider_error")
                 gate.available = gate.checked + (response.get("cooldown", 60) if gate.last_error else 0)
                 event(db, "Discovery source Tavily " + ("failed" if gate.last_error else "completed"))
             return response
@@ -510,6 +532,36 @@ class Discovery:
         with Session(self.engine) as db:
             row = db.get(SourceControl, source)
             return row.mode if row else "active"
+
+    async def test_licensed(self, source):
+        """One bounded connection probe; never persists any returned jobs."""
+        markets = {"linkedin": "Morocco", "bayt": "Morocco", "hellowork": "France",
+                   "zip_recruiter": "United States", "bdjobs": "Bangladesh", "seek": "Australia",
+                   "emploi_ma": "Morocco", "stagiaires_ma": "Morocco", "rekrute_ma": "Morocco"}
+        if source not in markets:
+            return {"ok": False, "error": "No authorized direct connector test."}
+        async with self.transport_lock:
+            if not access(source)["allowed"] or self.source_mode(source) != "active":
+                return {"ok": False, "error": "Enable authorized direct access before testing."}
+            now = time.time()
+            with Session(self.engine) as db, db.begin():
+                gate = db.get(SourceLimit, source)
+                if gate and gate.available > now:
+                    return {"ok": False, "error": "Source is cooling down. Try again later."}
+                db.merge(SourceLimit(source=source, available=now + 60))
+            cfg = Config(keyword="software developer", location=markets[source], sources=[source], days=7, limit=1)
+            cfg._workspace = str(self.workspace)
+            try:
+                result = await self.fetch(source, cfg)
+            except Exception:
+                result = {"error": "Connector failed or exceeded its deadline."}
+            with Session(self.engine) as db, db.begin():
+                gate = db.get_one(SourceLimit, source)
+                gate.checked = time.time()
+                gate.last_error = result.get("error")
+                gate.available = gate.checked + max(60, result.get("cooldown", 60))
+            return {"ok": not result.get("error"), "error": result.get("error"),
+                    "rows": len(result.get("rows", [])), "source": source}
 
     async def test_jooble(self):
         if self.source_mode(jooble.SOURCE) != "active":
@@ -635,7 +687,11 @@ class Discovery:
                 else:
                     try:
                         async with self.transport_lock:
-                            response = await self.fetch(source, provider_query)
+                            if source in CONTROLLED_SOURCES and not access(source)["allowed"]:
+                                response = {"error": "Direct source authorization was revoked before transport"}
+                            else:
+                                provider_query._workspace = str(self.workspace)
+                                response = await self.fetch(source, provider_query)
                     except Exception:
                         response = {
                             "error": "Source worker failed or exceeded its 55-second deadline"

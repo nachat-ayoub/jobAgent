@@ -233,3 +233,11 @@ JobAgent builds on the original [kassimiayoub/jobAgent](https://github.com/kassi
 JobAgent is **source-available for noncommercial use** under the [PolyForm Noncommercial License 1.0.0](LICENSE) (`PolyForm-Noncommercial-1.0.0`). The license permits noncommercial use, changes and redistribution subject to its terms, including preservation of the [required attribution notice](NOTICE). This is not an OSI-approved open-source license.
 
 Commercial use requires separate authorization from all applicable rights holders. Other parties' contributions and third-party dependencies retain the applicable rights and license terms; this repository does not claim exclusive ownership of the original upstream project or those materials. See the full [license text](LICENSE) for the governing terms.
+
+### Experimental discovery v2 branch
+
+This branch keeps the existing private workspace and adds a source-diversified discovery plan: Moroccan boards, mainstream job boards, worldwide remote boards and original employer career pages. Searches preserve language-specific role terms, use the existing bounded free search quota, and prioritize both selected markets. Index results remain review leads until publication, eligibility and availability evidence supports them.
+
+In **Settings → Source permissions**, record actual provider authorization for each supported direct connector and test its connection. Direct access is disabled by default; revoking access stops future requests. A setting does not grant access to a platform. LinkedIn, Bayt and supported JobSpy adapters use a fixed direct HTTP transport; Emploi.ma, Stagiaires.ma and ReKrute have permission-gated structured-listing adapters. Indeed and Wellfound remain available through indexed discovery, authorized native alerts and manual links unless a specific approved direct interface is configured. No stealth, impersonation or anti-bot circumvention is used. A failed test does not mean the source is operational.
+
+Full-time searches can include all seniorities; the existing junior-only option is still available. The experimental branch should be tested in a distinct local workspace or against a private backup before replacing a running installation.

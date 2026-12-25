@@ -8,7 +8,7 @@ import time
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from uuid import UUID
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin, quote, urlunsplit
 
 import httpx
 from bs4 import BeautifulSoup
@@ -75,7 +75,7 @@ class DatedInternship(JobPost):
 class Screeningpass(PublicBoard):
     def scrape(self, scraper_input):
         cfg = self.config
-        if cfg.kind == "junior_fulltime":
+        if cfg.kind in {"junior_fulltime", "fulltime"}:
             return []
         base = "https://www.screeningpass.ai/api/v1/agent/jobs/"
         params = {
@@ -299,7 +299,7 @@ class Remotive(PublicBoard):
     """Public attributed remote software feed, delayed by 24 hours."""
 
     def scrape(self, scraper_input):
-        from urllib.parse import urlsplit
+        from urllib.parse import urlsplit, urljoin, quote, urlunsplit
         payload = self.read("https://remotive.com/api/remote-jobs", {
             "category": "software-dev", "limit": 50,
         })
@@ -363,7 +363,7 @@ class Jobicy(PublicBoard):
             if fold(row.get("jobGeo")) not in {"anywhere", "worldwide"}:
                 continue
             url = safe_url(row.get("url"))
-            from urllib.parse import urlsplit
+            from urllib.parse import urlsplit, urljoin, quote, urlunsplit
             if not url or urlsplit(url).hostname not in {"jobicy.com", "www.jobicy.com"}:
                 continue
             if row.get("id") is None or not str(row["id"]).isdigit():
@@ -449,6 +449,117 @@ def published_date(value):
         return date.fromisoformat(value[:10])
     except ValueError:
         return None
+
+
+class LicensedMoroccoBoard(LicensedBoard):
+    """Known first-party index pages and structured listing details only.
+
+    The permission gate is checked by fetch_page before any HTTP request.
+    A provider returning no recognizable JobPosting is a connection/format
+    failure rather than successful zero coverage.
+    """
+    INDEXES = {
+        "emploi_ma": ("https://www.emploi.ma/recherche-jobs-maroc/", r"/offre-emploi-maroc/[^/]+-([0-9]{4,18})"),
+        "stagiaires_ma": ("https://www.stagiaires.ma/", r"/stage-emploi-maroc/([0-9]{1,18})(?:-[^/]+)?"),
+        "rekrute_ma": ("https://www.rekrute.com/emploi-stagiaires", r"/offre-emploi-[^/]+-([0-9]{4,18})\.html"),
+    }
+
+    def __init__(self, client, config, source):
+        super().__init__(client, config)
+        self.source = source
+
+    @staticmethod
+    def postings(value):
+        if isinstance(value, list):
+            for member in value:
+                yield from LicensedMoroccoBoard.postings(member)
+        elif isinstance(value, dict):
+            kind = value.get("@type")
+            if kind == "JobPosting" or isinstance(kind, list) and "JobPosting" in kind:
+                yield value
+            if "@graph" in value:
+                yield from LicensedMoroccoBoard.postings(value["@graph"])
+
+    def parse_posting(self, document, url, key):
+        soup = BeautifulSoup(document, "html.parser")
+        for script in soup.select('script[type="application/ld+json"]'):
+            try:
+                rows = list(self.postings(json.loads(script.string or script.get_text())))
+            except (ValueError, TypeError, RecursionError):
+                continue
+            for row in rows:
+                title = row.get("title")
+                company = (row.get("hiringOrganization") or {}).get("name") if isinstance(row.get("hiringOrganization"), dict) else None
+                desc = row.get("description")
+                if not isinstance(title, str) or not isinstance(company, str) or not isinstance(desc, str):
+                    continue
+                expires = published_date(row.get("validThrough"))
+                if expires and expires < datetime.now(UTC).date():
+                    return None
+                raw_places = row.get("jobLocation") or []
+                places = raw_places if isinstance(raw_places, list) else [raw_places]
+                details = []
+                for place in places:
+                    address = place.get("address", {}) if isinstance(place, dict) else {}
+                    if not isinstance(address, dict):
+                        continue
+                    region = address.get("addressCountry")
+                    if isinstance(region, dict):
+                        region = region.get("name")
+                    if isinstance(region, str) and fold(region) in {"ma", "maroc", "morocco"}:
+                        region = "Morocco"
+                    parts = [address.get("addressLocality"), region]
+                    details.append(", ".join(p for p in parts if isinstance(p, str) and p))
+                location = next((x for x in details if x), "")
+                employment = row.get("employmentType")
+                if isinstance(employment, list):
+                    employment = " ".join(x for x in employment if isinstance(x, str))
+                if isinstance(employment, str):
+                    employment = employment.replace("_", " ").replace("INTERN", "Internship").replace("FULL TIME", "Full time")
+                else:
+                    employment = ""
+                return JobPost(id=key, title=title[:300], company=company[:200], job_url=url,
+                               description=desc[:100000], location=Location(city=location),
+                               date_posted=published_date(row.get("datePosted")),
+                               listing_type=employment, is_remote=row.get("jobLocationType") == "TELECOMMUTE")
+        raise SourceError("Listing lacks a recognizable JobPosting format; no incomplete record accepted.")
+
+    def scrape(self, scraper_input):
+        base, pattern = self.INDEXES[self.source]
+        query = base + quote(self.config.keyword, safe="") if self.source == "emploi_ma" else base
+        soup = BeautifulSoup(self.read(query, html=True), "html.parser")
+        host = urlsplit(base).hostname
+        links = {}
+        for a in soup.select("a[href]"):
+            raw = urljoin(base, a.get("href"))
+            part = urlsplit(raw)
+            if part.scheme != "https" or part.hostname != host or part.username or part.password or part.port not in (None, 443):
+                continue
+            match = re.fullmatch(pattern, part.path.rstrip("/"))
+            if match:
+                links.setdefault(match[1], urlunsplit(("https", host, part.path.rstrip("/"), "", "")))
+        if not links:
+            raise SourceError("No recognizable public listing index; access or format may have changed.")
+        tokens = {t for t in fold(self.config.keyword).split() if t not in {"stage", "pfe", "internship", "intern", "de", "en"}}
+        candidates = sorted(links.items(), key=lambda item: -sum(t in fold(item[1]) for t in tokens))
+        cap = min(6, self.config.limit)
+        self.limited = len(candidates) > cap
+        results = []
+        for key, url in candidates[:cap]:
+            document = self.detail(url)
+            if document is None:
+                self.unavailable_details += 1
+                continue
+            try:
+                job = self.parse_posting(document, url, key)
+            except SourceError:
+                self.unavailable_details += 1
+                continue
+            if job is not None:
+                results.append(job)
+        if not results and self.unavailable_details:
+            raise SourceError("No recognized structured listing details; source needs adapter verification.")
+        return results
 
 
 class LicensedLinkedIn(LicensedBoard):
@@ -643,6 +754,8 @@ def fetch_page(source, cfg, client):
         board = SmartRecruiters(client, cfg, SMART_TENANTS[source])
     elif source in LEVER_BOARDS:
         board = Lever(client, cfg, source)
+    elif source in LicensedMoroccoBoard.INDEXES:
+        board = LicensedMoroccoBoard(client, cfg, source)
     else:
         board = {
             "nuitee": Nuitee,
@@ -662,7 +775,7 @@ def fetch_page(source, cfg, client):
         location=cfg.location,
         results_wanted=cfg.limit,
         hours_old=cfg.days * 24 or None,
-        job_type="fulltime" if cfg.kind == "junior_fulltime" else "internship" if cfg.kind != "apprenticeship" else None,
+        job_type="fulltime" if cfg.kind in {"junior_fulltime", "fulltime"} else "internship" if cfg.kind != "apprenticeship" else None,
     )
     result = []
     for job in board.scrape(inputs):

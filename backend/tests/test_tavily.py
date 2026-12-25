@@ -183,7 +183,7 @@ def test_normal_endpoint_source_budget_probe_and_dedup(client, monkeypatch):
     calls = []
     async def mocked(source, config):
         assert source == "tavily"
-        calls.append(config.keyword)
+        calls.append((config.keyword, config._index_group))
         return tavily.parse_response({"results": [FIXTURE], "usage": {"credits": 1}}, KEY)
     client.app.state.discovery.fetch = mocked
     status = client.get(BASE + "/sources").json()["tavily"]
@@ -195,18 +195,20 @@ def test_normal_endpoint_source_budget_probe_and_dedup(client, monkeypatch):
     assert client.post(BASE + "/searches", json=query.model_dump()).status_code == 202
     report = finish(client)
     assert report["status"] == "completed"
-    assert len(calls) == 2  # one probe and one shared bilingual provider query
+    assert len(calls) == 7  # one probe, then three groups for each role language
+    assert {group for _, group in calls} == {"morocco-local", "major", "employers"}
+    assert all(row["index_groups"] == ["morocco-local", "major", "employers"] for row in report["reports"])
     assert client.get(BASE + "/jobs").json()["total"] == 1
     job = client.get(BASE + "/jobs").json()["items"][0]
     assert job["source"] == "tavily" and job["description_is_snippet"]
     assert job["availability"] == "unverified" and job["match_score"] is None
-    assert client.get(BASE + "/sources").json()["tavily"]["monthly_used"] == 2
+    assert client.get(BASE + "/sources").json()["tavily"]["monthly_used"] == 7
     # The same numeric Wellfound listing submitted by the owner uses the original record.
     imported = client.post(BASE + "/jobs/manual", json={"url": LINK+"?utm_source=other", "title": "Backend Developer Intern"}).raise_for_status().json()
     assert imported == {"id": job["id"], "created": False}
     assert client.post(BASE + "/sources/tavily/mode", json={"mode":"disabled"}).is_success
     assert not client.post(BASE + "/sources/tavily/test").raise_for_status().json()["ok"]
-    assert client.get(BASE + "/sources").json()["tavily"]["used"] == 2
+    assert client.get(BASE + "/sources").json()["tavily"]["used"] == 7
     assert (workspace / tavily.LEDGER).exists()
 
 
@@ -224,7 +226,8 @@ def test_normal_search_stops_at_ten_and_marks_other_queries_limited(client, monk
     report = finish(client)
     assert report["status"] == "partial" and len(report["reports"]) == 12
     assert len(calls) == tavily.RUN_LIMIT
-    assert sum("budget for this search" in r.get("limit_reason", "") for r in report["reports"]) == 2
+    assert sum("budget for this search" in r.get("limit_reason", "") for r in report["reports"]) == 8
+    assert {location for _, location in calls} == {"Morocco", "France"}
     assert client.get(BASE + "/sources").json()["tavily"]["monthly_used"] == tavily.RUN_LIMIT
 
 

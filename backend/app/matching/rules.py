@@ -519,7 +519,7 @@ def evaluate(job, records):
     relevance = getattr(job, "priority", None)
     if relevance is None:
         from app.discovery.rules import relevance_priority
-        relevance = relevance_priority(job.title, job.description, junior_fulltime=getattr(job, "contract_kind", None) == "junior_fulltime")
+        relevance = relevance_priority(job.title, job.description, junior_fulltime=getattr(job, "contract_kind", None) in {"junior_fulltime", "fulltime"})
     role_points = sum(row["points"] for row in scope)
     role_possible = 3 * len(scope)
     role_score = round(100 * role_points / role_possible) if role_points and relevance > 0 else None

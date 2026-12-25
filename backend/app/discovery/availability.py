@@ -14,7 +14,7 @@ CLOSED = re.compile(
     r"this (?:job|position|posting) (?:has been filled|is no longer available)|"
     r"cette offre n.est plus disponible|les candidatures (?:sont closes|sont cloturees)|"
     r"cette offre n.accepte plus (?:de )?candidatures|offre (?:cloturee|pourvue)|"
-    r"this vacancy is closed|this job is closed)"
+    r"offre non trouvee|offre introuvable|cette offre a expire|this vacancy is closed|this job is closed|job not found|listing not found)"
 )
 OPEN_EVIDENCE_DAYS = 14
 AGGREGATOR_REVIEW_DAYS = 45

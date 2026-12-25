@@ -6,8 +6,10 @@ const draft: Filters = { keyword:"Custom", location:"Rabat", kind:"internship", 
   allow_unknown_duration:false, skill:"TypeScript", limit:15, sources:["alten","jobicy"] }
 
 it("offers focused bilingual Morocco, worldwide and distinct junior full-time starting points", () => {
-  expect(searchTemplates).toHaveLength(7)
+  expect(searchTemplates).toHaveLength(9)
   expect(searchTemplates.filter(template => template.kind === "junior_fulltime").map(template => template.location))
+    .toEqual(["Morocco","Worldwide remote"])
+  expect(searchTemplates.filter(template => template.kind === "fulltime").map(template => template.location))
     .toEqual(["Morocco","Worldwide remote"])
   for (const template of searchTemplates) {
     expect(template.keywords.length).toBeGreaterThanOrEqual(2)

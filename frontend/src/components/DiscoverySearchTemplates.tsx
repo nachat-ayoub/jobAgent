@@ -16,7 +16,7 @@ export function DiscoverySearchTemplates({ onApply, disabled, applied }: {
         onClick={() => onApply(template)}
         className="search-template-option">
         <span><strong>{template.title}</strong>
-          <small>{template.location} · {template.keywords.length} terms{template.kind === "junior_fulltime" ? " · Full-time" : ""}</small>
+          <small>{template.location} · {template.keywords.length} terms{template.kind !== "internship" ? " · Full-time" : ""}</small>
         </span><ArrowRight size={16} aria-hidden="true"/>
       </Button>)}
     </div>

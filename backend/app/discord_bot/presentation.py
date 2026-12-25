@@ -148,7 +148,7 @@ def job_card(job, when, *, kind="job", actions=True, details=False):
     state = {"discovered": "New opportunity", "shortlisted": "Saved", "dismissed": "Dismissed"}.get(job.state, "Opportunity")
     label = ("📁 SAVED OPPORTUNITY" if job.state == "shortlisted" else
              "DISMISSED OPPORTUNITY" if job.state == "dismissed" else
-             "💼 NEW INTERNSHIP" if job.contract_kind != "junior_fulltime" else "💼 NEW JOB")
+             "💼 NEW INTERNSHIP" if job.contract_kind not in {"junior_fulltime", "fulltime"} else "💼 NEW JOB")
     fields = [field("Compatibility", score), field("Published", publication_date(job.published))]
     if neutral:
         fields.append(field("Status", "Dismissed locally. Restore it in JobAgent." if job.state == "dismissed"
