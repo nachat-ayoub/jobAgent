@@ -8,12 +8,14 @@ import time
 from time import monotonic
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
+from urllib.parse import urlsplit
 
 from sqlalchemy import inspect, or_, select, text, update
 from sqlalchemy.orm import Session
 from app.database import Activity
 from app.discovery import jooble, tavily
-from app.discovery.index_plan import groups_for
+from app.discovery.index_plan import groups_for, benchmark_plan
 from app.discovery.availability import explicit_closure, record_evidence
 from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer, employer_name
 from app.discovery.enrichment import workday_reference
@@ -111,7 +113,7 @@ def store_job(db, source, fields):
     automated = source not in {"manual", "linkedin-manual", "indeed-manual", "wellfound"}
     observed = datetime.now(UTC).replace(tzinfo=None) if automated else None
     old = db.scalar(select(Job).where(or_(*keys)).order_by(Job.id).limit(1))
-    closed = source != tavily.SOURCE and explicit_closure(fields["description"])
+    closed = source not in {tavily.SOURCE, "native_alerts"} and explicit_closure(fields["description"])
     if old:
         if fields.get("eligibility_review"):
             # A weaker later query cannot clear previously unresolved criteria.
@@ -265,6 +267,7 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
     else:
         if response.get("index_groups"):
             report["index_groups"] = response["index_groups"]
+            report["indexed_hosts"] = response.get("indexed_hosts", {})
         if response.get("partial_reason"):
             report["partial_reason"] = response["partial_reason"]
         for reason in ("unavailable_details", "restricted_origin", "non_listing"):
@@ -274,13 +277,13 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
                 report["rejections"][reason] = report["rejections"].get(reason, 0) + skipped
         for row in response["rows"]:
             report["seen"] += 1
-            if source == tavily.SOURCE and explicit_closure(row.get("plain") or ""):
+            if source in {tavily.SOURCE, "native_alerts"} and explicit_closure(row.get("plain") or ""):
                 report["filtered"] += 1
                 report["rejections"]["closed_excerpt"] = report["rejections"].get("closed_excerpt", 0) + 1
                 continue
             fields = normalize(row, cfg, skills, rejections=report["rejections"])
             if fields is None:
-                if source != tavily.SOURCE and explicit_closure(row.get("plain") or ""):
+                if source not in {tavily.SOURCE, "native_alerts"} and explicit_closure(row.get("plain") or ""):
                     urls = {canonical_url(url) for key in ("job_url", "job_url_direct")
                             if (url := safe_url(row.get(key)))}
                     filters = [Job.canonical_url.in_(urls), Job.employer_canonical.in_(urls)]
@@ -308,8 +311,8 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
             if job.id not in found:
                 found.add(job.id)
                 report["distinct"] += 1
-                if source in {jooble.SOURCE, tavily.SOURCE}:
-                    bucket = ("review" if job.eligibility_review or source == tavily.SOURCE and job.priority == 0
+                if source in {jooble.SOURCE, tavily.SOURCE, "native_alerts"}:
+                    bucket = ("review" if job.eligibility_review or source in {tavily.SOURCE, "native_alerts"} and job.priority == 0
                               else "relevant" if job.priority >= 4 else "potential")
                     report[bucket] = report.get(bucket, 0) + 1
                     if job.description_is_snippet or not job.description:
@@ -344,11 +347,12 @@ def record_batch(db, run, source, cfg, response, skills, found, *, report_cache=
 
 
 class Discovery:
-    def __init__(self, engine, fetch=fetch_source, analysis_lock=None):
+    def __init__(self, engine, fetch=fetch_source, analysis_lock=None, gmail=None):
         self.engine = engine
         self.fetch = fetch
         self.task = None
         self.active = None
+        self.gmail = gmail
         self.transport_lock = asyncio.Lock()
         self.analysis_lock = analysis_lock or asyncio.Lock()
         self.workspace = Path(engine.url.database).parent
@@ -429,7 +433,7 @@ class Discovery:
             # Use independent region groups rather than one broad query whose
             # top ten results can all belong to a single popular site.
             groups = groups_for(cfg.location) if search_id is not None else groups_for(cfg.location)[:1]
-            response = {"rows": [], "index_groups": []}
+            response = {"rows": [], "index_groups": [], "indexed_hosts": {}}
             seen = set()
             for group in groups:
                 if problem := tavily.reserve(self.workspace, time.time(), run_id):
@@ -458,6 +462,8 @@ class Discovery:
                     if ident and ident not in seen:
                         seen.add(ident)
                         response["rows"].append(row)
+                        host = urlsplit(str(row.get("job_url") or "")).hostname or "unknown"
+                        response["indexed_hosts"][host] = response["indexed_hosts"].get(host, 0) + 1
                 for key in ("non_listing", "restricted_origin"):
                     response[key] = response.get(key, 0) + result.get(key, 0)
                 response["limited"] = response.get("limited", False) or result.get("limited", False)
@@ -528,10 +534,117 @@ class Discovery:
                 return {"deferred": "Jooble reported a rate limit", "available": available}
             return batch
 
+    def native_alert_status(self):
+        try:
+            configured = bool(self.gmail and self.gmail.status().get("account"))
+        except Exception:
+            configured = False
+        return {"configured":configured, "allowed":configured, "available":0, "checked":None, "error":None,
+                "detail":"Reads only already-synced job alert excerpts for the current connected Gmail account. No external site request, no email sent.",
+                "setup":None if configured else "Connect and sync Gmail before enabling native alerts."}
+
+    def native_alert_rows(self):
+        """Only explicit current-account job alert fields; never whole inbox or bodies."""
+        from app.gmail.models import Message
+        from app.gmail.api import native_lead
+        account = self.gmail.status().get("account") if self.gmail else None
+        if not account:
+            return {"error":"Connect Gmail and sync job alerts first."}
+        cutoff = int(time.time() - 30 * 86400) * 1000
+        with Session(self.engine) as db:
+            messages = db.scalars(select(Message).where(Message.account == account,Message.category=="job_alert",
+                Message.received >= cutoff).order_by(Message.received.desc()).limit(100)).all()
+            rows = []
+            seen = set()
+            for message in messages:
+                if not (lead := native_lead(message)):
+                    continue
+                if not (link := tavily.direct_listing(lead.url)):
+                    continue
+                url, canonical, ident = link
+                if ident in seen:
+                    continue
+                seen.add(ident)
+                rows.append({"title":lead.title,"company":lead.company,"location":lead.location,
+                             "id":ident,"job_url":url,"web_canonical":canonical,"web_search":True,"native_alert":True,
+                             "date_posted":None,"plain":"","description":""})
+            return {"rows":rows,"limited":len(messages)>=100}
+
     def source_mode(self, source):
         with Session(self.engine) as db:
             row = db.get(SourceControl, source)
-            return row.mode if row else "active"
+            return row.mode if row else "disabled" if source == "native_alerts" else "active"
+
+    async def benchmark_index(self, cfg):
+        """No writes to the job database; equal-credit public-index A/B test."""
+        plan = benchmark_plan(cfg.keywords or [cfg.keyword], cfg.locations or [cfg.location])
+        cost = 2 * len(plan)
+        if cost < 2:
+            return {"ok": False, "error": "No benchmark queries selected."}
+        async with self.transport_lock:
+            if self.source_mode(tavily.SOURCE) != "active":
+                return {"ok": False, "error": "Tavily must be active."}
+            _, issue = tavily.credential(self.workspace)
+            if issue:
+                return {"ok": False, "error": issue}
+            now = time.time()
+            limit = tavily.limits(self.workspace, now)
+            if limit.get("quota_error") or cost > min(limit["budget"] - (limit.get("used") or 0),
+                                                     limit["monthly_budget"] - (limit.get("monthly_used") or 0)):
+                return {"ok": False, "error": "Insufficient free credit budget for the complete benchmark."}
+            with Session(self.engine) as db:
+                gate = db.get(SourceLimit, tavily.SOURCE)
+                if gate and gate.available > now:
+                    return {"ok": False, "error": "Tavily is cooling down; try again later."}
+            run_id = f"benchmark:{uuid4()}"
+            outcomes = {name: {"urls":set(), "passed":set(), "dated_and_eligible":set(), "rejections":{}, "queries":0}
+                        for name in ("broad", "targeted")}
+            credits = 0
+            failure = None
+            for term, location, group in plan:
+                # Interleave A and B so a credit/connection problem cannot
+                # silently favor one method at the end of the experiment.
+                for name in ("broad", "targeted"):
+                    if problem := tavily.reserve(self.workspace, time.time(), run_id):
+                        failure = problem
+                        break
+                    credits += 1
+                    query = cfg.model_copy(update={"keyword":term, "location":location,"keywords":None,"locations":None})
+                    query._workspace = str(self.workspace)
+                    query._index_group = group if name == "targeted" else None
+                    try:
+                        response = await self.fetch(tavily.SOURCE, query)
+                    except Exception:
+                        response = {"error": "Tavily worker failed. Attempted credit counted."}
+                    if response.get("error"):
+                        failure = response["error"]
+                        with Session(self.engine) as db, db.begin():
+                            db.merge(SourceLimit(source=tavily.SOURCE, checked=time.time(),
+                                                 available=time.time()+response.get("cooldown",60), last_error=failure))
+                        break
+                    result = outcomes[name]
+                    result["queries"] += 1
+                    for row in response.get("rows", []):
+                        ident = row.get("web_canonical") or row.get("job_url")
+                        if not ident:
+                            continue
+                        result["urls"].add(ident)
+                        if explicit_closure(row.get("plain") or ""):
+                            reasons=result["rejections"]
+                            reasons["closed_excerpt"]=reasons.get("closed_excerpt",0)+1
+                            continue
+                        fields = normalize(row, query, [], rejections=result["rejections"])
+                        if not fields:
+                            continue
+                        result["passed"].add(ident)
+                        if fields["published"] and fields["priority"]>0 and not fields.get("eligibility_review"):
+                            result["dated_and_eligible"].add(ident)
+                if failure:
+                    break
+            return {"ok": failure is None, "error":failure, "credits":credits, "planned_credits":cost,
+                    "methods":{name:{key:len(value) if isinstance(value,set) else value for key,value in result.items()}
+                               for name,result in outcomes.items()},
+                    "note":"Indexed leads only; neither method confirms that listings remain open. No job records stored."}
 
     async def test_licensed(self, source):
         """One bounded connection probe; never persists any returned jobs."""
@@ -605,10 +718,11 @@ class Discovery:
                     # Preserve presets/history, but never dispatch new requests to paused or disabled sources.
                     for item in pending[:]:
                         source, term, location = item
-                        mode = modes.get(source, "active")
+                        mode = modes.get(source, "disabled" if source == "native_alerts" else "active")
                         if source not in authorization_by_source:
                             authorization_by_source[source] = (
                                 self.tavily_access(now) if source == tavily.SOURCE else
+                                self.native_alert_status() if source == "native_alerts" else
                                 access(source) if source in CONTROLLED_SOURCES else None
                             )
                         authorization = authorization_by_source[source]
@@ -656,7 +770,7 @@ class Discovery:
                     if unit is not None:
                         source, keyword, place = unit
                         run.current = f"{source} · {keyword} · {place}"
-                        if source not in {jooble.SOURCE, tavily.SOURCE}:
+                        if source not in {jooble.SOURCE, tavily.SOURCE, "native_alerts"}:
                             db.merge(SourceLimit(source=source, available=now + SOURCE_COOLDOWNS.get(source, 60)))
                 if unit is None:
                     await asyncio.sleep(min(delay, 60))
@@ -684,6 +798,11 @@ class Discovery:
                     response = await self.query_jooble(provider_query, key)
                 elif source == tavily.SOURCE:
                     response = await self.query_tavily(provider_query, key)
+                elif source == "native_alerts":
+                    try:
+                        response = self.native_alert_rows() if self.source_mode(source) == "active" else {"error":"Native alerts disabled"}
+                    except Exception:
+                        response = {"error":"Could not read cached job alerts; check Gmail connection."}
                 else:
                     try:
                         async with self.transport_lock:

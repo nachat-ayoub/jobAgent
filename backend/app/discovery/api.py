@@ -122,8 +122,9 @@ def source_status(request: Request):
         modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
     result[jooble.SOURCE] = request.app.state.discovery.jooble_status()
     result[tavily.SOURCE] = request.app.state.discovery.tavily_status()
+    result["native_alerts"] = request.app.state.discovery.native_alert_status()
     return {source: {**state, **(access(source) if source in CONTROLLED_SOURCES else {"allowed": state.get("allowed", True)}),
-                     "mode": modes.get(source, "disabled" if source in CONTROLLED_SOURCES and not access(source)["configured"] else "active")}
+                     "mode": modes.get(source, "disabled" if source == "native_alerts" or source in CONTROLLED_SOURCES and not access(source)["configured"] else "active")}
             for source, state in result.items()}
 
 
@@ -176,6 +177,18 @@ def logs(request: Request, source: str | None = None, limit: int = Query(100, ge
 @router.post("/sources/tavily/test")
 async def test_tavily(request: Request):
     return await request.app.state.discovery.test_tavily()
+
+
+class IndexBenchmark(BaseModel):
+    config: Config
+    confirm_credits: bool = False
+
+
+@router.post("/benchmark/index")
+async def index_benchmark(body: IndexBenchmark, request: Request):
+    if not body.confirm_credits:
+        raise HTTPException(422, "Confirm up to eight free search credits before benchmarking.")
+    return await request.app.state.discovery.benchmark_index(body.config)
 
 
 @router.post("/sources/jooble/test")
@@ -345,6 +358,8 @@ async def start(config: Config, request: Request):
     eligible = set(config.sources).intersection(allowed())
     if tavily.SOURCE in eligible and not request.app.state.discovery.tavily_status()["configured"]:
         eligible.remove(tavily.SOURCE)
+    if "native_alerts" in eligible and (not request.app.state.discovery.native_alert_status()["configured"] or request.app.state.discovery.source_mode("native_alerts") != "active"):
+        eligible.remove("native_alerts")
     if not eligible:
         raise HTTPException(422, "No selected source is authorized for automated discovery. Use native alerts or manual import.")
     return enqueue(config, request)

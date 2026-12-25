@@ -101,6 +101,7 @@ export type Run = {
     potential?: number
     incomplete?: number
     index_groups?: string[]
+    indexed_hosts?: Record<string,number>
     partial_reason?: string
     pages?: number
     next_offset?: number

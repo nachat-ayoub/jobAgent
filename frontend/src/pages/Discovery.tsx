@@ -57,7 +57,7 @@ const availabilityLabels = {
 }
 
 function sourceName(source?: string) {
-  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", tavily: "Tavily · Web search", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts" }[source] ??
+  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", tavily: "Tavily · Web search", native_alerts: "Native job alerts", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts" }[source] ??
     source[0].toUpperCase() + source.slice(1)) : "Source unspecified"
 }
 
@@ -343,6 +343,13 @@ function SearchForm({
     mutationFn: () => discover<{ok: boolean; error: string | null}>("/sources/tavily/test", {}),
     onSettled: () => client.invalidateQueries({ queryKey: ["discovery", "sources"] }),
   })
+  const [confirmBenchmark, setConfirmBenchmark] = useState(false)
+  const indexBenchmark = useMutation({
+    mutationFn: (config: Filters) => discover<{ok:boolean; error?:string; credits:number; planned_credits:number;
+      methods?:Record<string,{urls:number; passed:number; dated_and_eligible:number; queries:number}>; note?:string}>("/benchmark/index", {config,confirm_credits:true}),
+    onSettled: () => client.invalidateQueries({queryKey:["discovery","sources"]}),
+    onSuccess: () => setConfirmBenchmark(false),
+  })
   const [now, setNow] = useState(Date.now() / 1000)
   useEffect(() => {
     if (!configurationOpen) return
@@ -510,6 +517,7 @@ function SearchForm({
                   </small>
                   {state?.detail && <small>{state.detail}</small>}
                   {(k === "tavily" || k === "jooble") && <small><Link to="/settings#settings-discovery">{state?.configured ? "Manage API key" : "Set up API key"} ↗</Link></small>}
+                  {k === "native_alerts" && <small><Link to="/settings#settings-communications">Connect Gmail ↗</Link> · Sync job alerts in Inbox before discovery.</small>}
                   {state?.permission_supported && <small><Link to="/settings#settings-source-permissions">Manage direct source permission ↗</Link></small>}
                   {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">{k === "tavily" ? "Get a free Tavily API key ↗" : "Open provider / native alerts ↗"}</a>{k !== "tavily" && " · paste a listing in Import a job URL"}</small>}
                   {state?.checked && <small className="flex flex-wrap items-baseline gap-1">Last checked <SearchHistoryTimestamp started={new Date(state.checked * 1000).toISOString()}/></small>}
@@ -532,6 +540,20 @@ function SearchForm({
                     onClick={() => tavilyProbe.mutate()}>{tavilyProbe.isPending ? "Testing…" : "Test Tavily connection (1 credit)"}</Button>
                   {tavilyProbe.data && <small role="status">{tavilyProbe.data.ok ? "Tavily responded. No listings saved by this test." : tavilyProbe.data.error}</small>}
                   {tavilyProbe.error && <Failure error={tavilyProbe.error} />}
+                  <div className="flex flex-col gap-2 border-t pt-3">
+                    <strong>Compare discovery methods</strong>
+                    <small>Uses the first two distinct role terms and markets to compare broad and targeted indexed searches. Counts direct links and filter passes; no listings are saved.</small>
+                    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmBenchmark} onChange={e=>setConfirmBenchmark(e.target.checked)}/>Use {2*Math.min(2,terms.length)*Math.min(2,places.length)} free search credits for this benchmark.</label>
+                    <Button type="button" size="sm" disabled={!confirmBenchmark || !state?.configured || state.mode!=="active" || running || indexBenchmark.isPending || tavilyProbe.isPending || wait>0 || !terms.length || !places.length}
+                      onClick={()=>indexBenchmark.mutate({...body,sources:["tavily"]})}>{indexBenchmark.isPending?"Benchmarking…":"Run equal-credit comparison"}</Button>
+                    {indexBenchmark.error && <Failure error={indexBenchmark.error}/>}
+                    {indexBenchmark.data && <div role="status" className="text-sm">
+                      {indexBenchmark.data.error && <p>{indexBenchmark.data.error}</p>}
+                      {indexBenchmark.data.methods && <><p>{indexBenchmark.data.credits}/{indexBenchmark.data.planned_credits} credits used.</p>
+                        {Object.entries(indexBenchmark.data.methods).map(([method,result])=><p key={method}><strong>{method==="broad"?"Broad":"Targeted"}:</strong> {result.urls} unique links · {result.passed} passed filters · {result.dated_and_eligible} dated and eligibility supported · {result.queries} queries</p>)}
+                        <small>{indexBenchmark.data.note}</small></>}
+                    </div>}
+                  </div>
                 </div>}
                 {wait > 0 && selectedSources.includes(k) && <small className="source-extra">{k === "tavily" ? "Skipped during cooldown; retry in a later search" : "Queued until available"}</small>}
               </div>
@@ -697,6 +719,7 @@ function formatRunReport(run: Run) {
           r.deferred_until != null ? `Resumes after ${new Date(r.deferred_until * 1000).toISOString()}` : "",
           r.pages != null ? `${r.pages} provider pages` : "",
           r.index_groups?.length ? `Index groups: ${r.index_groups.join(", ")}` : "",
+          r.indexed_hosts ? `Direct leads by site: ${Object.entries(r.indexed_hosts).map(([host,count])=>host+" ("+count+")").join(", ")}` : "",
           r.partial_reason ? `Partial coverage: ${r.partial_reason}` : "",
           r.relevant != null || r.potential != null || r.incomplete != null
             ? `${r.relevant ?? 0} relevant · ${r.potential ?? 0} potential · ${r.incomplete ?? 0} incomplete` : "",

@@ -37,3 +37,17 @@ def query_for(keyword: str, kind: str, location: str, group: str) -> str:
     }[kind]
     language = "offre emploi recrutement" if group == "morocco-local" else "job opening careers"
     return f"{keyword} {contract} {location} {language}".strip()[:340]
+
+def benchmark_plan(terms: list[str], locations: list[str]):
+    """Equal-credit A/B experiment: same queries, only source targeting changes.
+
+    Use at most two markets and two distinct terms. A single term is repeated
+    only when testing two different index groups; the old baseline is not
+    allowed to reuse an identical query, so single-term plans use one group.
+    """
+    terms = list(dict.fromkeys(terms))[:2]
+    locations = list(dict.fromkeys(locations))[:2]
+    return [
+        (term, location, groups_for(location)[i % len(groups_for(location))])
+        for location in locations for i, term in enumerate(terms)
+    ]

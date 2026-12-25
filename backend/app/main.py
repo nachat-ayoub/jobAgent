@@ -116,7 +116,7 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
             app.state.suggestion_lock = asyncio.Lock()
             app.state.browser_session = BrowserSession(workspace, app.state.profile_key)
             app.state.agent = Scheduler(app)
-            app.state.discovery = Discovery(app.state.engine, analysis_lock=app.state.suggestion_lock)
+            app.state.discovery = Discovery(app.state.engine, analysis_lock=app.state.suggestion_lock, gmail=app.state.gmail)
             app.state.discord = DiscordWorker(app.state)
             app.state.agent.start()
             app.state.discord.start()

@@ -95,3 +95,49 @@ def test_fulltime_allows_senior_without_removing_junior_filter():
     result=normalize(row,Config(kind="fulltime",**common),[])
     assert result and result["contract_kind"]=="fulltime"
     assert normalize(row,Config(kind="junior_fulltime",**common),[]) is None
+
+def test_same_api_benchmark_equal_credit_no_job_writes(client, monkeypatch):
+    from app.discovery import tavily
+    workspace = owner_key(client.app.state.discovery.workspace)
+    called=[]
+    async def mock(source, cfg):
+        called.append((cfg.keyword,cfg.location,cfg._index_group))
+        return tavily.parse_response({"results":[FIXTURE]},KEY)
+    client.app.state.discovery.fetch=mock
+    config=Config(sources=["tavily"],keywords=["backend","developer"],locations=["Morocco","Worldwide remote"],days=7)
+    path=BASE+"/benchmark/index"
+    assert client.post(path,json={"config":config.model_dump()}).status_code==422
+    result=client.post(path,json={"config":config.model_dump(),"confirm_credits":True}).raise_for_status().json()
+    assert result["ok"] and result["credits"]==8
+    assert result["methods"]["broad"]["queries"]==result["methods"]["targeted"]["queries"]==4
+    assert result["methods"]["broad"]["urls"]==result["methods"]["targeted"]["urls"]==1
+    assert all(called[i][:2]==called[i+1][:2] and called[i][2] is None and called[i+1][2] for i in range(0,8,2))
+    assert client.get(BASE+"/jobs").json()["total"]==0
+    assert tavily.limits(workspace,__import__("time").time())["used"]==8
+
+def test_opt_in_cached_native_alert_source_respects_account_and_privacy(client,monkeypatch):
+    import time
+    from sqlalchemy.orm import Session
+    from app.gmail.models import Message
+    from test_discovery import finish
+    service=client.app.state.discovery
+    monkeypatch.setattr(service.gmail,"status",lambda:{"account":"synthetic@example.invalid"})
+    now=int(time.time()*1000)
+    sample=dict(thread="thread",sender="Jobs <alerts@linkedin.com>",subject="New jobs matching your job alert",
+                excerpt="Title: Backend Developer Intern | Company: Example | Location: Casablanca, Morocco | https://www.linkedin.com/jobs/view/123456789",
+                received=now, category="job_alert",confirmed=False,application_id=None,facts={})
+    with Session(service.engine) as db,db.begin():
+        db.add(Message(account="synthetic@example.invalid",remote="alert1",**sample))
+        db.add(Message(account="other@example.invalid",remote="alert2",**(sample|{"excerpt":sample["excerpt"].replace("123456789","987654321")})))
+        db.add(Message(account="synthetic@example.invalid",remote="alert3",**(sample|{"category":"interview","excerpt":sample["excerpt"].replace("123456789","456789123")})))
+    config=Config(sources=["native_alerts"],keyword="backend",location="Morocco",days=7,allow_unknown_duration=True)
+    assert client.get(BASE+"/sources").json()["native_alerts"]["mode"]=="disabled"
+    assert client.post(BASE+"/searches",json=config.model_dump()).status_code==422
+    assert client.post(BASE+"/sources/native_alerts/mode",json={"mode":"active"}).is_success
+    assert len(service.native_alert_rows()["rows"])==1
+    assert client.post(BASE+"/searches",json=config.model_dump()).status_code==202
+    run=finish(client)
+    assert run["status"]=="completed"
+    items=client.get(BASE+"/jobs").json()["items"]
+    assert len(items)==1 and items[0]["description_source"]=="native_alert" and items[0]["availability"]=="unverified"
+    assert "other@example.invalid" not in str(items)

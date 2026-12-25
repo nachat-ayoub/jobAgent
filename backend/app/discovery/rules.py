@@ -47,7 +47,7 @@ SMART_TENANTS = {
     "digitalvirgo": "DigitalVirgo", "wavestone": "Wavestone1", "forvismazars": "MAZARS",
 }
 LEVER_BOARDS = {"scaleway": ("Scaleway", None), "theodo": ("Theodo", "Casablanca")}
-FIXED_FEEDS = {"nuitee", "arbeitnow", "jobicy", "remotive", *LEVER_BOARDS}
+FIXED_FEEDS = {"nuitee", "arbeitnow", "jobicy", "remotive", "native_alerts", *LEVER_BOARDS}
 # Provider minimum intervals, reserved before dispatch and persisted across restarts.
 SOURCE_COOLDOWNS = {"jobicy": 3600, "remotive": 6 * 3600}
 
@@ -72,6 +72,7 @@ SOURCES = {
     "forvismazars": "Forvis Mazars · SmartRecruiters",
     "jooble": "Jooble Morocco · official REST API",
     "tavily": "Tavily · Web search",
+    "native_alerts": "Native job alerts · local Gmail inbox",
     **{source: entry["label"] for source, entry in CONTROLLED_SOURCES.items()},
 }
 
@@ -640,7 +641,7 @@ def normalize(row, config, skills, *, rejections=None):
         }
     if web:
         provenance["description_is_snippet"] = True
-        provenance["description_source"] = "tavily"
+        provenance["description_source"] = "native_alert" if row.get("native_alert") else "tavily"
         if not company or web_review or review["reasons"]:
             priority = 0
     if row.get("licensed_jobspy") and not row.get("description_complete"):

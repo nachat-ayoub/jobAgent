@@ -57,6 +57,7 @@ export function SourceQuality({ run, sources }: {run:Run; sources:Record<string,
             {(report.relevant != null || report.potential != null || report.incomplete != null) &&
               <small>{[report.relevant != null ? `${report.relevant} relevant` : "", report.potential != null ? `${report.potential} potential` : "", report.incomplete != null ? `${report.incomplete} incomplete` : ""].filter(Boolean).join(" · ")}</small>}
             {!!report.index_groups?.length && <small>Index groups: {report.index_groups.join(" · ")}</small>}
+            {!!report.indexed_hosts && <small>Direct leads by site: {Object.entries(report.indexed_hosts).map(([host,count])=>host+" ("+count+")").join(" · ")}</small>}
             {report.partial_reason && <small>Partial coverage: {report.partial_reason}</small>}
             {report.error && <div className="quality-query-issue"><Badge tone="danger">Query error</Badge><p>{report.error}</p></div>}
             {report.deferred && <div className="quality-query-issue"><Badge tone="warning">Deferred</Badge><p>{report.deferred}</p></div>}
