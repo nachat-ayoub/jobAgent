@@ -102,6 +102,8 @@ Once you have verified a manual search, save your search configuration and enabl
 
 ## Job sources
 
+**[Chrome import](USER_GUIDE.md#chrome-import)** lets you search and scroll in JobAgent Collector, copy up to 100 selected listings and paste them into Discovery for review. Download the unpacked extension ZIP from the Chrome import panel or load the `chrome-extension` directory directly.
+
 JobAgent combines bounded permitted interfaces with owner-reviewed links. No source is exhaustive. Provider terms, geography, pagination, quotas, publication dates and availability all affect results.
 
 | Access | Sources |

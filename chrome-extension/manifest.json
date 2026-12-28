@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "116",
+  "name": "JobAgent Collector",
+  "description": "Search public job links, review results and copy a batch to JobAgent.",
+  "version": "1.0.0",
+  "action": { "default_title": "Open JobAgent Collector" },
+  "background": { "service_worker": "launch.js" },
+  "permissions": ["scripting"],
+  "host_permissions": ["http://127.0.0.1/*", "https://himalayas.app/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:8889 https://himalayas.app; img-src 'none'; frame-src 'none'; base-uri 'none'"
+  }
+}

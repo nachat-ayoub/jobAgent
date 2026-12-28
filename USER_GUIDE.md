@@ -108,6 +108,20 @@ If a saved search uses retired boards, load its filters, choose current sources 
 
 JobAgent filters results by board and listing URL. Index coverage varies. Excerpts can omit the employer, publication date, contract or location. Check the original posting for current availability. Add confirmed details before relying on a match score.
 
+### Chrome import
+
+Use this mode to review and transfer a batch manually. The extension works in a separate tab. Its source choices are independent of JobAgent's automatic searches and schedules.
+
+1. Open **Discovery → Chrome import → Download Chrome extension**. Extract the ZIP somewhere permanent. If you have a checkout, you can also use its `chrome-extension` folder directly.
+2. In Chrome 116 or newer, open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked** and choose the folder containing `manifest.json`. Open **JobAgent Collector** from the Extensions menu.
+3. Enter a role and location. Himalayas accepts Morocco, France, Remote or Worldwide remote. For LinkedIn, Indeed, Wellfound and Stagiaires.ma, [start local SearXNG](LOCAL_SETUP.md#local-board-search). The search engines receive the query. Indexed results can be incomplete, stale or blocked.
+4. Check the sources, choose one to five pages per source and click **Search & collect**. Auto-scroll follows new results. **Stop collection** keeps existing rows. Repeat searches add to the current batch, up to 100 unique links.
+5. To collect from an existing local search, leave exactly one SearXNG results tab open in this window at `http://127.0.0.1:8889/search`. Select the indexed boards you want and click **Collect open SearXNG page**. Auto-scroll advances that page for up to 25 passes. Only direct listing links are accepted. Use **Search & collect** for automatic pagination.
+6. Uncheck unwanted jobs, then click **Copy selected**. Paste into **Chrome import** and choose **Preview jobs**. Review titles, links and excerpts. Select **Import selected** to save. The preview skips repeated or previously saved links. Import rechecks the selection in a single transaction and preserves existing jobs and decisions.
+7. Open the original postings to verify availability and requirements. Imported search excerpts are incomplete. Add the full description to improve matching.
+
+The extension has access to Himalayas and loopback addresses. It only reads the specified local SearXNG results page on request. It does not open or scroll job board pages, read your clipboard, or use JobAgent credentials. Closing the collector or clicking **Clear** drops its in-memory results. Your operating system may retain copied text in clipboard history. To update an unpacked extension, replace the extracted files and click **Reload** on its card in Chrome.
+
 ### Other boards and manual import
 
 Use **Import a job URL** to save a direct listing from another board or a native alert. JobAgent stores the URL locally without fetching the page.

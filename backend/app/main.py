@@ -209,6 +209,8 @@ def create_app(directory: Path | None = None, *, frontend: Path | None = None) -
                     limit = MARKDOWN_LIMIT
                 elif request.url.path.endswith("/imports/json"):
                     limit = JSON_LIMIT
+                elif request.url.path in {"/api/profile/discovery/collector/preview", "/api/profile/discovery/collector/import"}:
+                    limit = 2 * 1024 * 1024
                 if not size.isascii() or not size.isdigit() or len(size) > 10 or int(size) > limit:
                     return JSONResponse({"detail":"Missing or excessive request length"}, status_code=413)
             response = await call_next(request)

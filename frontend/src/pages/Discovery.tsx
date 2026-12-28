@@ -1,3 +1,4 @@
+import { ChromeImport } from "@/components/ChromeImport"
 import { DiscoveryLogs } from "@/components/DiscoveryLogs"
 import { ListingMatch } from "@/components/ListingMatch"
 import { SectionNavigation } from "@/components/SectionNavigation"
@@ -933,6 +934,7 @@ export function Discovery() {
   })
   const cache = useQueryClient()
   const [analyzedCount, setAnalyzedCount] = useState(0)
+  const [chromeMode, setChromeMode] = useState(false)
   const batch = useMutation({
     mutationFn: async () => {
       setAnalyzedCount(0)
@@ -962,7 +964,12 @@ export function Discovery() {
   return (
     <div className="profile discovery discovery-workspace">
       {importFromAlert && <ManualImport key="alert" expanded />}
-      <SearchForm settings={settings.data} running={!!active} onStart={() => setHistory(1)} />
+      <div className="toolbar" role="group" aria-label="Discovery mode">
+        <Button variant={chromeMode ? "outline" : "default"} aria-pressed={!chromeMode} onClick={() => setChromeMode(false)}>Automatic search</Button>
+        <Button variant={chromeMode ? "default" : "outline"} aria-pressed={chromeMode} onClick={() => setChromeMode(true)}>Chrome import</Button>
+      </div>
+      <div hidden={chromeMode}><SearchForm settings={settings.data} running={!!active} onStart={() => setHistory(1)} /></div>
+      {chromeMode && <ChromeImport sources={settings.data.sources} />}
 
       {unfinished && <SearchProgress run={unfinished} sources={settings.data.sources} action={cancel} stale={latest.isError} />}
       {!unfinished && latest.data?.[0] && <Card className="panel search-progress-result">

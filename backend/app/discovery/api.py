@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.models import Control, Policy
 from app.discovery import jooble
+from app.discovery.collector import router as collector_router
 from app.discovery.rules import INDEXED
 from app.discovery.duplicates import suggestions
 from app.discovery.enrichment import Enrichment, apply_owner_enrichment
@@ -38,6 +39,7 @@ from app.matching.rules import VERSION
 from app.matching.api import strong_assessment
 
 router = APIRouter(prefix="/api/profile/discovery", tags=["Discovery"])
+router.include_router(collector_router)
 
 
 def brief(job):
