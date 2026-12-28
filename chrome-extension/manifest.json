@@ -3,12 +3,32 @@
   "minimum_chrome_version": "116",
   "name": "JobAgent Collector",
   "description": "Search public job links, review results and copy a batch to JobAgent.",
-  "version": "1.0.0",
-  "action": { "default_title": "Open JobAgent Collector" },
-  "background": { "service_worker": "launch.js" },
-  "permissions": ["scripting"],
-  "host_permissions": ["http://127.0.0.1/*", "https://himalayas.app/*"],
+  "version": "1.1.0",
+  "action": {
+    "default_title": "Open JobAgent Collector",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "launch.js"
+  },
+  "permissions": [
+    "scripting"
+  ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:8889 https://himalayas.app; img-src 'none'; frame-src 'none'; base-uri 'none'"
-  }
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "optional_host_permissions": [
+    "https://www.google.com/*"
+  ]
 }

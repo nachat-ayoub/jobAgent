@@ -55,9 +55,13 @@ def test_download_contains_only_extension_files(client):
 
     result = client.get(BASE + "/collector/extension.zip").raise_for_status()
     with ZipFile(BytesIO(result.content)) as archive:
-        assert set(archive.namelist()) == {"manifest.json","launch.js","collector.html","collector.js","style.css"}
+        assert set(archive.namelist()) == {"manifest.json","launch.js","collector.html","collector.js","style.css",
+                                           "icon16.png","icon32.png","icon48.png","icon128.png"}
         manifest = json.loads(archive.read("manifest.json"))
         assert manifest["manifest_version"] == 3
+        for size, name in manifest["icons"].items():
+            assert int.from_bytes(archive.read(name)[16:20], "big") == int(size)
+        assert manifest["icons"] == manifest["action"]["default_icon"]
         assert "clipboardRead" not in manifest["permissions"]
     del client.headers["X-JobAgent-Key"]
     assert client.get(BASE + "/collector/extension.zip").status_code == 401

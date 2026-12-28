@@ -70,7 +70,7 @@ export function ChromeImport({ sources }: { sources: Record<string,string> }) {
         .catch(() => setError("Could not download the extension. Use the chrome-extension folder in your checkout."))
     }}>Download Chrome extension</Button>
     <details><summary>Install the extension</summary>
-      <p>Extract the ZIP. Open <code>chrome://extensions</code>, enable Developer mode, choose Load unpacked and select the extracted folder containing <code>manifest.json</code>. Click JobAgent Collector in Chrome’s Extensions menu.</p>
+      <p>Extract the ZIP. Open <code>chrome://extensions</code>, enable Developer mode, choose Load unpacked and select the extracted folder containing <code>manifest.json</code>. Open JobAgent Collector, choose boards and click Search Google. Copy the Google results page and paste it into Collector. No local search service is required.</p>
     </details>
     {!rows.length ? <>
       <Textarea aria-label="Collector batch" className="my-3 max-h-40" rows={4} value={raw} disabled={busy}

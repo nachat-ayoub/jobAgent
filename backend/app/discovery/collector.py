@@ -25,7 +25,8 @@ def download_extension():
     root = Path(__file__).resolve().parents[3] / "chrome-extension"
     archive = BytesIO()
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as package:
-        for name in ("manifest.json", "launch.js", "collector.html", "collector.js", "style.css"):
+        for name in ("manifest.json", "launch.js", "collector.html", "collector.js", "style.css",
+                     "icon16.png", "icon32.png", "icon48.png", "icon128.png"):
             path = root / name
             if root.is_symlink() or path.is_symlink() or not path.is_file():
                 raise HTTPException(404, "Extension files are missing. Update the JobAgent checkout.")

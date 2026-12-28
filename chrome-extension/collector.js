@@ -1,5 +1,6 @@
 const el = id => document.getElementById(id)
 const paths = {
+  himalayas: "himalayas.app/companies/",
   linkedin: "linkedin.com/jobs/view/",
   indeed: "indeed.com/viewjob",
   wellfound: "wellfound.com/jobs/",
@@ -44,57 +45,6 @@ function listing(source, raw) {
     return "https://himalayas.app" + path
 }
 
-function extract(source, hit) {
-  if (!hit || typeof hit !== "object") return
-  const feed = source === "himalayas"
-  const url = listing(source, feed ? hit.guid : hit.url)
-  const title = clean(hit.title, 300)
-  if (!title || !url || (feed && hit.expiryDate && Number(hit.expiryDate)*1000 <= Date.now())) return
-  const places = hit.locationRestrictions
-  const date = feed && Number(hit.pubDate) > 0 && Number(hit.pubDate)*1000 <= Date.now()
-    ? new Date(Number(hit.pubDate)*1000).toISOString().slice(0,10) : null
-  const location = feed && Array.isArray(places) ? places.join(", ") || "Worldwide remote" : ""
-  return {source, url, title, company: feed ? clean(hit.companyName, 200) : "",
-    location: clean(location, 200), published: date, description: clean(feed ? hit.excerpt : hit.content, 3500)}
-}
-
-async function page(source, term, place, number, signal) {
-  const feed = source === "himalayas"
-  const endpoint = new URL(feed ? "https://himalayas.app/jobs/api/search" : "http://127.0.0.1:8889/search")
-  const options = {credentials:"omit", redirect:"error", cache:"no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])}
-  if (feed) {
-    const params = new URLSearchParams({ q:term, page:number, sort:"recent" })
-    if (/^(worldwide( remote)?|anywhere|global remote)$/i.test(place)) params.set("worldwide","true")
-    else if (/^(morocco|maroc|ma)$/i.test(place)) params.set("country","MA")
-    else if (/^(france|fr)$/i.test(place)) params.set("country","FR")
-    else if (!/^remote$/i.test(place)) throw Error("Choose Morocco, France, Remote or Worldwide remote for Himalayas.")
-    endpoint.search = params
-  } else {
-    const terms = (term+" "+place).replace(/[^\p{L}\p{N}+#. -]/gu, " ")
-    options.method = "POST"
-    options.body = new URLSearchParams({q:"site:"+paths[source]+" "+terms, format:"json",
-      categories:"general", pageno:number})
-  }
-  const response = await fetch(endpoint, options)
-  if (!response.ok) throw Error("HTTP " + response.status + ". Try later.")
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let text = "", size = 0
-  while (true) {
-    const {done,value} = await reader.read()
-    if (done) break
-    size += value.length
-    if (size > 4194304) { await reader.cancel(); throw Error("Response too large.") }
-    text += decoder.decode(value, {stream:true})
-  }
-  const data = JSON.parse(text + decoder.decode())
-  const rows = feed ? data.jobs : data.results
-  if (!Array.isArray(rows)) throw Error("Unexpected response format.")
-  if (!rows.length && data.unresponsive_engines?.length) throw Error("Search engines unavailable. Try later.")
-  return {rows: rows.slice(0,100), more: rows.length > 0 && (!feed || number*20 < data.totalCount)}
-}
-
 function update() {
   const count = [...items.values()].filter(entry => entry.box.checked).length
   el("total").textContent = items.size
@@ -128,112 +78,156 @@ function add(job) {
   items.set(key,{job,box})
   el("results").append(card)
   update()
-  if (el("scroll").checked) el("results").scrollTop = el("results").scrollHeight
 }
 
-// This function executes in an isolated world on the local results page only.
-function readLocalResults(scroll) {
-  if (location.origin !== "http://127.0.0.1:8889" || location.pathname !== "/search")
-    throw Error("The results tab changed.")
-  const links = Array.from(document.querySelectorAll("#results article.result")).slice(0,100)
-  const rows = []
-  for (const card of links) {
-    const anchor = card.querySelector("h3 a[href], h2 a[href]")
-    if (anchor) rows.push({url:anchor.href.slice(0,2049), title:anchor.textContent.slice(0,300),
-      content:(card.querySelector(".content")?.textContent || "").slice(0,3500)})
+const selected = () => new FormData(el("search")).getAll("board")
+const google = "https://www.google.com"
+function searchUrl(boards, role) {
+  const url = new URL("/search", google)
+  const sites = boards.map(board => "site:" + paths[board]).join(" OR ")
+  url.searchParams.set("q", [role,el("place").value.trim(),"("+sites+")"].filter(Boolean).join(" "))
+  if (el("age").value) url.searchParams.set("tbs","qdr:"+el("age").value)
+  if (el("lang").value) url.searchParams.set("lr","lang_"+el("lang").value)
+  return url
+}
+
+// Self-contained so the same parser can run on an inert paste or in Chrome's isolated world.
+function readResults(query, root) {
+  if (!root) {
+    if (location.origin !== "https://www.google.com" || location.pathname !== "/search"
+        || new URL(location.href).searchParams.get("q") !== query
+        || document.querySelector('#captcha-form,iframe[src*="recaptcha"],form[action*="consent.google"]')) return
+    root = document.querySelector("#search, #rso")
+    if (!root) return
   }
-  if (scroll) window.scrollBy({top: Math.max(300, innerHeight * 0.85), behavior:"instant"})
-  return {rows, bottom: innerHeight + scrollY >= document.documentElement.scrollHeight - 2}
+  const rows = []
+  for (const a of root.querySelectorAll("a[href]")) {
+    const heading = a.querySelector("h3") || a.closest("h3")
+    const card = a.closest(".MjjYud, .g, [data-sokoban-container], article")
+    const snippet = card?.querySelector(".VwiC3b, [data-sncf], .IsZvec")
+    rows.push({href:a.getAttribute("href").slice(0,2049),
+      title:(heading || a).textContent.slice(0,300), description:snippet?.textContent.slice(0,3500)})
+    if (rows.length >= 500) break
+  }
+  if (!query) return rows
+  window.scrollBy({top: Math.max(300,innerHeight * 0.85), behavior:"instant"})
+  return {rows, bottom:innerHeight + scrollY >= document.documentElement.scrollHeight - 2,
+    next:document.querySelector("a#pnnext, a[rel=next]")?.href}
 }
 
-async function collectOpen(boards, signal) {
-  const tabs = await chrome.tabs.query({currentWindow:true, url:"http://127.0.0.1/*"})
-  const results = tabs.filter(tab => {
-    const url = new URL(tab.url)
-    return url.origin === "http://127.0.0.1:8889" && url.pathname === "/search"
-  })
-  if (results.length !== 1) throw Error("Open exactly one local SearXNG results tab in this window.")
-  const seen = new Set()
-  let idle = 0
-  for (let step = 0; step < 25 && !signal.aborted && items.size < 100; step++) {
-    const scroll = el("scroll").checked
-    const [{result}] = await chrome.scripting.executeScript({
-      target:{tabId:results[0].id}, func:readLocalResults, args:[scroll],
-    })
-    if (!result) throw Error("Could not read local search results.")
-    const previous = seen.size
-    for (const row of result.rows) {
-      if (signal.aborted || items.size >= 100) return
-      if (seen.has(row.url)) continue
-      seen.add(row.url)
-      for (const board of boards) {
-        const job = extract(board, row)
-        if (job) { add(job); break }
+function ingest(rows, boards) {
+  for (const row of rows) {
+    if (items.size >= 100) break
+    let target
+    try { target = new URL(row.href,google) } catch { continue }
+    const raw = target.origin === google && target.pathname === "/url"
+      ? target.searchParams.get("url") || target.searchParams.get("q") : target.href
+    for (const source of boards) {
+      const url = listing(source,raw)
+      if (!url) continue
+      add({source,url,title:clean(row.title,300) || url,description:clean(row.description,3500)})
+      break
+    }
+  }
+}
+
+el("paste").onbeforeinput = event => event.preventDefault()
+el("paste").onpaste = event => {
+  event.preventDefault()
+  const boards = selected()
+  if (!boards.length) {
+    el("errors").textContent = "Select at least one board before pasting."
+    return
+  }
+  el("errors").replaceChildren()
+  const before = items.size
+  const template = document.createElement("template")
+  template.innerHTML = event.clipboardData.getData("text/html").slice(0,4000000)
+  ingest(readResults(null,template.content),boards)
+  const links = event.clipboardData.getData("text/plain").slice(0,1000000).match(/https:\/\/[^\s<>"']+/g) || []
+  ingest(links.slice(0,500).map(href=>({href})),boards)
+  el("progress").textContent = items.size === 100 ? "Batch full. Copy and clear to continue." :
+    items.size === before ? "No new direct job links from the selected boards. Try copying the full results page." :
+    (items.size-before)+" new jobs. Paste another page or copy your selection."
+}
+
+async function follow(tabId, url, boards, limit, signal) {
+  const query = url.searchParams.get("q")
+  const visited = new Set()
+  for (let page=1; page<=limit && !signal.aborted; page++) {
+    el("progress").textContent = "Collecting page "+page+" of "+limit+". Keep the Google tab open."
+    let stable = 0, ready = false, result
+    for (let step=0; step<30; step++) {
+      await pause(650)
+      if (signal.aborted) return
+      const tab = await chrome.tabs.get(tabId)
+      if (signal.aborted) return
+      if (!ready && (tab.status === "loading" || tab.url === "about:blank")) continue
+      if (!tab.url || new URL(tab.url).searchParams.get("q") !== query || visited.has(tab.url))
+        throw Error("Search tab changed or access was interrupted. Collection stopped.")
+      ready = true
+      const [frame] = await chrome.scripting.executeScript({target:{tabId},func:readResults,args:[query]})
+      if (signal.aborted) return
+      result = frame?.result
+      if (!result) throw Error("No readable Google results. Check the tab for a consent or verification page.")
+      const before = items.size
+      ingest(result.rows,boards)
+      if (items.size >= 100) return
+      stable = result.bottom && before === items.size ? stable+1 : 0
+      if (stable >= 2) {
+        visited.add(tab.url)
+        break
       }
     }
-    idle = result.bottom && previous === seen.size ? idle+1 : 0
-    if (!scroll || idle >= 2) break
-    await pause(450)
+    if (!ready) throw Error("The Google tab did not finish loading.")
+    if (stable < 2 || page === limit || !result.next || signal.aborted) return
+    const next = new URL(result.next)
+    if (next.origin !== google || next.pathname !== "/search" || next.username || next.password ||
+        next.searchParams.get("q") !== query || visited.has(next.href)) return
+    await chrome.tabs.update(tabId,{url:next.href})
   }
 }
 
-el("search").onsubmit = event => { event.preventDefault(); collect(false) }
-el("capture").onclick = () => collect(true)
-async function collect(openPage) {
+el("auto").onchange = () => {
+  el("start").textContent = el("auto").checked ? "Search & collect ↗" : "Search Google ↗"
+}
+el("search").onsubmit = async event => {
+  event.preventDefault()
   if (run) return
-  const boards = new FormData(el("search")).getAll("board")
-  const role = el("role").value.trim(), place = el("place").value.trim()
-  if (openPage && !boards.some(board => board in paths)) {
-    el("progress").textContent = "Choose at least one indexed board to collect from your open search."
-    return
-  }
-  if (!boards.length || (!openPage && (!role || !place))) {
-    el("progress").textContent = "Enter a role and location and choose at least one source."
-    return
-  }
-  run = new AbortController()
-  const signal = run.signal, before = items.size, limit = Number(el("pages").value)
+  const boards = selected(), role = el("role").value.trim()
   el("errors").replaceChildren()
-  el("controls").disabled = el("capture").hidden = el("start").hidden = true
-  el("stop").hidden = false
+  if (!boards.length || !role) {
+    el("errors").textContent = "Enter a role and select at least one board."
+    return
+  }
+  const url = searchUrl(boards,role)
+  const auto = el("auto").checked
+  const before = items.size
+  run = new AbortController()
+  const {signal} = run
+  el("controls").disabled = el("paste").disabled = el("start").hidden = true
+  el("stop").hidden = !auto
   update()
   try {
-    if (openPage) {
-      el("progress").textContent = "Reading the local search results…"
-      try { await collectOpen(boards.filter(board=>board in paths),signal) }
-      catch (err) { el("errors").textContent = err.message }
+    if (auto && !await chrome.permissions.request({origins:[google+"/*"]}))
+      throw Error("Site access declined. Disable automatic collection to use paste mode.")
+    if (signal.aborted) return
+    const tab = await chrome.tabs.create({url:url.href})
+    if (!auto) {
+      el("progress").textContent = "Copy the Google results and paste them below."
       return
     }
-    const active = new Set(boards)
-    for (let i=1; i<=limit && active.size; i++) {
-      for (const board of active) {
-        if (signal.aborted || items.size >= 100) return
-        el("progress").textContent = board + " · page " + i + " of " + limit
-        try {
-          const {rows,more} = await page(board,role,place,i,signal)
-          for (const hit of rows) {
-            if (signal.aborted || items.size >= 100) return
-            const job = extract(board,hit)
-            if (job) { add(job); await pause(70) }
-          }
-          if (!more) active.delete(board)
-        } catch (err) {
-          if (signal.aborted) return
-          active.delete(board)
-          const line = document.createElement("div")
-          line.textContent = board + " · " + (err instanceof TypeError ? (board === "himalayas"
-            ? "Could not reach Himalayas." : "Check local SearXNG on port 8889.") : err.message)
-          el("errors").append(line)
-        }
-        if (active.size && (i<limit || board !== boards.at(-1))) await pause(1000)
-      }
-      if (active.size && i<limit && !signal.aborted) await pause(active.has("himalayas") ? 6000 : 2000)
+    await follow(tab.id,url,boards,Number(el("pages").value),signal)
+    el("progress").textContent = (items.size===100 ? "Batch full" : "Finished")+" · "+(items.size-before)+" new jobs."
+  } catch (err) {
+    if (!signal.aborted) {
+      el("errors").textContent = err.message
+      el("progress").textContent = "Stopped. You can still paste results below."
     }
   } finally {
-    el("progress").textContent = (signal.aborted ? "Stopped" : items.size >= 100 ? "Batch full" : "Finished")
-      + " · " + (items.size-before) + " new links. Review results before copying."
+    if (signal.aborted) el("progress").textContent = "Stopped. Collected jobs kept."
     run = null
-    el("controls").disabled = el("capture").hidden = el("start").hidden = false
+    el("controls").disabled = el("paste").disabled = el("start").hidden = false
     el("stop").hidden = true
     update()
   }
