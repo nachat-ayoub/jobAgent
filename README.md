@@ -26,7 +26,7 @@ JobAgent is a personal career workspace for students, graduates and early-career
 
 | Feature | Capability |
 | --- | --- |
-| **Discover opportunities** | Search configurable keywords, locations and contract types across supported employer feeds and regional or remote sources. Apply focused bilingual quick-start templates, save reusable searches, compare recorded per-source yield and filtering reasons, and manage rate limits. |
+| **Discover opportunities** | Search configurable keywords, locations and contract types across selected job boards. Apply focused bilingual quick-start templates, save reusable searches, compare recorded per-source yield and filtering reasons, and manage rate limits. |
 | **Filter with confidence** | Filter by publication age, internship duration, geography, technical relevance and verified match score. Review uncertain eligibility separately; generic remote does not mean worldwide remote. |
 | **Maintain a private profile** | Import a PDF CV, structured JSON profile or public GitHub details. Review proposed facts, individual project contributions, languages and translations before approving them. |
 | **Understand your fit** | Compare job responsibilities, qualifications and eligibility against verified skills, projects, education and experience. Incomplete and unconfirmed listings receive a provisional fit estimate when evidence allows, with confidence shown separately; strict scores remain separate. |
@@ -106,10 +106,11 @@ JobAgent combines bounded permitted interfaces with owner-reviewed links. No sou
 
 | Access | Sources |
 | --- | --- |
-| **Public feeds and employer boards** | Selected SmartRecruiters employers, Nuitée via Greenhouse, Scaleway and Theodo Maroc via Lever, Screeningpass, Arbeitnow, Jobicy and Remotive. |
-| **Optional authorized APIs** | Jooble Morocco and Tavily web search. Bring your own permitted credentials; local request budgets and cooldowns apply. Tavily searches the index for direct individual listings, not the pages themselves. |
-| **Permission-gated interfaces** | LinkedIn, Bayt, ZipRecruiter, BDJobs, HelloWork and SEEK adapters require explicit provider authorization appropriate to the interface and intended use. See configuration flags and regional coverage in the guide. |
-| **Manual import and native alerts** | LinkedIn and other boards without authorized access, Indeed, Glassdoor, Google Jobs, Naukri, Wellfound, ReKrute and other regional or employer pages. Wellfound and recognized job-alert workflows can supplement manual review; no direct scraping by default. |
+| **Indexed boards** | LinkedIn, Indeed, Wellfound and Stagiaires.ma. Select boards independently. Add a free Tavily key under **Settings → Discovery APIs**. Each request searches one domain and retains only recognized individual postings. |
+| **Public API** | [Himalayas](https://himalayas.app) provides remote jobs without a key. |
+| **Manual import** | Paste a listing from any board or review a native job alert. |
+
+After upgrading, open **Internship discovery → Configure search** and review your switches. Replace any scheduled preset containing retired sources. Historical jobs, applications and search reports remain available.
 
 Source performance reports compare recorded outcomes (examined, new, existing, filtered, deferred and errors) rather than claiming complete market coverage. The application does not bypass login walls, CAPTCHAs, access restrictions or provider rate limits. A saved listing does not establish that the employer still accepts applications. Explicitly too-short or geographically restricted listings are excluded from stricter searches; opt into incomplete duration or worldwide eligibility leads only if you want a separate **Eligibility review** queue. These provisional listings are not confirmed matches or automatic recommendation notifications.
 
@@ -133,7 +134,6 @@ Core discovery, matching and template CV preparation do not require these accoun
 
 | Integration | Purpose and setup |
 | --- | --- |
-| **Jooble** | Optional regional search API; [install a permitted key privately](LOCAL_SETUP.md#jooble-morocco). |
 | **Tavily** | Optional bounded official web-search API; [install a key and review credit limits](LOCAL_SETUP.md#tavily-web-search-optional). |
 | **Gmail** | Review recruitment messages and possible interviews with read access. [OAuth setup](LOCAL_SETUP.md#gmail-read-only). |
 | **Google Calendar** | Review interviews and confirm changes to your own calendar. [OAuth setup](LOCAL_SETUP.md#google-calendar). |

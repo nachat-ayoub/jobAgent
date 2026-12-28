@@ -10,20 +10,20 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.discovery import jooble, tavily
+from app.discovery import tavily
 from app.discord_bot.transport import TOKEN
 from app.discord_bot.models import DiscordSettings
 from app.workspace import private, read_private
 
 router = APIRouter(prefix="/api/profile/integration-keys", tags=["Integrations"])
-FORMATS = {"tavily": tavily.KEY_FORMAT, "jooble": jooble.KEY_FORMAT, "discord": TOKEN}
+FORMATS = {"tavily": tavily.KEY_FORMAT, "discord": TOKEN}
 
 
 def destination(request, service):
     root = Path(request.app.state.engine.url.database).parent
     if service not in FORMATS:
         raise HTTPException(404, "Unknown integration.")
-    return root / {"tavily": tavily.KEY_FILE, "jooble": jooble.KEY_FILE, "discord": "discord/token"}[service]
+    return root / {"tavily": tavily.KEY_FILE, "discord": "discord/token"}[service]
 
 
 def metadata(path, service):

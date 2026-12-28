@@ -11,12 +11,7 @@ const providers = {
   tavily: {
     name: "Tavily", label: "Tavily API key", url: "https://app.tavily.com/", link: "Get a free API key",
     permission: "I am using a free Tavily key, with paid overage disabled, and have checked the provider terms.",
-    detail: "Web-wide job discovery. Basic searches use one credit; JobAgent keeps its local usage limits.",
-  },
-  jooble: {
-    name: "Jooble Morocco", label: "Jooble Morocco API key", url: "https://ma.jooble.org/api/about", link: "Get an authorized API key",
-    permission: "My Jooble grant permits scheduled searches, local storage and analysis, and any private notifications I enable.",
-    detail: "Regional job discovery using the official Jooble API.",
+    detail: "Search indexed jobs on LinkedIn, Indeed, Wellfound and Stagiaires.ma. Each basic request uses one credit.",
   },
   discord: {
     name: "Discord", label: "Discord bot token", url: "https://discord.com/developers/applications", link: "Open Developer Portal",

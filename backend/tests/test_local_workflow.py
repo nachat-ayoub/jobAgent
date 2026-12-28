@@ -19,11 +19,11 @@ def test_local_discovery_to_application_smoke(directory):
         }).raise_for_status()
         client.post(DISCOVERY + "/agent/provider", json={"provider":"template"}).raise_for_status()
         async def fixture(source, config):
-            assert source == "alten"
+            assert source == "himalayas"
             row = ROW | {"plain":"Required: Python and Docker. Preferred: SQL. English. 6 months."}
             return {"rows":[row, row]}
         client.app.state.discovery.fetch = fixture
-        config = {"sources":["alten"], "keyword":"Stage PFE", "location":"Morocco", "days":7}
+        config = {"sources":["himalayas"], "keyword":"Stage PFE", "location":"Morocco", "days":7}
         client.post(DISCOVERY+"/searches", json=config).raise_for_status()
         completed = finish(client)
         assert completed["status"] == "completed"

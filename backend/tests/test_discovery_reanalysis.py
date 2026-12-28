@@ -14,7 +14,7 @@ def test_same_provisional_rediscovery_does_not_leave_analysis_permanently_stale(
         return {"rows": [row]}
 
     client.app.state.discovery.fetch = mocked
-    config = {"sources": ["alten"], "keyword": "backend", "location": "Worldwide remote",
+    config = {"sources": ["himalayas"], "keyword": "backend", "location": "Worldwide remote",
               "minimum_months": 4, "allow_unknown_duration": True, "allow_unknown_remote": True}
     client.post(BASE + "/searches", json=config).raise_for_status()
     finish(client)

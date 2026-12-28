@@ -111,6 +111,7 @@ export function JobDetails({ id }: { id: string }) {
           <div><dt>Last seen in source</dt><dd><DateTime value={job.last_seen} relative fallback="Unverified" /></dd></div>
           <div><dt>Availability checked</dt><dd><DateTime value={job.availability_verified_at} relative />{job.availability_source ? ` · ${job.availability_source === "owner" ? "Owner review" : sourceName(job.availability_source)}` : ""}</dd></div>
           {job.original_company && job.original_company !== job.company && <div><dt>Employer label from source</dt><dd>{job.original_company}</dd></div>}
+          {job.source === "himalayas" && <div><dt>Data source</dt><dd><a href="https://himalayas.app" target="_blank" rel="noreferrer">Himalayas ↗</a></dd></div>}
           {job.jooble_updated && <div><dt>Updated by Jooble</dt><dd>{job.jooble_updated_local
             ? <span title={job.jooble_updated}>{formatWallTime(job.jooble_updated)}</span> : <DateTime value={job.jooble_updated} relative />}</dd></div>}
           {job.jooble_origin && <div><dt>Original source reported by Jooble</dt><dd>{job.jooble_origin}</dd></div>}
@@ -171,7 +172,7 @@ export function JobDetails({ id }: { id: string }) {
             {action.isPending ? "Working…" : analysis ? "Refresh analysis" : "Analyze job"}
           </Button>
         } />
-        {job.description_is_snippet && <p className="empty-copy">{job.source === "tavily" ? "Tavily supplied an indexed excerpt; freshness, location and employment details need independent review. Open the original listing." : "The provider supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility."}</p>}
+        {job.description_is_snippet && <p className="empty-copy">{job.description_source === "tavily" ? "Tavily supplied an indexed excerpt; freshness, location and employment details need independent review. Open the original listing." : "The provider supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility."}</p>}
         {analysis ? <>
           <h3 className="match-title">{analysis.fit_estimate != null ? `Fit estimate · ${analysis.fit_estimate}/100` : analysis.score != null ? `Match · ${analysis.score}/100` : "Needs posting details"}</h3>
           {analysis.fit_status === "provisional" && <Badge tone="warning">Provisional · verify before applying</Badge>}
@@ -294,7 +295,7 @@ function SearchForm({
   onStart: () => void
 }) {
   const [form, set] = useState<Filters>(() => ({
-    ...settings.defaults, sources: readSourceSelection(settings.previous?.sources ?? settings.defaults.sources, settings.sources),
+    ...settings.defaults, sources: readSourceSelection(settings.previous?.sources.some(id => Object.hasOwn(settings.sources, id)) ? settings.previous.sources : settings.defaults.sources, settings.sources),
   }))
   const action = useAction()
   const [keywords, setKeywords] = useState((form.keywords ?? [form.keyword]).join("\n"))
@@ -335,14 +336,7 @@ function SearchForm({
     if (element && !element.disabled && document.activeElement === document.body)
       element.focus({ preventScroll: true })
   }, [mode.isPending])
-  const probe = useMutation({
-    mutationFn: () => discover<{ok: boolean; error: string | null}>("/sources/jooble/test", {}),
-    onSettled: () => client.invalidateQueries({ queryKey: ["discovery", "sources"] }),
-  })
-  const tavilyProbe = useMutation({
-    mutationFn: () => discover<{ok: boolean; error: string | null}>("/sources/tavily/test", {}),
-    onSettled: () => client.invalidateQueries({ queryKey: ["discovery", "sources"] }),
-  })
+  const credits = states.data?.linkedin
   const [now, setNow] = useState(Date.now() / 1000)
   useEffect(() => {
     if (!configurationOpen) return
@@ -490,7 +484,7 @@ function SearchForm({
               <div className="discovery-source" data-selected={selectedSources.includes(k)}>
                 <strong className="source-name">{name}</strong>
                 <div className="source-mode">
-                  <span>{!state ? "Unknown" : selectedSources.includes(k) ? "Enabled" : "Disabled"}</span>
+                  <span>{!state ? "Unknown" : state.configured === false ? "Setup required" : selectedSources.includes(k) ? "Enabled" : "Disabled"}</span>
                   <Switch aria-label={name + " enabled"}
                     ref={element => { if (element) switchElements.current.set(k, element); else switchElements.current.delete(k) }}
                     disabled={!state || mode.isPending || state.allowed === false || state.configured === false}
@@ -499,49 +493,32 @@ function SearchForm({
                 </div>
                 <div className="source-info">
                   {state?.geography && <small>Coverage · {state.geography}</small>}
-                  {state?.access && <Badge tone={state.allowed ? "neutral" : "warning"}>
-                    {state.access === "manual_only" ? "Manual / native alerts only" : state.access === "license_required" ?
-                      "Authorization required" : state.checked ? "License declared" : "License declared · not tested"}
-                  </Badge>}
                   <small className="source-message">
                     {state?.setup ?? state?.error ??
                       (state?.checked ? "Last request succeeded" : state ? "No requests recorded" : "Status unavailable")}
                   </small>
                   {state?.detail && <small>{state.detail}</small>}
-                  {(k === "tavily" || k === "jooble") && <small><Link to="/settings#settings-discovery">{state?.configured ? "Manage API key" : "Set up API key"} ↗</Link></small>}
-                  {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">{k === "tavily" ? "Get a free Tavily API key ↗" : "Open provider / native alerts ↗"}</a>{k !== "tavily" && " · paste a listing in Import a job URL"}</small>}
+                  {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">Open {name} ↗</a></small>}
                   {state?.checked && <small className="flex flex-wrap items-baseline gap-1">Last checked <SearchHistoryTimestamp started={new Date(state.checked * 1000).toISOString()}/></small>}
                   {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}
                 </div>
-                {k === "jooble" && <div className="source-extra">
-                  {state?.budget !== undefined && <small>{state.used ?? 0}/{state.budget} requests used · Resets at midnight UTC</small>}
-                  <Button type="button" size="sm" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || probe.isPending || wait > 0 || (state.used ?? 0) >= (state.budget ?? 0)}
-                    onClick={() => probe.mutate()}>{probe.isPending ? "Testing…" : "Test Jooble connection"}</Button>
-                  {probe.data && <small role="status">{probe.data.ok ? "Jooble responded. No listings saved by this test." : probe.data.error}</small>}
-                  {probe.error && <Failure error={probe.error} />}
-                </div>}
-                {k === "tavily" && <div className="source-extra">
-                  {typeof state?.used === "number" && <small>{state.used}/{state.budget} credits today · Resets at midnight UTC</small>}
-                  {typeof state?.monthly_used === "number" && <small>{state.monthly_used}/{state.monthly_budget} credits this UTC month · {state.run_budget} per search</small>}
-                  <small>One basic request costs one credit. Check your free-tier balance; no paid features.</small>
-                  <small>Unknown publication dates are review leads. Filter for uncertain/incomplete jobs to see them.</small>
-                  <Button type="button" size="sm" disabled={!state?.configured || state.mode === "paused" || state.mode === "disabled" || running || tavilyProbe.isPending || wait > 0 ||
-                    (state.used ?? 0) >= (state.budget ?? 0) || (state.monthly_used ?? 0) >= (state.monthly_budget ?? 0)}
-                    onClick={() => tavilyProbe.mutate()}>{tavilyProbe.isPending ? "Testing…" : "Test Tavily connection (1 credit)"}</Button>
-                  {tavilyProbe.data && <small role="status">{tavilyProbe.data.ok ? "Tavily responded. No listings saved by this test." : tavilyProbe.data.error}</small>}
-                  {tavilyProbe.error && <Failure error={tavilyProbe.error} />}
-                </div>}
-                {wait > 0 && selectedSources.includes(k) && <small className="source-extra">{k === "tavily" ? "Skipped during cooldown; retry in a later search" : "Queued until available"}</small>}
+                {wait > 0 && selectedSources.includes(k) && <small className="source-extra">{typeof state?.budget === "number" ? "Skipped during cooldown; retry in a later search" : "Queued until available"}</small>}
               </div>
               </Fragment>
             )
           })}
         </fieldset></details>
+        {credits && <div className="empty-copy">
+          <p>LinkedIn, Indeed, Wellfound and Stagiaires.ma share a Tavily key. Each indexed search uses one credit. Himalayas works without a key.</p>
+          <Link className="underline" to="/settings#settings-discovery">{credits.configured ? "Manage API key" : "Set up API key"} ↗</Link>
+          {typeof credits.used === "number" && <p>{credits.used}/{credits.budget} credits today · Resets at midnight UTC</p>}
+          {typeof credits.monthly_used === "number" && <p>{credits.monthly_used}/{credits.monthly_budget} credits this UTC month · {credits.run_budget} per search</p>}
+        </div>}
         {states.error && <Failure error={states.error} />}
         {mode.error && <Failure error={mode.error} />}
         <p className="empty-copy">Enabled sources are included in this manual search. Turning one off also stops its future scheduled requests; an already dispatched request may finish. Cooling enabled sources queue until available. Source choices are remembered in this browser; saved schedules retain their configurations.</p>
         <p>
-          {terms.length * places.length * selectedSources.length} possible query combinations before provider restrictions. Focus on one role and location first; fixed feeds can share requests. Jooble uses Moroccan locations and skips separate city requests when Morocco is selected.
+          {terms.length * places.length * selectedSources.length} possible query combinations. Start with one role and location to limit requests.
         </p>
         <Button className="primary" disabled={running || action.isPending || mode.isPending || !valid}>
           {action.isPending ? "Starting search…" : "Search now"}

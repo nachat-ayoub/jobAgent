@@ -13,7 +13,7 @@ from app.discovery import api as discovery
 from app.discovery.availability import active_opportunities
 from app.discovery.jooble import SOURCE as JOOBLE
 from app.discovery.models import Job, SavedSearch, Search
-from app.discovery.rules import Config, destination_list
+from app.discovery.rules import Config, SOURCES, destination_list
 from app.profile.store import verified_entries
 from app.gmail import api as gmail
 from app.matching import api as matching
@@ -67,6 +67,10 @@ async def execute(ctx, task):
             configs = {}
             for preset_id in dict.fromkeys(policy.presets):
                 if preset := db.get(SavedSearch, preset_id):
+                    if not set(preset.config.get("sources", [])) <= SOURCES.keys():
+                        ctx.note(f"Search #{preset_id} uses retired sources. Save a new search with current sources.")
+                        incomplete = True
+                        continue
                     configs[preset_id] = Config.model_validate(preset.config | {
                         "days": min(preset.config.get("days") or policy.max_age, policy.max_age),
                     })

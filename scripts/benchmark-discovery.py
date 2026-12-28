@@ -31,6 +31,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="jobagent-discovery-benchmark-") as directory:
         workspace = Path(directory)
         os.environ["JOBAGENT_DATA_DIR"] = str(workspace)
+        from app.discovery.tavily import atomic_private
+        atomic_private(workspace / "tavily.key", "tvly-offlineBenchmark")
         command.upgrade(Config("alembic.ini"), "head")
         today = datetime.now(UTC).date()
         with TestClient(create_app(workspace), base_url="http://localhost") as client:
@@ -42,7 +44,7 @@ def main():
                          location="Morocco", published=today - timedelta(days=i % 40),
                          url=f"https://example.org/jobs/{i}", listing_url=f"https://example.org/listing/{i}",
                          canonical_url=f"https://example.org/jobs/{i}", identity=str(i), external_id=str(i),
-                         source="arbeitnow", description="Synthetic job description " * 30,
+                         source="linkedin", description="Synthetic job description " * 30,
                          original_description="Synthetic job description " * 30, requisition=str(i) if i % 5 == 0 else None,
                          skills=[], priority=i % 6, state="dismissed" if i % 8 == 0 else "discovered")
                     for i in range(10000)
@@ -74,13 +76,13 @@ def main():
             ]}
 
             async def mocked(source, config):
-                assert source == "arbeitnow"
+                assert source == "linkedin"
                 return response
 
             client.app.state.discovery.fetch = mocked
             start = time.perf_counter()
             client.post(BASE + "/searches", json={
-                "sources": ["arbeitnow"], "locations": ["Morocco"],
+                "sources": ["linkedin"], "locations": ["Morocco"],
                 "keywords": [f"backend developer intern {i}" for i in range(10)],
                 "kind": "internship", "days": 30, "limit": 20,
             }).raise_for_status()

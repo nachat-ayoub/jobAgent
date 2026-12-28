@@ -1,729 +1,104 @@
-"""Short-lived JobSpy worker. A process handles one source, then releases pandas and NumPy."""
-
-import html
+"""Bounded worker for the public Himalayas Remote Jobs API."""
+import hashlib
 import json
 import re
 import sys
 import time
-from datetime import UTC, date, datetime
-from email.utils import parsedate_to_datetime
-from uuid import UUID
-from urllib.parse import urlsplit
+from datetime import UTC, datetime
+from html.parser import HTMLParser
 
 import httpx
-from bs4 import BeautifulSoup
-from jobspy.hellowork import HelloWork
-from jobspy.model import Country, JobPost, JobType, Location, Scraper, ScraperInput
-from app.discovery.rules import LEVER_BOARDS, SMART_TENANTS, SOURCE_COOLDOWNS, Config, allowed, fold, safe_url, WORLDWIDE, REMOTE, CITIES, COUNTRIES
-from app.discovery.jobspy_catalog import JOBSPY, explicit_country, location_problem, SEEK_MARKETS
+
+from app.discovery.rules import COUNTRIES, WORLDWIDE, Config, fold
 
 
-class SourceError(Exception):
-    def __init__(self, message, cooldown=60, rate_limited=False, status=None):
-        super().__init__(message)
-        self.cooldown = cooldown
-        self.rate_limited = rate_limited
-        self.status = status
-
-
-class PublicBoard(Scraper):
-    def __init__(self, client, config):
+class Description(HTMLParser):
+    def __init__(self):
         super().__init__()
-        self.client = client
-        self.config = config
-        self.next_offset = None
-        self.unavailable_details = 0
-        self.limited = False
+        self.parts = []
 
-    def read(self, url, params=None, html=False):
-        with self.client.stream("GET", url, params=params, follow_redirects=False) as response:
-            if response.status_code != 200:
-                delay = response.headers.get("retry-after", "")
-                try:
-                    wait = (
-                        int(delay)
-                        if delay.isdecimal()
-                        else int(parsedate_to_datetime(delay).timestamp() - time.time())
-                    )
-                except (TypeError, ValueError, OverflowError):
-                    wait = 3600 if response.status_code in (401, 403, 429) else 60
-                raise SourceError(
-                    f"HTTP {response.status_code}: "
-                    + {
-                        429: "provider rate limit",
-                        401: "authentication required",
-                        403: "access denied",
-                        404: "board or listing unavailable",
-                    }.get(response.status_code, "provider request failed"),
-                    max(60, wait),
-                    response.status_code == 429,
-                    response.status_code,
-                )
-            body = bytearray()
-            for chunk in response.iter_bytes(16384):
-                body.extend(chunk)
-                if len(body) > 4 * 1024 * 1024:
-                    raise SourceError("Response exceeded the local size limit")
-            return bytes(body) if html else json.loads(body)
+    def handle_data(self, data):
+        self.parts.append(data)
 
 
-class DatedInternship(JobPost):
-    min_months: int | None = None
-    max_months: int | None = None
-
-
-class Screeningpass(PublicBoard):
-    def scrape(self, scraper_input):
-        cfg = self.config
-        if cfg.kind == "junior_fulltime":
-            return []
-        base = "https://www.screeningpass.ai/api/v1/agent/jobs/"
-        params = {
-            "query": cfg.keyword,
-            "contract_type": "apprenticeship"
-            if cfg.kind == "apprenticeship"
-            else "internship",
-            "limit": min(10, scraper_input.results_wanted),
-            "countries": "FR",
-            "sort": "recent",
-        }
-        if cfg.location.casefold() in {"remote", "télétravail"}:
-            params["remote"] = "remote"
-        elif cfg.location:
-            params["location"] = cfg.location
-        if cfg.kind == "pfe":
-            params["internship_kind"] = "final_year"
-        if cfg.months:
-            params["duration_includes_months"] = cfg.months
-        jobs = []
-        summaries = self.read(base, params)["jobs"]
-        self.limited = cfg.limit > 10 and len(summaries) >= 10
-        for summary in summaries[:min(cfg.limit, 10)]:
-            time.sleep(1)
-            r = self.read(base + str(UUID(summary["id"])) + "/")
-            jobs.append(
-                DatedInternship(
-                    title=r["title"],
-                    company=r["company"],
-                    id=r["id"],
-                    job_url=r["url"],
-                    description=r.get("description") or r.get("description_summary"),
-                    job_type=[JobType.INTERNSHIP]
-                    if cfg.kind != "apprenticeship"
-                    else [JobType.OTHER],
-                    location=Location(city=r["location"], country="France"),
-                    date_posted=(r.get("published_at") or "")[:10] or None,
-                    is_remote=r.get("remote_mode") == "remote",
-                    listing_type=r["contract_type"],
-                    min_months=r.get("contract_duration_min_months"),
-                    max_months=r.get("contract_duration_max_months"),
-                )
-            )
-        return jobs
-
-
-class SmartPosting(JobPost):
-    plain_description: str
-
-
-class SmartRecruiters(PublicBoard):
-    """Public employer Posting API. Fetch the original description using the posting ID."""
-
-    def __init__(self, client, config, tenant):
-        super().__init__(client, config)
-        self.tenant = tenant
-
-    def scrape(self, scraper_input):
-        cfg = self.config
-        base = f"https://api.smartrecruiters.com/v1/companies/{self.tenant}/postings"
-        offset = cfg._page_offset
-        size = min(20, max(5, cfg.limit))
-        params = {"q": cfg.keyword, "limit": size, "offset": offset}
-        countries = {"france": "fr", "morocco": "ma", "maroc": "ma"}
-        if cfg.location.casefold() in countries:
-            params["country"] = countries[cfg.location.casefold()]
-        elif cfg.location and cfg.location.casefold() not in {"remote", "télétravail"}:
-            params["city"] = cfg.location
-        payload = self.read(base, params)
-        summaries = payload["content"][:size]
-        ending = offset + len(summaries)
-        total = payload.get("totalFound")
-        if summaries and (ending < total if isinstance(total, int) else len(summaries) == size):
-            self.next_offset = ending
-        jobs = []
-        seen = set()
-        for summary in summaries:
-            key = str(summary["id"])
-            if key in seen:
-                continue
-            seen.add(key)
-            if not key.isdecimal():
-                raise SourceError("Unexpected posting identifier")
-            time.sleep(1)
-            try:
-                r = self.read(base + "/" + key)
-            except SourceError as exc:
-                if exc.status != 404:
-                    raise
-                self.unavailable_details += 1
-                continue
-            loc = r.get("location") or {}
-            country = loc.get("country", "")
-            labels = {"companyDescription": "About the company", "qualifications": "Qualifications",
-                      "additionalInformation": "Additional information"}
-            sections = [(labels.get(section, ""), str(block.get("text") or ""))
-                        for section, block in r["jobAd"]["sections"].items() if isinstance(block, dict)]
-            jobs.append(
-                SmartPosting(
-                    plain_description="\n".join(
-                        (label + ":\n" if label else "") + BeautifulSoup(block, "html.parser").get_text("\n", strip=True)
-                        for label, block in sections if block
-                    ),
-                    title=r["name"],
-                    company=r["company"]["name"],
-                    id=key,
-                    job_url=r.get("postingUrl") or r["applyUrl"],
-                    job_url_direct=r.get("applyUrl"),
-                    location=Location(
-                        city=loc.get("city"),
-                        country={"fr": "France", "ma": "Morocco"}.get(
-                            country.lower(), country
-                        ),
-                    ),
-                    listing_type=(r.get("typeOfEmployment") or {}).get("label"),
-                    description="\n".join(block for _, block in sections),
-                    date_posted=r["releasedDate"][:10],
-                    is_remote=loc.get("remote", False),
-                )
-            )
-        return jobs
-
-
-
-class Nuitee(PublicBoard):
-    def scrape(self, scraper_input):
-        rows = self.read(
-            "https://boards-api.greenhouse.io/v1/boards/nuitee/jobs",
-            {"content": "true"},
-        )["jobs"]
-        return [
-            JobPost(
-                id=str(r["id"]),
-                title=r["title"],
-                company="Nuitée",
-                job_url=r["absolute_url"],
-                description=html.unescape(r.get("content") or ""),
-                location=Location(city=r["location"]["name"]),
-                date_posted=(r.get("first_published") or "")[:10] or None,
-                is_remote="remote" in r["location"]["name"].lower(),
-            )
-            for r in rows
-        ]
-
-
-class Lever(PublicBoard):
-    def __init__(self, client, config, tenant):
-        super().__init__(client, config)
-        self.tenant = tenant
-
-    def scrape(self, scraper_input):
-        company, location = LEVER_BOARDS[self.tenant]
-        offset = self.config._page_offset
-        size = 50
-        params = {"mode": "json", "limit": size, "skip": offset}
-        if location:
-            params["location"] = location
-        rows = self.read(f"https://api.lever.co/v0/postings/{self.tenant}", params)[:size]
-        if len(rows) == size:
-            self.next_offset = offset + len(rows)
-        jobs = []
-        for r in rows:
-            categories = r.get("categories") or {}
-            description = "\n".join(
-                filter(
-                    None,
-                    [
-                        r.get("description"),
-                        *(b.get("content") for b in r.get("lists", [])),
-                        r.get("additional"),
-                    ],
-                )
-            )
-            jobs.append(
-                JobPost(
-                    id=r["id"],
-                    title=r["text"],
-                    company=company,
-                    job_url=r["hostedUrl"],
-                    job_url_direct=r.get("applyUrl"),
-                    location=Location(
-                        city=categories.get("location"), country=r.get("country")
-                    ),
-                    description=description,
-                    listing_type=categories.get("commitment"),
-                    is_remote=r.get("workplaceType") == "remote",
-                    date_posted=datetime.fromtimestamp(
-                        r["createdAt"] / 1000, UTC
-                    ).date()
-                    if r.get("createdAt")
-                    else None,
-                )
-            )
-        return jobs
-
-
-class Arbeitnow(PublicBoard):
-    def scrape(self, scraper_input):
-        # This public feed has no keyword query. Filter one page locally.
-        jobs = []
-        for r in self.read("https://www.arbeitnow.com/api/job-board-api", {"page": 1})[
-            "data"
-        ][:100]:
-            jobs.append(
-                JobPost(
-                    id=r["slug"],
-                    title=r["title"],
-                    company=r["company_name"],
-                    job_url=r["url"],
-                    location=Location(city=r["location"]),
-                    description=r["description"],
-                    date_posted=datetime.fromtimestamp(r["created_at"], UTC).date(),
-                    is_remote=r["remote"],
-                    listing_type=" ".join(r.get("job_types") or []),
-                )
-            )
-        return jobs
-
-
-class Remotive(PublicBoard):
-    """Public attributed remote software feed, delayed by 24 hours."""
-
-    def scrape(self, scraper_input):
-        from urllib.parse import urlsplit
-        payload = self.read("https://remotive.com/api/remote-jobs", {
-            "category": "software-dev", "limit": 50,
-        })
-        rows = payload.get("jobs")
-        if not isinstance(rows, list):
-            raise SourceError("Invalid Remotive response", cooldown=SOURCE_COOLDOWNS["remotive"])
-        self.limited = len(rows) >= 50
-        jobs = []
-        for row in rows[:50]:
-            if not isinstance(row, dict):
-                continue
-            url = safe_url(row.get("url"))
-            geo = row.get("candidate_required_location")
-            if (not url or urlsplit(url).scheme != "https" or urlsplit(url).hostname not in {"remotive.com", "www.remotive.com"}
-                    or not isinstance(geo, str) or not geo.strip()
-                    or not str(row.get("id", "")).isdigit()
-                    or not isinstance(row.get("title"), str) or not row["title"].strip()
-                    or not isinstance(row.get("company_name"), str) or not row["company_name"].strip()):
-                continue
-            try:
-                posted = date.fromisoformat(str(row.get("publication_date") or "")[:10])
-            except ValueError:
-                posted = None
-            # Preserve the actual eligibility region. Remote does not mean worldwide.
-            jobs.append(JobPost(
-                id=str(row["id"]), title=row["title"], company=row["company_name"],
-                job_url=url, location=Location(city=geo.strip()[:300]), is_remote=True,
-                description=str(row.get("description") or "")[:30000],
-                date_posted=posted,
-                listing_type=str(row.get("job_type") or "").replace("_", " "),
-            ))
-        return jobs
-
-
-class JobicyListing(JobPost):
-    provider_expires_at: str | None = None
-    jobicy_verified: bool = True
-
-
-class Jobicy(PublicBoard):
-    """Free, attributed worldwide job feed; no authentication or paid ATS links."""
-
-    def scrape(self, scraper_input):
-        payload = self.read("https://jobicy.com/api/jobs", {
-            "count": 100, "geo": "anywhere", "industry": "engineering",
-        })
-        if payload.get("success") is not True or not isinstance(payload.get("jobs"), list):
-            raise SourceError("Invalid Jobicy response", cooldown=3600)
-        self.limited = bool(payload.get("hasMore"))
-        self.statuses = {}
-        if self.config._status_ids:
-            status = self.read("https://jobicy.com/api/jobs/status", {
-                "ids": ",".join(self.config._status_ids[:100]),
-            })
-            if status.get("success") is not True:
-                raise SourceError("Invalid Jobicy status response", cooldown=3600)
-            self.statuses = {str(row["id"]): row["status"] for row in status.get("jobs", [])
-                             if str(row.get("id")) in self.config._status_ids and row.get("status") in {"active", "closed", "unknown"}}
-        jobs = []
-        for row in payload["jobs"][:100]:
-            if fold(row.get("jobGeo")) not in {"anywhere", "worldwide"}:
-                continue
-            url = safe_url(row.get("url"))
-            from urllib.parse import urlsplit
-            if not url or urlsplit(url).hostname not in {"jobicy.com", "www.jobicy.com"}:
-                continue
-            if row.get("id") is None or not str(row["id"]).isdigit():
-                continue
-            if self.statuses.get(str(row["id"])) in {"closed", "unknown"}:
-                continue
-            jobs.append(JobicyListing(
-                id=str(row["id"]), title=row["jobTitle"], company=row["companyName"],
-                job_url=url, location=Location(city="Worldwide remote"), is_remote=True,
-                description=str(row.get("jobDescription") or row.get("jobExcerpt") or "")[:30000],
-                date_posted=str(row.get("pubDate") or "")[:10] or None,
-                listing_type=" ".join([*row.get("jobType", []), str(row.get("jobLevel") or "")]),
-                provider_expires_at=row.get("expiryDate"),
-            ))
-        return jobs
-
-
-class LicensedHelloWork(PublicBoard):
-    def scrape(self, scraper_input):
-        # Use upstream's query and card parser with a fixed, non-rotating HTTP transport.
-        adapter = HelloWork()
-        adapter.scraper_input = scraper_input
-        page = self.read(adapter.search_url, adapter._search_params(), html=True)
-        soup = BeautifulSoup(page, "html.parser")
-        cards = soup.select("li[data-id-storage-target=item]")
-        if not cards and not soup.select_one("input[type=number][max]"):
-            raise SourceError(
-                "No recognizable listings page; access or page structure may have changed"
-            )
-        self.limited = scraper_input.results_wanted > 10 and len(cards) > 10
-        return [
-            job
-            for card in cards[: min(10, scraper_input.results_wanted)]
-            if (job := adapter._process_job(card))
-        ]
-
-
-
-class LicensedBoard(PublicBoard):
-    """Use only source-specific upstream parsing on fixed provider interfaces.
-
-    Never invoke upstream scrape(), sessions, impersonation, proxy rotation,
-    cookies, generated tokens or retry paths. One search page per work unit,
-    at most ten cards and three sequential details from fixed provider hosts.
-    """
-    card_limit = 10
-    detail_limit = 3
-
-    def collect(self, rows, parser, *, more=False):
-        cap = min(self.card_limit, self.config.limit)
-        self.limited = more or len(rows) > cap
-        results = []
-        malformed = 0
-        for index, row in enumerate(rows[:cap]):
-            try:
-                job = parser(row, index)
-            except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
-                malformed += 1
-                continue
-            if job is not None:
-                results.append(job)
-        if malformed:
-            self.limited = True
-            if not results:
-                raise SourceError("No recognizable licensed listing records; provider structure may have changed")
-        return results
-
-    def detail(self, url):
-        # The caller must construct or validate an exact provider-owned URL.
-        time.sleep(1)
-        try:
-            return self.read(url, html=True)
-        except SourceError as exc:
-            if exc.status == 404:
-                return None
-            raise  # Permission errors and rate limits stop the entire source.
-
-
-def published_date(value):
-    if not isinstance(value, str):
+def posting(item, now):
+    url = item["guid"]
+    if not re.fullmatch(r"https://himalayas\.app/companies/[\w-]+/jobs/[\w-]+", url):
         return None
-    try:
-        return date.fromisoformat(value[:10])
-    except ValueError:
+    expiry = int(item.get("expiryDate") or 0)
+    if expiry and expiry <= now:
         return None
-
-
-class LicensedLinkedIn(LicensedBoard):
-    def scrape(self, scraper_input):
-        from jobspy.linkedin import LinkedIn
-        from jobspy.linkedin.util import criteria
-        from jobspy.linkedin.constant import empty_page
-        from jobspy.util import get_enum_from_job_type
-
-        adapter = LinkedIn()
-        location = "Worldwide" if fold(self.config.location) in WORLDWIDE | REMOTE else self.config.location
-        adapter.scraper_input = scraper_input.model_copy(update={"location": location, "fetch_description": False})
-        page = self.read(adapter.base_url + "/jobs-guest/jobs/api/seeMoreJobPostings/search",
-                         adapter._search_params() | {"start": 0}, html=True)
-        soup = BeautifulSoup(page, "html.parser")
-        cards = soup.find_all(class_="base-search-card")
-        if not cards and page.decode("utf-8", errors="replace").strip() != empty_page.strip():
-            raise SourceError("No recognizable LinkedIn listings page; access or structure may have changed")
-        seen = set()
-
-        def parse(card, index):
-            key = str(card.get("data-entity-urn", "")).split(":")[-1]
-            if not key.isdecimal():
-                raise ValueError("Invalid listing ID")
-            if key in seen:
-                return None
-            seen.add(key)
-            job = adapter._process_job(card, key)
-            # Avoid the upstream location parser's US-state inference on two
-            # letter country suffixes such as MA. Keep the provider's text.
-            raw_location = card.find("span", class_="job-search-card__location").get_text(strip=True)
-            if any(fold(raw_location.split(",")[0]) in cities for cities in CITIES.values()) or any(
-                    fold(raw_location.split(",")[-1]) in aliases - {"ma", "fr"} for aliases in COUNTRIES.values()):
-                job = job.model_copy(update={"location": Location(city=raw_location)})
-            elif job.location and job.location.country == Country.USA and fold(job.location.state or "") == "ma":
-                job = job.model_copy(update={"location": Location(city=job.location.city, state="Massachusetts", country=Country.USA)})
-            if index < self.detail_limit:
-                detail = self.detail(adapter.base_url + "/jobs/view/" + key)
-                if detail is not None:
-                    body = BeautifulSoup(detail, "html.parser")
-                    block = body.find("div", class_="show-more-less-html__markup")
-                    employment = criteria(body, "Employment type")
-                    kind = get_enum_from_job_type(re.sub(r"[ -]", "", employment.lower())) if employment else None
-                    if block is None and not employment:
-                        raise SourceError("No recognizable LinkedIn listing detail; access or structure may have changed")
-                    job = job.model_copy(update={
-                        "description": str(block)[:30000] if block else None,
-                        "job_type": [kind] if kind else None,
-                        "job_level": criteria(body, "Seniority level"),
-                    })
-            return job
-
-        return self.collect(cards, parse, more=len(cards) >= 10)
-
-
-class LicensedBayt(LicensedBoard):
-    def scrape(self, scraper_input):
-        from jobspy.bayt import Bayt
-        from jobspy.bayt.constant import job_type_labels, jobs_per_page
-
-        adapter = Bayt()
-        place = self.config.location
-        if fold(place) in WORLDWIDE | REMOTE:
-            place = ""
-        elif fold(place) in COUNTRIES["Morocco"]:
-            place = "Morocco"
-        elif fold(place) in CITIES["Morocco"]:
-            place += ", Morocco"
-        elif fold(place) in CITIES["France"]:
-            place += ", France"
-        adapter.scraper_input = scraper_input.model_copy(update={"location": place, "fetch_description": False,
-                                                                  "is_remote": False})
-        adapter.country, adapter.city = adapter._location(place)
-        adapter.hybrid_ids = None
-        page = self.read(adapter._search_url(1, False), html=True)
-        soup = BeautifulSoup(page, "html.parser")
-        cards = soup.select("li[data-js-job]")
-        if not cards:
-            # Do not mistake a block, challenge or unknown page for 0 jobs.
-            title = fold(soup.title.get_text() if soup.title else "")
-            if not ("bayt" in title and "no jobs found" in fold(soup.get_text(" ", strip=True))):
-                raise SourceError("No recognizable Bayt listings page; access or structure may have changed")
-        seen = set()
-
-        def parse(card, index):
-            key = str(card.get("data-job-id", ""))
-            if not key.isdecimal():
-                raise ValueError("Invalid listing ID")
-            if key in seen:
-                return None
-            seen.add(key)
-            job = adapter._process_job(card)
-            if job is None:
-                return None
-            # Card timestamp is an active/modification date, not established publication.
-            job = job.model_copy(update={"date_posted": None})
-            parts = urlsplit(job.job_url)
-            if (parts.scheme != "https" or parts.hostname != "www.bayt.com"
-                    or parts.username is not None or parts.password is not None
-                    or parts.port not in (None, 443) or not parts.path.startswith("/en/")
-                    or "/jobs/" not in parts.path or not re.search(rf"(?:-|/){re.escape(key)}/?$", parts.path)):
-                raise ValueError("Unexpected listing URL")
-            if index < self.detail_limit:
-                detail = self.detail("https://www.bayt.com" + parts.path)
-                if detail is not None:
-                    body = BeautifulSoup(detail, "html.parser")
-                    posting = None
-                    for script in body.select('script[type="application/ld+json"]'):
-                        try:
-                            value = json.loads(script.string or "")
-                        except ValueError:
-                            continue
-                        if isinstance(value, dict) and value.get("@type") == "JobPosting":
-                            posting = value
-                            break
-                    if posting is None:
-                        raise SourceError("No recognizable Bayt listing detail; access or structure may have changed")
-                    type_tag = body.select_one('[data-automation-id="id_type_level_experience"]')
-                    label = type_tag.get_text().split("·")[0].strip() if type_tag else ""
-                    kind = job_type_labels.get(label)
-                    # Do not infer full-time from schema employmentType or worldwide
-                    # eligibility from TELECOMMUTE (can describe hybrid work).
-                    desc = posting.get("description")
-                    job = job.model_copy(update={"description": desc[:30000] if isinstance(desc, str) else None,
-                                                 "date_posted": published_date(posting.get("datePosted")),
-                                                 "job_type": [kind] if kind else None})
-            return job
-
-        return self.collect(cards, parse, more=len(cards) >= jobs_per_page)
-
-
-class LicensedZipRecruiter(LicensedBoard):
-    def scrape(self, scraper_input):
-        from jobspy.ziprecruiter import ZipRecruiter
-        from jobspy.ziprecruiter.model import JobSearch
-        from jobspy.ziprecruiter.util import page_values
-
-        adapter = ZipRecruiter()
-        adapter.scraper_input = scraper_input.model_copy(update={"fetch_description": False})
-        page = self.read(adapter.base_url + "/jobs-search", adapter._search_params(), html=True)
-        search = JobSearch.model_validate(page_values(page.decode("utf-8"), "jobKeysMap", "jobCards", "jobCount"))
-        # The upstream parser assumes missing country = USA. Require explicit
-        # market metadata and preserve the original provider location.
-        rows = [row for row in search.jobs if isinstance(row.get("location"), dict)
-                and row["location"].get("countryCode") in {"US", "CA"}]
-        if search.jobs and not rows:
-            raise SourceError("ZipRecruiter results did not identify a supported market")
-        return self.collect(rows, lambda row, _: adapter._process_job(row),
-                            more=search.jobCount > len(rows))
-
-
-class LicensedBDJobs(LicensedBoard):
-    def scrape(self, scraper_input):
-        from jobspy.bdjobs import BDJobs
-        from jobspy.bdjobs.model import JobSearch
-
-        adapter = BDJobs()
-        # BDJobs only understands a known city or the Bangladesh market.
-        adapter.scraper_input = scraper_input.model_copy(update={"fetch_description": False})
-        response = self.read(adapter.search_url, adapter._search_params() | {"pg": 1})
-        search = JobSearch.model_validate(response)
-        rows = [*(search.premiumData or []), *search.data]
-        unique = list({str(row.get("Jobid")): row for row in rows}.values())
-        return self.collect(unique, lambda row, _: adapter._process_job(row), more=search.totalpages > 1)
-
-
-class LicensedSEEK(LicensedBoard):
-    def scrape(self, scraper_input):
-        from jobspy.seek import Seek
-        from jobspy.seek.constant import markets
-        from jobspy.seek.model import JobSearch
-
-        adapter = Seek()
-        market = explicit_country(self.config.location, SEEK_MARKETS)
-        if not market:
-            raise SourceError("SEEK requires an explicit supported regional market")
-        adapter.country = Country(market)
-        adapter.market = markets[adapter.country]
-        adapter.scraper_input = scraper_input.model_copy(update={"country_indeed": adapter.country,
-                                                                  "fetch_description": False})
-        result = JobSearch.model_validate(self.read(adapter.search_url, adapter._search_params() | {"page": 1}))
-        return self.collect(result.data, lambda row, _: adapter._process_job(row),
-                            more=result.totalCount > len(result.data))
+    locations = item["locationRestrictions"]
+    if not isinstance(locations, list) or not all(isinstance(item[k], str) for k in ("title", "companyName")):
+        return None
+    location = ", ".join(locations) or "Worldwide remote"
+    description = (item.get("description") or item.get("excerpt") or "")[:60000]
+    parser = Description()
+    parser.feed(description)
+    parser.close()
+    return {
+        "id": hashlib.sha256(url.encode()).hexdigest(), "job_url": url,
+        "title": item["title"], "company": item["companyName"],
+        "location": location, "is_remote": True,
+        "job_type": " ".join([item.get("employmentType") or "", *item.get("seniority", [])]),
+        "description": description, "plain": " ".join(parser.parts),
+        "date_posted": datetime.fromtimestamp(int(item["pubDate"]), UTC).date().isoformat(),
+        "feed_verified": True,
+        "provider_expires_at": datetime.fromtimestamp(expiry, UTC).isoformat() if expiry else None,
+    }
 
 
 def fetch_page(source, cfg, client):
-    if source not in allowed():
-        raise SourceError("Automated source is not authorized; use native alerts or manual import")
-    if problem := location_problem(source, cfg.location):
-        raise SourceError(problem)
-    if source in SMART_TENANTS:
-        board = SmartRecruiters(client, cfg, SMART_TENANTS[source])
-    elif source in LEVER_BOARDS:
-        board = Lever(client, cfg, source)
-    else:
-        board = {
-            "nuitee": Nuitee,
-            "screeningpass": Screeningpass,
-            "arbeitnow": Arbeitnow,
-            "jobicy": Jobicy,
-            "remotive": Remotive,
-            "hellowork": LicensedHelloWork,
-            "linkedin": LicensedLinkedIn,
-            "bayt": LicensedBayt,
-            "zip_recruiter": LicensedZipRecruiter,
-            "bdjobs": LicensedBDJobs,
-            "seek": LicensedSEEK,
-        }[source](client, cfg)
-    inputs = ScraperInput(
-        search_term=cfg.keyword,
-        location=cfg.location,
-        results_wanted=cfg.limit,
-        hours_old=cfg.days * 24 or None,
-        job_type="fulltime" if cfg.kind == "junior_fulltime" else "internship" if cfg.kind != "apprenticeship" else None,
-    )
-    result = []
-    for job in board.scrape(inputs):
-        row = job.model_dump(mode="json")
-        row["job_type"] = " ".join(filter(None, [row["job_type"], row["listing_type"]]))
-        if isinstance(job, SmartPosting):
-            row["plain"] = row.pop("plain_description")
-        else:
-            row["plain"] = BeautifulSoup(row["description"] or "", "html.parser").get_text("\n", strip=True)
-        if source in JOBSPY:
-            row["licensed_jobspy"] = True
-            row["description_complete"] = bool(job.description)
-        if isinstance(job, DatedInternship):
-            low, high = job.min_months, job.max_months
-            row.update(min_months=low or high or 0, max_months=high or low or -1)
-        result.append(row)
-    response = {"rows": result}
-    if source in SOURCE_COOLDOWNS:
-        response["cooldown"] = SOURCE_COOLDOWNS[source]
-    if isinstance(board, Jobicy):
-        response["provider_statuses"] = board.statuses
-    if board.next_offset is not None:
-        response["next_offset"] = board.next_offset
-    if board.unavailable_details:
-        response["unavailable_details"] = board.unavailable_details
-    if board.limited:
-        response["limited"] = True
-    return response
-
-
-def fetch(source, cfg, client):
-    return fetch_page(source, cfg, client)["rows"]
+    if source != "himalayas" or source not in cfg.sources:
+        raise ValueError("Unknown or unselected feed")
+    params = {"q": cfg.keyword, "page": cfg._page_offset + 1, "sort": "recent"}
+    place = fold(cfg.location)
+    if place in WORLDWIDE:
+        params["worldwide"] = "true"
+    elif place in COUNTRIES["Morocco"]:
+        params["country"] = "MA"
+    elif place in COUNTRIES["France"]:
+        params["country"] = "FR"
+    with client.stream("GET", "https://himalayas.app/jobs/api/search",
+                       params=params, follow_redirects=False) as response:
+        if response.status_code == 429:
+            retry = response.headers.get("retry-after", "")
+            return {"error": "HTTP 429: provider rate limit", "rate_limited": True,
+                    "cooldown": max(60, int(retry)) if retry.isdigit() else 3600}
+        response.raise_for_status()
+        body = bytearray()
+        for chunk in response.iter_bytes(16384):
+            body.extend(chunk)
+            if len(body) > 4 * 1024 * 1024:
+                raise ValueError("Response too large")
+    data = json.loads(body)
+    jobs = data["jobs"]
+    if not isinstance(jobs, list) or len(jobs) > 20:
+        raise ValueError("Invalid page")
+    rows = []
+    now = time.time()
+    for item in jobs:
+        try:
+            if isinstance(item, dict) and (row := posting(item, now)):
+                rows.append(row)
+        except (ValueError, TypeError, KeyError, OSError, OverflowError, AttributeError):
+            continue
+    result = {"rows": rows, "non_listing": len(jobs) - len(rows)}
+    if jobs and params["page"] * 20 < int(data.get("totalCount", 0)):
+        result["next_offset"] = params["page"]
+    return result
 
 
 def main():
     try:
         request = json.load(sys.stdin)
-        with httpx.Client(
-            timeout=10,
-            trust_env=False,
-            headers={"User-Agent": "JobAgent/0.3 personal internship discovery"},
-        ) as client:
-            config = Config(**request["config"])
-            config._page_offset = request.get("offset", 0)
-            config._status_ids = [str(value) for value in request.get("status_ids", [])[:100]
-                                  if str(value).isdigit()]
-            response = fetch_page(request["source"], config, client)
-    except SourceError as exc:
-        response = {
-            "error": str(exc),
-            "cooldown": exc.cooldown,
-            "rate_limited": exc.rate_limited,
-        }
-    except httpx.TimeoutException:
-        response = {"error": "Source request timed out", "cooldown": 60}
-    except (httpx.HTTPError, KeyError, ValueError, TypeError, OverflowError):
-        response = {
-            "error": "Source unavailable or returned an unexpected listing format",
-            "cooldown": 60,
-        }
-    json.dump(response, sys.stdout)
+        cfg = Config(**request["config"])
+        cfg._page_offset = request.get("offset", 0)
+        with httpx.Client(timeout=12, trust_env=False, headers={"User-Agent": "JobAgent personal search"}) as client:
+            result = fetch_page(request["source"], cfg, client)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        result = {"error": "Himalayas unavailable or returned an invalid page", "cooldown": 60}
+    json.dump(result, sys.stdout)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.discovery.api import listing_identity, wellfound_link
 from app.discovery.rules import Config
-from app.discovery.sources import SourceError, fetch_page
+
 from app.gmail.classify import broadcast_category
 from app.gmail.models import Message
 from test_discovery import BASE, finish
@@ -14,32 +14,6 @@ GMAIL = "/api/profile/gmail"
 URL = "https://wellfound.com/jobs/123456-junior-backend-developer"
 EXCERPT = f"Position: Junior Backend Developer · Company: Example · Location: Morocco {URL}?utm_source=alert"
 SUBJECT = "New jobs matching your saved search"
-
-
-def test_wellfound_independent_mode_and_no_automated_transport(client):
-    assert client.get(BASE + "/config").json()["sources"]["wellfound"] == "Wellfound"
-    state = client.get(BASE + "/sources").json()["wellfound"]
-    assert state["access"] == "manual_only" and not state["configured"] and not state["allowed"]
-    for mode in ("active", "paused", "disabled"):
-        assert client.post(BASE + "/sources/wellfound/mode", json={"mode": mode}).is_success
-        assert client.get(BASE + "/sources").json()["wellfound"]["mode"] == mode
-    cfg = Config(sources=["wellfound"], location="Morocco")
-    assert client.post(BASE + "/searches", json=cfg.model_dump()).status_code == 422
-    with pytest.raises(SourceError, match="not authorized"):
-        fetch_page("wellfound", cfg, None)
-
-    async def mock_fetch(source, cfg):
-        assert source == "jobicy"
-        return {"rows": []}
-
-    client.app.state.discovery.fetch = mock_fetch
-    assert client.post(BASE + "/sources/wellfound/mode", json={"mode": "active"}).is_success
-    cfg = cfg.model_copy(update={"sources": ["jobicy", "wellfound"]})
-    assert client.post(BASE + "/searches", json=cfg.model_dump()).status_code == 202
-    run = finish(client)
-    assert run["status"] == "partial"
-    assert any(r["source"] == "wellfound" and "No authorized automated search" in r["limit_reason"]
-               for r in run["reports"])
 
 
 def test_direct_listing_dedup_and_tracking_removed(client):

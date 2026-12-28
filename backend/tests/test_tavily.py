@@ -31,7 +31,7 @@ def owner_key(path):
 
 
 def cfg(**changes):
-    return Config(keyword="backend", location="Morocco", sources=["tavily"], kind="internship", days=30, **changes)
+    return Config(keyword="backend", location="Morocco", sources=["wellfound"], kind="internship", days=30, **changes)
 
 
 def test_official_request_fixed_basic_only(tmp_path):
@@ -43,7 +43,7 @@ def test_official_request_fixed_basic_only(tmp_path):
         assert request.method == "POST" and request.headers["Authorization"] == "Bearer " + KEY
         payload = json.loads(request.content)
         assert payload == {
-            "query": "backend internship stage Morocco job opening apply", "search_depth": "basic",
+            "include_domains": ["wellfound.com"], "query": "backend internship stage Morocco job opening apply", "search_depth": "basic",
             "auto_parameters": False, "topic": "general", "max_results": 10,
             "include_answer": False, "include_raw_content": False,
             "include_images": False, "include_usage": True, "time_range": "month",
@@ -87,18 +87,8 @@ def test_parser_rejects_nonlisting_wrong_region_conflict_and_keeps_unknown_date(
     "https://wellfound.com/jobs/123456-backend-developer-intern",
     "https://www.linkedin.com/jobs/view/backend-developer-123456?trk=search",
     "https://ma.indeed.com/viewjob?jk=abc123def4&from=search",
-    "https://job-boards.greenhouse.io/example/jobs/12345",
-    "https://jobs.lever.co/example/11111111-2222-3333-4444-555555555555",
-    "https://jobs.smartrecruiters.com/example/123456789-backend",
-    "https://example.wd1.myworkdayjobs.com/External/job/Morocco/Backend-Intern_R-123456",
-    "https://www.bayt.com/en/morocco/jobs/backend-developer-intern-12345/",
-    "https://www.jobsquare.ma/job/12345/stage-d%C3%A9veloppeur-web",
-    "https://www.onejob.ma/job/12345/stage-pfe-developpeur-web",
-    "https://www.rekrute.com/offre-emploi-stagiaire-developpeur-backend-123456.html",
-    "https://www.welcometothejungle.com/fr/companies/example/jobs/software-engineer-casablanca",
     "https://stagiaires.ma/stage-emploi-maroc/1234-recrutement-developpeur",
     "https://www.stagiaires.ma/stage-emploi-maroc/1234",
-    "https://pfedaba.ma/stages/stage-pfe-developpeur-example-e9e80ef9",
     "https://ma.linkedin.com/jobs/view/offre-de-stage-pr%C3%A9-embauche-123456",
 ])
 def test_direct_job_path_variants(url):
@@ -177,36 +167,30 @@ def test_provider_error_no_redirect_or_key_leak(tmp_path):
 
 
 def test_normal_endpoint_source_budget_probe_and_dedup(client, monkeypatch):
-    assert not client.get(BASE + "/sources").json()["tavily"]["configured"]
+    assert not client.get(BASE + "/sources").json()["wellfound"]["configured"]
     assert client.post(BASE + "/searches", json=cfg().model_dump()).status_code == 422
     workspace = owner_key(client.app.state.discovery.workspace)
     calls = []
     async def mocked(source, config):
-        assert source == "tavily"
+        assert source == "wellfound"
         calls.append(config.keyword)
         return tavily.parse_response({"results": [FIXTURE], "usage": {"credits": 1}}, KEY)
     client.app.state.discovery.fetch = mocked
-    status = client.get(BASE + "/sources").json()["tavily"]
+    status = client.get(BASE + "/sources").json()["wellfound"]
     assert status["configured"] and status["monthly_budget"] == 1000 and status["used"] == 0
-    result = client.post(BASE + "/sources/tavily/test").raise_for_status().json()
-    assert result["ok"] and result["used"] == 1
-    assert client.get(BASE + "/jobs").json()["total"] == 0
     query = cfg().model_copy(update={"keywords": ["Backend Developer Intern", "Stage développeur backend"]})
     assert client.post(BASE + "/searches", json=query.model_dump()).status_code == 202
     report = finish(client)
     assert report["status"] == "completed"
-    assert len(calls) == 2  # one probe and one shared bilingual provider query
+    assert len(calls) == 1  # one shared bilingual provider query
     assert client.get(BASE + "/jobs").json()["total"] == 1
     job = client.get(BASE + "/jobs").json()["items"][0]
-    assert job["source"] == "tavily" and job["description_is_snippet"]
+    assert job["source"] == "wellfound" and job["description_is_snippet"]
     assert job["availability"] == "unverified" and job["match_score"] is None
-    assert client.get(BASE + "/sources").json()["tavily"]["monthly_used"] == 2
+    assert client.get(BASE + "/sources").json()["wellfound"]["monthly_used"] == 1
     # The same numeric Wellfound listing submitted by the owner uses the original record.
     imported = client.post(BASE + "/jobs/manual", json={"url": LINK+"?utm_source=other", "title": "Backend Developer Intern"}).raise_for_status().json()
     assert imported == {"id": job["id"], "created": False}
-    assert client.post(BASE + "/sources/tavily/mode", json={"mode":"disabled"}).is_success
-    assert not client.post(BASE + "/sources/tavily/test").raise_for_status().json()["ok"]
-    assert client.get(BASE + "/sources").json()["tavily"]["used"] == 2
     assert (workspace / tavily.LEDGER).exists()
 
 
@@ -225,7 +209,7 @@ def test_normal_search_stops_at_ten_and_marks_other_queries_limited(client, monk
     assert report["status"] == "partial" and len(report["reports"]) == 12
     assert len(calls) == tavily.RUN_LIMIT
     assert sum("budget for this search" in r.get("limit_reason", "") for r in report["reports"]) == 2
-    assert client.get(BASE + "/sources").json()["tavily"]["monthly_used"] == tavily.RUN_LIMIT
+    assert client.get(BASE + "/sources").json()["wellfound"]["monthly_used"] == tavily.RUN_LIMIT
 
 
 def test_failed_probe_counts_credit_and_disabled_quota_never_dispatches(client, monkeypatch):
@@ -236,11 +220,10 @@ def test_failed_probe_counts_credit_and_disabled_quota_never_dispatches(client, 
         calls.append(source)
         raise RuntimeError("Synthetic timeout")
     client.app.state.discovery.fetch = failed
-    one = client.post(BASE + "/sources/tavily/test").raise_for_status().json()
-    assert not one["ok"] and one["used"] == 1
-    two = client.post(BASE + "/sources/tavily/test").raise_for_status().json()
-    assert not two["ok"] and two["used"] == 1
-    assert calls == ["tavily"]
+    client.post(BASE + "/searches", json=cfg().model_dump()).raise_for_status()
+    assert finish(client)["status"] == "failed"
+    assert client.get(BASE + "/sources").json()["linkedin"]["used"] == 1
+    assert calls == ["wellfound"]
 
 
 def test_tavily_preserves_shared_eligibility_review_opt_ins():

@@ -1,4 +1,4 @@
-export const sourceSelectionKey = "jobagent-discovery-selected-sources-v1"
+export const sourceSelectionKey = "jobagent-discovery-selected-sources-v2"
 
 type SourceCatalog = Record<string, string>
 

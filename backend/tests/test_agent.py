@@ -43,7 +43,7 @@ def wait(c, key, active=False):
 
 def preset(c):
     return c.post(DISC + "/presets", json={"name": "Synthetic", "config": {
-        "sources": ["arbeitnow"], "keyword": "Stage PFE", "location": "Morocco",
+        "sources": ["himalayas"], "keyword": "Stage PFE", "location": "Morocco",
     }}).raise_for_status().json()["id"]
 
 
@@ -86,7 +86,7 @@ def test_scheduler_controls_and_cooldown(client):
     c = client
     configure(c, mode="assisted", presets=[preset(c)])
     with Session(c.app.state.engine) as db, db.begin():
-        db.add(SourceLimit(source="arbeitnow", available=time.time()+600))
+        db.add(SourceLimit(source="himalayas", available=time.time()+600))
         db.get(Clock, "discovery").due = 0
     async def forbidden(*args):
         raise AssertionError("source called during cooldown")
@@ -101,7 +101,7 @@ def test_scheduler_controls_and_cooldown(client):
     control(c, "resume")
     assert c.post(BASE + "/run", json={"task": "preparation"}).status_code == 409
     with Session(c.app.state.engine) as db, db.begin():
-        db.get_one(SourceLimit, "arbeitnow").available = 0
+        db.get_one(SourceLimit, "himalayas").available = 0
         from app.discovery.models import Search
         search_row = db.get_one(Search, search["id"])
         search_row.reports = [search_row.reports[0] | {"deferred_until": 0}]

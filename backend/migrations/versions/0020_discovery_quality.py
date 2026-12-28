@@ -9,7 +9,9 @@ down_revision = "0019_opportunity_enrichment"
 
 def upgrade():
     from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer
-    from app.discovery.rules import SMART_TENANTS, relevance_priority
+    from app.discovery.rules import relevance_priority
+    SMART_TENANTS = {"inetum", "alten", "devoteam", "sqli", "coface", "scalian", "trigo",
+                     "talan", "digitalvirgo", "wavestone", "forvismazars"}
 
     op.add_column("discovered_job", sa.Column("jooble_updated_local", sa.Boolean(), server_default=sa.false(), nullable=False))
     op.create_table(

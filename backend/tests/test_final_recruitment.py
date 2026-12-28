@@ -8,10 +8,11 @@ from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.discovery.rules import SOURCE_COOLDOWNS
 from app.agent.models import Clock
 from app.calendar.models import Interview
-from app.discovery import jooble
-from app.discovery.models import Job, JoobleUsage, Search, SourceLimit
+from test_discovery import ROW, enable_index
+from app.discovery.models import Job, Search, SourceLimit
 from app.discovery.rules import relevance_label, relevance_priority
 from app.gmail.models import Message
 from app.discord_bot.messages import command_reply
@@ -20,37 +21,34 @@ from test_agent import configure, control, status, wait
 from test_applications import BASE as APPLICATIONS, DOCS
 from test_discovery import BASE, finish
 from test_gmail import G
-from test_jooble import RESULT, credential
+
 from test_profile import client, directory, save, snapshot
 from test_discord import configured
 
 
-def test_closed_aggregator_survives_rediscovery_and_cannot_alert(client, credential, configured, monkeypatch):
+def test_closed_aggregator_survives_rediscovery_and_cannot_alert(client, configured, monkeypatch):
     runner = client.app.state.discovery
     worker, _ = configured
     cfg = worker.config()
     from app.applications.workflow import write
     with write(runner.engine) as db:
         worker.cursor(db, cfg.owner)
-    result = RESULT | {
-        "title": "Backend Coverage Intern",
-        "company": "Software Engineering · Intern",
-        "snippet": "Develop a web API.",
-        "updated": (datetime.now(UTC) - timedelta(days=90)).isoformat(),
-    }
+    enable_index(client)
+    result = ROW | {"title": "Backend Coverage Intern", "company": "Software Engineering · Intern",
+                    "web_search": True, "date_posted": None, "plain": "Develop a web API."}
     stamp = [time.time()]
     monkeypatch.setattr("app.discovery.service.time", SimpleNamespace(time=lambda: stamp[0]))
 
     async def fetch(_, config):
-        return jooble.parse_response({"jobs": [result], "totalCount": 1}, "fake-token", 1)
+        return {"rows": [result]}
 
     runner.fetch = fetch
-    config = {"sources": ["jooble"], "keyword": "backend internship", "location": "Morocco"}
+    config = {"sources": ["linkedin"], "keyword": "backend internship", "location": "Morocco"}
     client.post(BASE + "/searches", json=config).raise_for_status()
     finish(client)
     row, = client.get(BASE + "/jobs").json()["items"]
-    assert row["published"] is None and row["last_seen"] and row["jooble_updated"]
-    assert row["availability"] == "potentially_stale" and row["availability_verified_at"] is None
+    assert row["published"] is None and row["last_seen"] and row["description_is_snippet"]
+    assert row["availability"] == "unverified" and row["availability_verified_at"] is None
     assert row["original_company"] == result["company"] and row["company"] == ""
     path = BASE + f"/jobs/{row['id']}"
     client.post(path + "/enrich", json={"company": "Example Employer",
@@ -59,7 +57,6 @@ def test_closed_aggregator_survives_rediscovery_and_cannot_alert(client, credent
     assert closed["availability"] == "closed" and closed["availability_source"] == "owner"
     assert closed["availability_verified_at"] and closed["original_company"] == result["company"]
     stamp[0] += 61
-    result["updated"] = datetime.now(UTC).isoformat()
     client.post(BASE + "/searches", json=config).raise_for_status()
     finish(client)
     assert client.get(path).json()["availability_verified_at"] == closed["availability_verified_at"]
@@ -213,18 +210,18 @@ def test_cancelled_queued_interview_is_skipped_before_delivery(client, configure
     assert asyncio.run(worker.deliver(cfg, key)) == "skipped"
 
 
-def test_scheduled_jooble_continues_after_utc_budget_without_starving_other_clocks(client, credential, monkeypatch):
+def test_scheduled_feed_continues_after_cooldown_without_starving_other_clocks(client, monkeypatch):
     stamp = [datetime(2026, 12, 15, 23, 59, tzinfo=UTC).timestamp()]
     monkeypatch.setattr("app.discovery.service.time", SimpleNamespace(time=lambda: stamp[0]))
     monkeypatch.setattr("app.agent.scheduler.timestamp", lambda: int(stamp[0]))
-    monkeypatch.setenv("JOBAGENT_JOOBLE_DAILY_BUDGET", "1")
+    monkeypatch.setitem(SOURCE_COOLDOWNS, "himalayas", 60)
     # These integration clocks remain independent of the discovery quota.
     pending = client.post(BASE + "/presets", json={"name": "Quota fixture", "config": {
-        "sources": ["jooble"], "keyword": "backend internship", "location": "Morocco",
+        "sources": ["himalayas"], "keyword": "backend internship", "location": "Morocco",
     }}).raise_for_status().json()["id"]
     configure(client, mode="assisted", presets=[pending], enabled_tasks=["discovery", "gmail", "calendar", "notifications"])
     calls = []
-    row = jooble.parse_response({"jobs": [RESULT], "totalCount": 1}, "mock-key", 1)["rows"][0]
+    row = ROW
 
     async def fetch(_, cfg):
         calls.append(cfg._page_offset)
@@ -262,7 +259,7 @@ def test_scheduled_jooble_continues_after_utc_budget_without_starving_other_cloc
             if db.scalar(select(Search)).status == "completed":
                 assert len(db.scalars(select(Search)).all()) == 1
                 assert len(db.scalars(select(Job)).all()) == 1
-                assert sum(db.scalars(select(JoobleUsage.requests))) == 2
+                assert calls == [0, 1]
                 break
         time.sleep(.03)
     else:
@@ -270,14 +267,14 @@ def test_scheduled_jooble_continues_after_utc_budget_without_starving_other_cloc
     assert calls == [0, 1]
 
 
-def test_discovery_worker_restart_recovers_committed_jooble_page(directory, credential, monkeypatch):
+def test_discovery_worker_restart_recovers_committed_feed_page(directory, monkeypatch):
     from test_profile import authorize, local
 
     now = [datetime(2026, 12, 15, 23, 59, tzinfo=UTC).timestamp()]
     monkeypatch.setattr("app.discovery.service.time", SimpleNamespace(time=lambda: now[0]))
-    monkeypatch.setenv("JOBAGENT_JOOBLE_DAILY_BUDGET", "1")
+    monkeypatch.setitem(SOURCE_COOLDOWNS, "himalayas", 60)
     cursors = []
-    raw = jooble.parse_response({"jobs": [RESULT], "totalCount": 1}, "mock-key", 1)["rows"]
+    raw = [ROW]
 
     async def fetch(_, config):
         cursors.append(config._page_offset)
@@ -287,7 +284,7 @@ def test_discovery_worker_restart_recovers_committed_jooble_page(directory, cred
         authorize(c, directory)
         c.app.state.discovery.fetch = fetch
         preset = c.post(BASE + "/presets", json={"name": "Restart fixture", "config": {
-            "sources": ["jooble"], "keyword": "backend internship", "location": "Morocco",
+            "sources": ["himalayas"], "keyword": "backend internship", "location": "Morocco",
         }}).raise_for_status().json()["id"]
         configure(c, mode="assisted", presets=[preset], enabled_tasks=["discovery"])
         control(c, "start")
@@ -306,5 +303,5 @@ def test_discovery_worker_restart_recovers_committed_jooble_page(directory, cred
         now[0] += 61
         assert wait(c, launch(c, "discovery"))["status"] == "completed"
         search, = c.get(BASE + "/searches").json()
-        assert search["id"] == search_id and search["jooble_requests"] == 2 and cursors == [0, 1]
+        assert search["id"] == search_id and cursors == [0, 1]
         assert c.get(BASE + "/jobs").json()["total"] == 1

@@ -4,7 +4,6 @@ from test_profile import client, directory
 BASE = "/api/profile/integration-keys/"
 KEYS = [
     ("tavily", "tavily.key", "tvly-syntheticKey12345"),
-    ("jooble", "jooble.key", "syntheticJooble12345"),
     ("discord", "discord/token", "syntheticTokenPart012345.abcdef.syntheticSignature0123456789"),
 ]
 
@@ -34,7 +33,7 @@ def test_write_only_settings(client, directory, service, filename, secret):
         actual = client.get("/api/profile/discord/status").json()
         assert actual["token_configured"]
     else:
-        actual = client.get("/api/profile/discovery/sources").json()[service]
+        actual = client.get("/api/profile/discovery/sources").json()["linkedin"]
         assert actual["configured"]
     assert secret not in str(actual)
     assert client.post(path, json=body).status_code == 409
@@ -78,6 +77,6 @@ def test_discord_token_requires_disabled_bot(client, directory):
         db.add(DiscordSettings(id=1, user_id="123456789012345678",
                                guild_id="223456789012345678", enabled=True,
                                minimum_score=80, notifications=[]))
-    assert client.post(BASE+"discord", json={"action":"save","key":KEYS[2][2],
+    assert client.post(BASE+"discord", json={"action":"save","key":KEYS[1][2],
                        "confirm":True,"replace":False}).status_code == 409
     assert not (directory / "discord" / "token").exists()

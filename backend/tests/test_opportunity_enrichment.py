@@ -3,18 +3,15 @@ import pytest
 
 from app.discovery.rules import Config, normalize
 from app.discovery.service import store_job
-from test_jooble import RESULT, KEY, LINK
+from test_discovery_quality import historical, LINK
 from test_discovery import BASE
 from test_profile import client, directory, save
 
 
 @pytest.fixture
 def embedded(client):
-    from app.discovery.jooble import parse_response
-
-    source = RESULT | {"title": "Embedded Systems Verification Intern", "snippet": "<p>Join our team.</p>"}
-    fields = normalize(parse_response({"totalCount":1, "jobs":[source]}, KEY, 1)["rows"][0],
-                       Config(keyword="", location="Morocco"), [])
+    fields = historical(Config(keyword="", location="Morocco"), title="Embedded Systems Verification Intern",
+                        plain="Join our team.", description="<p>Join our team.</p>")
     with Session(client.app.state.engine) as db, db.begin():
         job, _ = store_job(db, "jooble", fields)
         return job.id, fields

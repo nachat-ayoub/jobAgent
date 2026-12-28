@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, PrivateAttr, field_validator
 from app.profile.store import verified_entries
-from app.discovery.jobspy_catalog import CONTROLLED_SOURCES, licensed
+
 
 KEYWORDS = [
     "Stage PFE",
@@ -41,47 +41,20 @@ KEYWORDS = [
     "Stage intelligence artificielle",
     "Stage automatisation informatique",
 ]
-SMART_TENANTS = {
-    "inetum": "Inetum2", "alten": "ALTEN", "devoteam": "Devoteam", "sqli": "SQLI1",
-    "coface": "Coface", "scalian": "Scalian", "trigo": "trigo", "talan": "Talan",
-    "digitalvirgo": "DigitalVirgo", "wavestone": "Wavestone1", "forvismazars": "MAZARS",
+INDEXED = {
+    "linkedin": "linkedin.com",
+    "indeed": "indeed.com",
+    "wellfound": "wellfound.com",
+    "stagiaires": "stagiaires.ma",
 }
-LEVER_BOARDS = {"scaleway": ("Scaleway", None), "theodo": ("Theodo", "Casablanca")}
-FIXED_FEEDS = {"nuitee", "arbeitnow", "jobicy", "remotive", *LEVER_BOARDS}
-# Provider minimum intervals, reserved before dispatch and persisted across restarts.
-SOURCE_COOLDOWNS = {"jobicy": 3600, "remotive": 6 * 3600}
-
 SOURCES = {
-    "inetum": "Inetum · SmartRecruiters",
-    "alten": "ALTEN · SmartRecruiters",
-    "nuitee": "Nuitée · Greenhouse",
-    "scaleway": "Scaleway · Lever",
-    "devoteam": "Devoteam · SmartRecruiters",
-    "sqli": "SQLI · SmartRecruiters",
-    "coface": "Coface · SmartRecruiters",
-    "scalian": "Scalian · SmartRecruiters",
-    "trigo": "TRIGO · SmartRecruiters",
-    "talan": "Talan · SmartRecruiters",
-    "digitalvirgo": "Digital Virgo · SmartRecruiters",
-    "wavestone": "Wavestone · SmartRecruiters",
-    "theodo": "Theodo Maroc · Lever",
-    "screeningpass": "Screeningpass · France",
-    "arbeitnow": "Arbeitnow · Europe",
-    "jobicy": "Jobicy · Worldwide remote",
-    "remotive": "Remotive · Remote software jobs (24h delayed)",
-    "forvismazars": "Forvis Mazars · SmartRecruiters",
-    "jooble": "Jooble Morocco · official REST API",
-    "tavily": "Tavily · Web search",
-    **{source: entry["label"] for source, entry in CONTROLLED_SOURCES.items()},
+    "linkedin": "LinkedIn",
+    "indeed": "Indeed",
+    "wellfound": "Wellfound",
+    "stagiaires": "Stagiaires.ma",
+    "himalayas": "Himalayas",
 }
-
-
-def allowed():
-    return [
-        s
-        for s in SOURCES
-        if s not in CONTROLLED_SOURCES or licensed(s)
-    ]
+SOURCE_COOLDOWNS = {"himalayas": 7}
 
 
 def default_age():
@@ -110,9 +83,8 @@ class Config(BaseModel):
     limit: int = Field(20, ge=1, le=100)
     _page_offset: int = PrivateAttr(default=0)
     _workspace: str | None = PrivateAttr(default=None)
-    _status_ids: list[str] = PrivateAttr(default_factory=list)
     sources: list[str] = Field(
-        default_factory=lambda: ["devoteam"], min_length=1, max_length=len(SOURCES)
+        default_factory=lambda: ["himalayas"], min_length=1, max_length=len(SOURCES)
     )
 
     @field_validator("keywords", "locations")
@@ -130,14 +102,11 @@ class Config(BaseModel):
     def combinations(self):
         places = self.locations or [self.location]
         terms = self.keywords or [self.keyword]
-        # One national Jooble query covers the explicitly selected Moroccan cities.
-        national = next((place for place in places if fold(place) in COUNTRIES["Morocco"]), None)
         return [
             (source, keyword, place)
             for place in places
             for keyword in terms
             for source in self.sources
-            if source != "jooble" or (place == national if national else location_matches("Morocco", place))
         ]
 
     @field_validator("sources")
@@ -215,7 +184,7 @@ def preferences(db):
     config = Config(
         keywords=terms,
         locations=places[:8],
-        sources=["scalian", "trigo", "inetum", "alten", "devoteam", "nuitee", "sqli", "coface", "scaleway"],
+        sources=list(SOURCES),
         keyword=keyword,
         location=places[0],
         months=min(36, int(match[1])) if match else 0,
@@ -527,7 +496,6 @@ def normalize(row, config, skills, *, rejections=None):
     url = safe_url(row.get("job_url_direct")) or safe_url(row.get("job_url"))
     if not location and row.get("is_remote"):
         location = "Remote"
-    jooble = bool(row.get("jooble_url"))
     web = bool(row.get("web_search"))
     web_review = False
     if web and row.get("web_geo_conflict"):
@@ -581,9 +549,7 @@ def normalize(row, config, skills, *, rejections=None):
     priority = relevance_priority(title, desc, junior_fulltime=junior)
     if priority < 0:
         return reject("contract" if priority == -2 else "irrelevant_role")
-    if jooble and priority == 0 and config.days:
-        return reject("insufficient_relevance")
-    if config.days and (posted is None and not jooble and not web
+    if config.days and (posted is None and not web
                         or posted is not None and posted < datetime.now(UTC).date() - timedelta(days=config.days)):
         return reject("stale" if posted else "unknown_date")
     if web and not posted:
@@ -613,9 +579,6 @@ def normalize(row, config, skills, *, rejections=None):
     generic = set(tokens) <= {"pfe", "informatique", "software", "engineering"}
     if web and priority < 2:
         return reject("insufficient_relevance")
-    if jooble and priority == 0 and (not tokens or generic) and not config.days:
-        # Generic Jooble PFE results without software evidence are a review case, not a search match.
-        return reject("insufficient_relevance")
     if tokens and not (generic and priority > 0) and not any(word(t, corpus) for t in tokens):
         return reject("keyword")
     if config.skill and not word(config.skill, corpus):
@@ -628,22 +591,12 @@ def normalize(row, config, skills, *, rejections=None):
     canon = canon or canonical_url(url)
     identity = job_identity(title, company, location)
     provenance = {}
-    if jooble:
-        updated = datetime.fromisoformat(row["jooble_updated"]) if row.get("jooble_updated") else None
-        provenance = {
-            "jooble_url": row["jooble_url"], "jooble_origin": row.get("jooble_origin") or None,
-            "jooble_updated": updated.replace(tzinfo=None) if updated else None,
-            "jooble_updated_local": bool(updated and updated.tzinfo is None),
-            "description_is_snippet": True,
-        }
     if web:
         provenance["description_is_snippet"] = True
         provenance["description_source"] = "tavily"
         if not company or web_review or review["reasons"]:
             priority = 0
-    if row.get("licensed_jobspy") and not row.get("description_complete"):
-        provenance["description_is_snippet"] = True
-    if row.get("jobicy_verified"):
+    if row.get("feed_verified"):
         try:
             expiry = datetime.fromisoformat(row["provider_expires_at"]).astimezone(UTC).replace(tzinfo=None) if row.get("provider_expires_at") else None
         except (ValueError, TypeError):
@@ -656,7 +609,7 @@ def normalize(row, config, skills, *, rejections=None):
         eligibility_review=review if review["reasons"] else None,
         title=title,
         contract_kind="junior_fulltime" if junior else "apprenticeship" if apprentice else "pfe" if pfe else "internship" if internship or not web else None,
-        **({"provider_status": "active", "provider_expires_at": row.get("provider_expires_at")} if row.get("jobicy_verified") else {}),
+        **({"provider_status": "active", "provider_expires_at": row.get("provider_expires_at")} if row.get("feed_verified") else {}),
         company=company,
         original_company=original_company,
         company_source=company_source,

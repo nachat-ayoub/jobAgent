@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import make_engine
 from app.discovery.models import Job
-from app.discovery.rules import Config, normalize
+from app.discovery.rules import Config, normalize, SOURCE_COOLDOWNS
 from app.discovery.service import ResponseJobCache, store_job
 from test_discovery import BASE, ROW, finish
 from test_profile import client, directory
@@ -17,7 +17,7 @@ from test_profile import client, directory
 
 def test_listing_lookup_index_upgrade_and_downgrade(directory):
     engine = make_engine(directory)
-    cfg = Config(keyword="backend", location="Morocco", sources=["arbeitnow"])
+    cfg = Config(keyword="backend", location="Morocco", sources=["linkedin"])
     with Session(engine) as db, db.begin():
         fields = normalize(ROW, cfg, [])
         job, created = store_job(db, "arbeitnow", fields)
@@ -57,6 +57,8 @@ def test_listing_lookup_index_upgrade_and_downgrade(directory):
 
 
 def test_shared_response_keeps_query_reports_and_avoids_redundant_job_updates(client):
+    from test_discovery import enable_index
+    enable_index(client)
     rows = [ROW | {"id": f"synthetic-{i}", "job_url": f"https://example.org/jobs/{i}"} for i in range(5)]
     requests = []
     async def mocked(source, config):
@@ -76,12 +78,12 @@ def test_shared_response_keeps_query_reports_and_avoids_redundant_job_updates(cl
     event.listen(engine, "before_cursor_execute", count_sql)
     try:
         keywords = [f"backend developer intern {n}" for n in range(10)]
-        assert client.post(BASE + "/searches", json={"sources": ["arbeitnow"], "keywords": keywords,
+        assert client.post(BASE + "/searches", json={"sources": ["linkedin"], "keywords": keywords,
                            "location": "Morocco", "days": 30, "limit": 20}).status_code == 202
         run = finish(client)
     finally:
         event.remove(engine, "before_cursor_execute", count_sql)
-    assert requests == ["arbeitnow"] and run["status"] == "completed"
+    assert requests == ["linkedin"] and run["status"] == "completed"
     assert len(run["reports"]) == 10
     assert sum(r["added"] for r in run["reports"]) == 5
     assert sum(r["existing"] for r in run["reports"]) == 45
@@ -92,7 +94,7 @@ def test_shared_response_keeps_query_reports_and_avoids_redundant_job_updates(cl
 
 def test_response_cache_invalidates_changed_and_alias_observations(directory):
     engine = make_engine(directory)
-    cfg = Config(keyword="backend", location="Morocco", sources=["arbeitnow"])
+    cfg = Config(keyword="backend", location="Morocco", sources=["linkedin"])
     fields = normalize(ROW, cfg, [])
     with Session(engine) as db, db.begin():
         cache = ResponseJobCache()
@@ -135,6 +137,7 @@ def test_dashboard_aggregates_job_counts_in_one_statement(client):
 
 
 def test_tavily_access_is_checked_once_per_source_not_per_pending_query(client, monkeypatch):
+    monkeypatch.setitem(SOURCE_COOLDOWNS, "himalayas", 0)
     discovery = client.app.state.discovery
     checks = []
     access = discovery.tavily_access
@@ -143,22 +146,22 @@ def test_tavily_access_is_checked_once_per_source_not_per_pending_query(client, 
         return access(now)
     monkeypatch.setattr(discovery, "tavily_access", counted)
     async def mocked(source, config):
-        assert source == "arbeitnow"  # unconfigured credential never dispatches
+        assert source == "himalayas"  # unconfigured credential never dispatches
         return {"rows": []}
     discovery.fetch = mocked
-    config = {"sources": ["arbeitnow", "tavily"], "keywords": [f"backend {i}" for i in range(10)],
+    config = {"sources": ["himalayas", "linkedin"], "keywords": [f"backend {i}" for i in range(10)],
               "locations": ["Morocco", "France"], "days": 30, "limit": 20}
     assert client.post(BASE + "/searches", json=config).status_code == 202
     run = finish(client)
     assert run["status"] == "partial"
-    assert sum(row["source"] == "tavily" for row in run["reports"]) == 20
+    assert sum(row["source"] == "linkedin" for row in run["reports"]) == 20
     assert len(checks) <= 3  # start validation plus one pending-source snapshot
 
 
 
 def test_response_cache_rechecks_other_rows_after_employer_identity_changes(directory):
     engine = make_engine(directory)
-    cfg = Config(keyword="backend", location="Morocco", sources=["theodo"])
+    cfg = Config(keyword="backend", location="Morocco", sources=["himalayas"])
     fields = normalize(ROW, cfg, [])
     old_fields = fields | {
         "external_id": "older", "url": "https://example.org/older",

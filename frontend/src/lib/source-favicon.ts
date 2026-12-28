@@ -1,6 +1,7 @@
 /** Fixed public source domains only. Never forward a job URL, search, company
  * name, account, key or private profile field to the favicon service. */
 export const sourceDomains = {
+  himalayas:"himalayas.app", stagiaires:"stagiaires.ma",
   inetum:"inetum.com", alten:"alten.com", nuitee:"nuitee.com",
   scaleway:"scaleway.com", devoteam:"devoteam.com", sqli:"sqli.com",
   coface:"coface.com", scalian:"scalian.com", trigo:"trigo-group.com",

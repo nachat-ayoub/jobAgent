@@ -255,12 +255,12 @@ it("keeps source selection, modes, and Jooble details independently accessible",
       return Response.json({})
     }
     if (url.endsWith("/config")) return Response.json({
-      defaults: {keyword: "stage", location: "Morocco", kind: "internship", days: 7, months: 0, skill: "", limit: 5, sources: ["jooble"]},
+      defaults: {keyword: "stage", location: "Morocco", kind: "internship", days: 7, months: 0, skill: "", limit: 5, sources: ["linkedin"]},
       previous: null, locations: [], keywords: [], skills: [],
-      sources: {jooble: "Jooble Morocco", employer: "A long employer source with a descriptive feed name"},
+      sources: {linkedin: "LinkedIn", employer: "A long employer source with a descriptive feed name"},
     })
     if (url.endsWith("/sources")) return Response.json({
-      jooble: {mode: sourceMode, configured: true, budget: 25, used: 2, checked: 1},
+      linkedin: {mode: sourceMode, configured: true, budget: 25, used: 2, checked: 1},
       employer: {mode: "active", configured: true, error: "A provider request failed with a lengthy diagnostic message"},
     })
     if (url.includes("/jobs?")) return Response.json({items: [], total: 0})
@@ -268,15 +268,12 @@ it("keeps source selection, modes, and Jooble details independently accessible",
   })
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(await screen.findByRole("button", {name: "Configure search"}))
-  expect(await screen.findByText("2/25 requests used · Resets at midnight UTC")).toBeDefined()
-  expect(screen.getByRole("switch", {name:"Jooble Morocco enabled"}).getAttribute("aria-checked")).toBe("true")
+  expect(await screen.findByText("2/25 credits today · Resets at midnight UTC")).toBeDefined()
+  expect(screen.getByRole("switch", {name:"LinkedIn enabled"}).getAttribute("aria-checked")).toBe("true")
   expect(screen.getByText(/lengthy diagnostic message/)).toBeDefined()
-  fireEvent.click(screen.getByRole("button", {name: "Test Jooble connection"}))
-  expect(await screen.findByText("Jooble responded. No listings saved by this test.")).toBeDefined()
-  fireEvent.click(screen.getByRole("switch", {name: "Jooble Morocco enabled"}))
-  await waitFor(() => expect(posts.some(([url, body]) => url.endsWith("/jooble/mode") && (body as {mode: string}).mode === "disabled")).toBe(true))
-  await waitFor(() => expect((screen.getByRole("button", {name: "Test Jooble connection"}) as HTMLButtonElement).disabled).toBe(true))
-  expect(screen.getByRole("switch", {name:"Jooble Morocco enabled"}).getAttribute("aria-checked")).toBe("false")
+  fireEvent.click(screen.getByRole("switch", {name: "LinkedIn enabled"}))
+  await waitFor(() => expect(posts.some(([url, body]) => url.endsWith("/linkedin/mode") && (body as {mode: string}).mode === "disabled")).toBe(true))
+  await waitFor(() => expect(screen.getByRole("switch", {name:"LinkedIn enabled"}).getAttribute("aria-checked")).toBe("false"))
 })
 
 it("copies full discovery reports without expanding sources and supports retry after clipboard failure", async () => {
@@ -353,25 +350,25 @@ it("shows source permission separately from independent owner controls", async (
     }
     if (url.endsWith("/config")) return Response.json({
       defaults: { keyword: "backend", location: "Morocco", kind: "internship", days: 30, months: 0,
-        skill: "", limit: 10, sources: ["jobicy"] },
+        skill: "", limit: 10, sources: ["himalayas"] },
       previous: null, keywords: [], locations: [], skills: [],
-      sources: { jobicy: "Jobicy", linkedin: "LinkedIn", indeed: "Indeed" },
+      sources: { himalayas: "Himalayas", linkedin: "LinkedIn", indeed: "Indeed" },
     })
     if (url.endsWith("/sources")) return Response.json({
-      linkedin: { ...status, access: "license_required", setup: "Authorization required before search." },
-      indeed: { ...status, access: "manual_only", detail: "Manual links only." },
-      jobicy: { available: 0, checked: null, error: null, mode: "active" },
+      linkedin: { ...status, setup: "Add your Tavily key."  },
+      indeed: { ...status, setup: "Add your Tavily key." },
+      himalayas: { available: 0, checked: null, error: null, mode: "active" },
     })
     if (url.includes("/jobs?")) return Response.json({ items: [], total: 0 })
     return Response.json([])
   })
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
-  expect(await screen.findByText("Manual / native alerts only")).toBeTruthy()
-  expect(screen.getByText("Authorization required")).toBeTruthy()
+  expect(await screen.findAllByText("Setup required")).toHaveLength(2)
+  expect(screen.getByText(/Set up API key/)).toBeTruthy()
   expect(screen.getByRole("switch", {name:"LinkedIn enabled"})).toHaveProperty("disabled", true)
   expect(screen.getByRole("switch", {name:"Indeed enabled"})).toHaveProperty("disabled", true)
-  expect(screen.getByRole("switch", {name:"Jobicy enabled"}).getAttribute("aria-checked")).toBe("true")
+  expect(screen.getByRole("switch", {name:"Himalayas enabled"}).getAttribute("aria-checked")).toBe("true")
   fireEvent.click(screen.getByRole("switch", {name:"LinkedIn enabled"}))
   expect(posts).toEqual([])
 })
@@ -511,7 +508,7 @@ it("separates opt-in provisional discovery leads from active matches", async () 
   expect(screen.getByTitle("Worldwide eligibility unverified · Internship duration unverified")).toBeTruthy()
 })
 
-it("shows Tavily free credit limits and tests only on explicit click", async () => {
+it("shows shared credit limits without spending credits", async () => {
   const posts: string[] = []
   const defaults = { keyword: "backend", location: "Morocco", kind: "internship",
     days: 30, months: 0, skill: "", limit: 10, sources: ["jobicy"] }
@@ -522,11 +519,11 @@ it("shows Tavily free credit limits and tests only on explicit click", async () 
     }
     if (url.endsWith("/config")) return Response.json({
       defaults, previous: null, locations: [], keywords: [], skills: [],
-      sources: { jobicy: "Jobicy", tavily: "Tavily · Web search" },
+      sources: { jobicy: "Jobicy", linkedin: "LinkedIn" },
     })
     if (url.endsWith("/sources")) return Response.json({
       jobicy: { available: 0, checked: null, error: null, mode: "active" },
-      tavily: { available: 0, checked: null, error: null, mode: "active", allowed: true,
+      linkedin: { available: 0, checked: null, error: null, mode: "active", allowed: true,
         configured: true, used: 3, budget: 30, monthly_used: 15, monthly_budget: 1000, run_budget: 10 },
     })
     if (url.includes("/jobs?")) return Response.json({ items: [], total: 0 })
@@ -537,9 +534,7 @@ it("shows Tavily free credit limits and tests only on explicit click", async () 
   expect(await screen.findByText("3/30 credits today · Resets at midnight UTC")).toBeTruthy()
   expect(screen.getByText("15/1000 credits this UTC month · 10 per search")).toBeTruthy()
   expect(posts).toEqual([])
-  fireEvent.click(screen.getByRole("button", {name:"Test Tavily connection (1 credit)"}))
-  expect(await screen.findByText("Tavily responded. No listings saved by this test.")).toBeTruthy()
-  expect(posts).toEqual(["/api/profile/discovery/sources/tavily/test"])
+  expect(screen.getByText(/Manage API key/)).toBeTruthy()
 })
 
 it("analyzes all eligible saved listings in server batches, including other pages", async () => {

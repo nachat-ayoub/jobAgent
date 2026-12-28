@@ -10,7 +10,7 @@ def test_manual_discovery_automatically_analyzes_new_complete_jobs(client):
     async def mocked(source, config):
         return {"rows": [ROW | {"plain": "Responsibilities: Build APIs. Required: Python."}]}
     client.app.state.discovery.fetch = mocked
-    cfg = {"sources": ["arbeitnow"], "keyword": "backend", "location": "Morocco", "days": 30}
+    cfg = {"sources": ["himalayas"], "keyword": "backend", "location": "Morocco", "days": 30}
     client.post(BASE + "/searches", json=cfg).raise_for_status()
     assert finish(client)["status"] == "completed"
     job = client.get(BASE + "/jobs").json()["items"][0]

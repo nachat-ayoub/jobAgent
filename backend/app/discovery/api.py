@@ -12,8 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.agent.models import Control, Policy
-from app.discovery import jooble, tavily
-from app.discovery.jobspy_catalog import CONTROLLED_SOURCES, access
+from app.discovery import jooble
+from app.discovery.rules import INDEXED
 from app.discovery.duplicates import suggestions
 from app.discovery.enrichment import Enrichment, apply_owner_enrichment
 from app.discovery.models import DuplicateReview, Job, SavedSearch, Search, SourceLimit, SourceControl
@@ -22,7 +22,6 @@ from app.discovery.rules import (
     Config,
     KEYWORDS,
     SOURCES,
-    allowed,
     canonical_url,
     fold,
     default_age,
@@ -117,14 +116,20 @@ def source_status(request: Request):
             }
             if (row := states.get(source))
             else {"available": 0, "checked": None, "error": None}
-            for source in SOURCES if source != jooble.SOURCE
+            for source in SOURCES
         }
         modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
-    result[jooble.SOURCE] = request.app.state.discovery.jooble_status()
-    result[tavily.SOURCE] = request.app.state.discovery.tavily_status()
-    return {source: {**state, **(access(source) if source in CONTROLLED_SOURCES else {"allowed": state.get("allowed", True)}),
-                     "mode": modes.get(source, "disabled" if source in CONTROLLED_SOURCES and not access(source)["configured"] else "active")}
-            for source, state in result.items()}
+    shared = request.app.state.discovery.tavily_status()
+    for source, state in result.items():
+        if source in INDEXED:
+            state.update(shared, website="https://" + INDEXED[source], geography=(
+                "Morocco" if source == "stagiaires" else "Indexed public listings"
+            ))
+        else:
+            state.update(configured=True, allowed=True, geography="Remote jobs worldwide",
+                         detail="Public API · no key required", website="https://himalayas.app")
+        state["mode"] = modes.get(source, "active")
+    return result
 
 
 class SourceMode(BaseModel):
@@ -146,16 +151,6 @@ def logs(request: Request, source: str | None = None, limit: int = Query(100, ge
     if source is not None and source not in SOURCES:
         raise HTTPException(404, "Source not available")
     return request.app.state.discovery.logs.recent(limit=limit, source=source)
-
-
-@router.post("/sources/tavily/test")
-async def test_tavily(request: Request):
-    return await request.app.state.discovery.test_tavily()
-
-
-@router.post("/sources/jooble/test")
-async def test_jooble(request: Request):
-    return await request.app.state.discovery.test_jooble()
 
 
 class Preset(BaseModel):
@@ -307,17 +302,13 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
 
 @router.post("/searches", status_code=202)
 async def start(config: Config, request: Request):
-    eligible = set(config.sources).intersection(allowed())
-    if tavily.SOURCE in eligible and not request.app.state.discovery.tavily_status()["configured"]:
-        eligible.remove(tavily.SOURCE)
-    if not eligible:
-        raise HTTPException(422, "No selected source is authorized for automated discovery. Use native alerts or manual import.")
+    states = source_status(request)
+    if not any(states[k]["mode"] == "active" and states[k]["allowed"] for k in config.sources):
+        raise HTTPException(422, "Enable a source and configure its API key if required.")
     return enqueue(config, request)
 
 
 def enqueue(config: Config, request: Request, *, resume=False, search_id=None, agent_batch=None, park=False):
-    if not config.combinations():
-        raise HTTPException(422, "Select a Moroccan location for Jooble or include another source.")
     try:
         with Session(request.app.state.engine) as db, db.begin():
             _, skills, _ = preferences(db)
@@ -367,6 +358,8 @@ async def resume(key: int, request: Request):
         row = db.get(Search, key)
         if not row:
             raise HTTPException(404, "Search not found.")
+        if not set(row.config.get("sources", [])) <= SOURCES.keys():
+            raise HTTPException(409, "This search uses retired sources. Select current sources and start a new search.")
         config = Config.model_validate(row.config)
     return enqueue(config, request, search_id=key)
 

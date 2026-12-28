@@ -27,7 +27,7 @@ export function Settings(props: ComponentProps<typeof AppearanceSettings>) {
     <section className="settings-content">
       <section tabIndex={-1} id="settings-appearance"><AppearanceSettings {...props}/></section>
       <section tabIndex={-1} id="settings-startup"><StartupSettings/></section>
-      <section tabIndex={-1} id="settings-discovery"><Card className="panel profile"><h2>Discovery APIs</h2><p>Optional search integrations. Add your own credentials securely, then select and test the sources in <Link className="underline" to="/discovery">Internship discovery</Link>.</p><IntegrationKey service="tavily"/><IntegrationKey service="jooble"/></Card></section>
+      <section tabIndex={-1} id="settings-discovery"><Card className="panel profile"><h2>Discovery APIs</h2><p>Optional search integrations. Add your own credentials securely, then select the sources in <Link className="underline" to="/discovery">Internship discovery</Link>.</p><IntegrationKey service="tavily"/></Card></section>
       <section tabIndex={-1} id="settings-communications"><GmailSettings/></section>
       <section tabIndex={-1} id="settings-calendar"><CalendarSettingsCard/></section>
       <section tabIndex={-1} id="settings-discord"><DiscordSettingsCard/></section>

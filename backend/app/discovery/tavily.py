@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 
 import httpx
 
+from app.discovery.rules import INDEXED
 from app.workspace import data_path, read_private, workspace_lock
 
 SOURCE = "tavily"
@@ -142,14 +143,6 @@ def text_field(value, key, limit):
                    if ch.isprintable() or ch == "\n")[:limit].strip()
 
 
-# Recognize direct provider listing pages, not result lists/search redirects.
-# Generic career paths require a numeric/UUID identifier and a role-specific
-# slug, rather than accepting any "/jobs" link.
-ROLE_SLUG = re.compile(r"(?:software|developer|developpeur|backend|frontend|full[-_]?stack|engineer|ingenieur|devops|informatique|programmer|stage|intern|pfe)", re.I)
-NON_LISTING = re.compile(r"/(?:blogs?|news|articles?|guides?|search|category|categories|roles?|about|salary|salaries|companies|company|login|signin)(?:/|$)", re.I)
-UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-
-
 def direct_listing(value):
     if not isinstance(value, str) or len(value) > 2048 or any(ord(c) < 33 or c.isspace() or c == "\\" for c in value):
         return None
@@ -165,57 +158,24 @@ def direct_listing(value):
                 or any(part in {".", ".."} for part in decoded.split("/"))
                 or re.search(r"%(?:2f|5c|25)", path, re.I)):
             return None
-        if any(provider in host and not (host == provider or host.endswith("." + provider))
-               for provider in ("wellfound.com", "linkedin.com", "indeed.com", "greenhouse.io", "lever.co", "smartrecruiters.com")):
-
-            return None
         ident, canonical = None, None
         query = parse_qs(p.query)
         if host in {"wellfound.com", "www.wellfound.com"}:
-            match = re.fullmatch(r"/jobs/([0-9]{1,18})-[a-zA-Z0-9-]{1,250}", path)
+            match = re.fullmatch(r"/jobs/([0-9]{1,18})(?:-[a-zA-Z0-9-]{1,250})?", path)
             if match:
                 ident, canonical, host = "wellfound:" + match[1], "https://wellfound.com/jobs/" + match[1], "wellfound.com"
         elif host == "linkedin.com" or host.endswith(".linkedin.com"):
             match = re.fullmatch(r"/jobs/view/(?:[^/]+-)?([0-9]{1,18})", path)
             if match:
                 ident, canonical = "linkedin:" + match[1], "https://www.linkedin.com/jobs/view/" + match[1]
-        elif host in {"indeed.com", "www.indeed.com", "ma.indeed.com", "fr.indeed.com", "www.indeed.fr"}:
+        elif host == "indeed.com" or re.fullmatch(r"(?:www|[a-z]{2})\.indeed\.com", host):
             jk = query.get("jk", [""])[0]
             if path == "/viewjob" and re.fullmatch(r"[a-fA-F0-9]{8,32}", jk):
                 ident, canonical = "indeed:" + jk.lower(), "https://www.indeed.com/viewjob?jk=" + jk.lower()
-        elif host in {"boards.greenhouse.io", "job-boards.greenhouse.io", "job-boards.eu.greenhouse.io"}:
-            if match := re.fullmatch(r"/(?:[^/]+/)?jobs/([0-9]{1,18})", path):
-                ident = "greenhouse:" + host + ":" + path
-        elif host in {"jobs.lever.co", "jobs.eu.lever.co"}:
-            if re.fullmatch(r"/[^/]+/" + UUID, path, re.I):
-                ident = "lever:" + path
-        elif host == "jobs.smartrecruiters.com":
-            if re.fullmatch(r"/[^/]+/[0-9]{5,20}(?:-[a-zA-Z0-9-]+)?", path):
-                ident = "smartrecruiters:" + path
-        elif host.endswith(".myworkdayjobs.com"):
-            if re.search(r"/job/[^?#]+(?:_R[-0-9A-Za-z]+|_[A-Z]{2,}[0-9]+)$", path):
-                ident = host + ":" + path
-        elif host in {"jobsquare.ma", "www.jobsquare.ma", "onejob.ma", "www.onejob.ma"}:
-            if re.fullmatch(r"/job/[0-9]{1,18}/[^/]{1,600}", path) and ROLE_SLUG.search(decoded):
-                ident = host.removeprefix("www.") + ":" + path.split("/")[2]
-        elif host in {"rekrute.com", "www.rekrute.com"}:
-            if re.fullmatch(r"/offre-emploi-[^/]+-[0-9]{4,18}\.html", path) and ROLE_SLUG.search(decoded):
-                ident = "rekrute:" + re.search(r"-([0-9]+)\.html$", path)[1]
         elif host in {"stagiaires.ma", "www.stagiaires.ma"}:
             if match := re.fullmatch(r"/stage-emploi-maroc/([0-9]{1,18})(?:-[^/]+)?", path):
                 ident = "stagiaires:" + match[1]
                 canonical = "https://www.stagiaires.ma/stage-emploi-maroc/" + match[1]
-        elif host in {"pfedaba.ma", "www.pfedaba.ma"}:
-            if match := re.fullmatch(r"/stages/[^/]+-([a-f0-9]{8})", path):
-                ident = "pfedaba:" + match[1]
-        elif host in {"welcometothejungle.com", "www.welcometothejungle.com"}:
-            if re.fullmatch(r"/(?:fr|en)/companies/[^/]+/jobs/[^/]+", path) and ROLE_SLUG.search(decoded.rsplit("/", 1)[-1]):
-                ident = "wttj:" + path
-        elif not NON_LISTING.search(path) and re.search(r"/(?:jobs?|careers?|job-details|jobdetail|vacanc(?:y|ies)|offres?-emploi|annonces?)/", path, re.I):
-            terminal = path.rsplit("/", 1)[-1]
-            if (ROLE_SLUG.search(unquote(terminal)) and re.search(r"(?:^|[-_])[0-9]{4,}(?:$|[-_])", terminal)
-                    or re.fullmatch(UUID, terminal, re.I)):
-                ident = host + ":" + path
         if not ident:
             return None
         url = canonical if ident.startswith(("linkedin:", "indeed:")) else urlunsplit(("https", host, path, "", ""))
@@ -280,7 +240,7 @@ def location_evidence(title, content):
     return "", False
 
 
-def parse_response(body, key):
+def parse_response(body, key, source=None):
     if not isinstance(body, dict) or not isinstance(body.get("results"), list) or len(body["results"]) > 20:
         raise ValueError("Malformed Tavily response")
     usage = body.get("usage")
@@ -299,12 +259,20 @@ def parse_response(body, key):
             rejected += 1
             continue
         url, canonical, external_id = link
+        host = urlsplit(raw_url).hostname
+        if source is not None and not (host == INDEXED[source] or host.endswith("." + INDEXED[source])):
+            rejected += 1
+            continue
         if external_id in seen:
             rejected += 1
             continue
         seen.add(external_id)
-        title = re.sub(r"\s*(?:\||-)[\s]*(?:Wellfound|LinkedIn|Indeed(?:\.com)?|Glassdoor|Greenhouse|Lever|SmartRecruiters|Bayt|Jobsquare\.ma|ReKrute|Welcome to the Jungle|Stagiaires\.ma|PFE Daba|Onejob\.ma)\s*$", "", title, flags=re.I)
+        title = re.sub(r"\s*(?:\||-)[\s]*(?:Wellfound|LinkedIn|Indeed(?:\.com)?|Stagiaires\.ma)\s*$", "", title, flags=re.I)
         location, conflict = location_evidence(title, content)
+        # LinkedIn often uses "Company hiring Role in City, Country".
+        if match := re.fullmatch(r"(.+?) hiring (.+) in ([^|]{1,120})", title, re.I):
+            title = match[2] + " at " + match[1]
+            location = location or match[3].strip()
         company = field(content, "company|employer|entreprise|employeur")
         role = re.split(r"\s+[•·|]\s+", title)[0]
         if match := re.fullmatch(r"(.{1,200}?)\s+(?:at|chez)\s+(.{1,150})", role, re.I):
@@ -335,7 +303,9 @@ def request_page(workspace, config, *, client=None):
     key, issue = credential(workspace)
     if issue:
         return {"error": issue}
-    args = {"query": search_query(config), "search_depth": "basic", "auto_parameters": False,
+    source, = config["sources"]
+    domain = INDEXED[source]
+    args = {"query": search_query(config), "include_domains": [domain], "search_depth": "basic", "auto_parameters": False,
             "topic": "general", "max_results": 10, "include_answer": False,
             "include_raw_content": False, "include_images": False, "include_usage": True}
     days = config.get("days", 0)
@@ -356,7 +326,7 @@ def request_page(workspace, config, *, client=None):
                 body.extend(chunk)
                 if len(body) > MAX_BODY:
                     raise ValueError("Large response")
-            return parse_response(json.loads(body), key)
+            return parse_response(json.loads(body), key, source)
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
         return {"error": "Tavily search failed or returned an unexpected response; attempted credit counted."}
     finally:
@@ -392,7 +362,10 @@ def main():
         install()
         return
     try:
-        config = json.load(sys.stdin)["config"]
+        request = json.load(sys.stdin)
+        config = request["config"]
+        if config["sources"] != [request["source"]]:
+            raise ValueError("Mismatched board")
         response = request_page(data_path(), config)
     except Exception:
         response = {"error": "Tavily worker failed. Attempted credit counted."}

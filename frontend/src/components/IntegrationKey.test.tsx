@@ -6,7 +6,7 @@ import { IntegrationKey } from "./IntegrationKey"
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks()})
 
-for (const service of ["tavily","jooble","discord"] as const) {
+for (const service of ["tavily","discord"] as const) {
   it("saves and removes "+service+" secret without ever reading it back", async()=>{
     const posts: unknown[] = []
     let configured = false

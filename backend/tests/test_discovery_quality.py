@@ -6,7 +6,15 @@ from sqlalchemy.orm import Session
 from app.discovery.models import Job
 from app.discovery.rules import Config, relevance_label, relevance_priority
 from test_discovery import BASE, ROW, finish
-from test_jooble import RESULT, KEY, LINK
+from test_discovery import enable_index
+LINK = "https://ma.jooble.org/jdp/8319274"
+
+
+def historical(cfg, **changes):
+    from app.discovery.rules import normalize
+    row = ROW | {"job_url": LINK, "plain": "Develop a web API.", "description": "<p>Develop a web API.</p>"} | changes
+    return normalize(row, cfg, []) | {"published": None, "jooble_url": LINK, "description_is_snippet": True,
+        "jooble_updated": datetime(2026, 12, 12, 6, 15, 35), "jooble_updated_local": True}
 from test_profile import client, directory
 
 
@@ -29,15 +37,12 @@ def test_role_classification(title, description, expected):
 
 
 def test_discovery_quality_filters_and_jooble_timestamp(client):
-    from app.discovery.jooble import parse_response
     from app.discovery.rules import normalize
     from app.discovery.service import store_job
 
-    candidate = RESULT | {"updated": "2026-12-12T06:15:35", "title": "Embedded Systems Intern"}
-    row, = parse_response({"jobs":[candidate], "totalCount":1}, KEY, 1)["rows"]
     cfg = Config(location="Morocco", keyword="Stage PFE informatique")
     with Session(client.app.state.engine) as db, db.begin():
-        job, _ = store_job(db, "jooble", normalize(row, cfg, []))
+        job, _ = store_job(db, "jooble", historical(cfg, title="Embedded Systems Intern"))
         key = job.id
     client.post(BASE + "/jobs/manual", json={"title":"Legal Intern", "url":"https://example.org/legal"}).raise_for_status()
     query = BASE + "/jobs?relevance=useful&source=jooble&date_status=unknown&completeness=incomplete&analysis_state=pending"
@@ -51,28 +56,23 @@ def test_discovery_quality_filters_and_jooble_timestamp(client):
 
 
 def test_possible_duplicates_keep_independent_records_and_can_be_reviewed(client):
-    from app.discovery.jooble import parse_response
 
     direct = ROW | {"title": "Stage PFE Backend APIs", "job_url":"https://jobs.smartrecruiters.com/Scalian/744000123456789"}
-    source = RESULT | {"title": "Stage PFE Backend APIs", "company": "Synthetic Employer Maroc"}
-    excerpt = parse_response({"jobs":[source], "totalCount":1}, KEY, 1)["rows"]
+    enable_index(client)
+    excerpt = [direct | {"job_url": "https://wellfound.com/jobs/123456-stage", "company": "Synthetic Employer Maroc",
+                         "web_search": True}]
 
     async def fetch(provider, _):
-        return {"rows": [direct] if provider == "scalian" else excerpt}
+        return {"rows": [direct] if provider == "himalayas" else excerpt}
 
     client.app.state.discovery.fetch = fetch
-    from app.discovery.jooble import KEY_FILE
-    from pathlib import Path
-    key_file = Path(client.app.state.engine.url.database).parent / KEY_FILE
-    key_file.write_text(KEY)
-    key_file.chmod(0o600)
-    client.post(BASE + "/searches", json={"sources":["scalian","jooble"],"location":"Morocco","days":0}).raise_for_status()
+    client.post(BASE + "/searches", json={"sources":["himalayas","wellfound"],"location":"Morocco","days":0}).raise_for_status()
     assert finish(client)["status"] == "completed"
     jobs = client.get(BASE + "/jobs").json()["items"]
     assert len(jobs) == 2
-    direct_id = next(job["id"] for job in jobs if job["source"] == "scalian")
-    jooble_id = next(job["id"] for job in jobs if job["source"] == "jooble")
-    detail = BASE + f"/jobs/{jooble_id}"
+    direct_id = next(job["id"] for job in jobs if job["source"] == "himalayas")
+    wellfound_id = next(job["id"] for job in jobs if job["source"] == "wellfound")
+    detail = BASE + f"/jobs/{wellfound_id}"
     a, = client.get(detail).json()["duplicate_candidates"]
     assert a["id"] == direct_id and a["status"] == "possible"
     assert client.post(detail + "/duplicate-review", json={"job_id":999, "same_opportunity":True}).status_code == 409
@@ -83,23 +83,21 @@ def test_possible_duplicates_keep_independent_records_and_can_be_reviewed(client
     assert client.get(BASE + "/jobs?hide_duplicates=true").json()["total"] == 2
     client.post(detail + "/state", json={"state":"discovered"}).raise_for_status()
     assert client.get(BASE + "/jobs?hide_duplicates=true").json()["total"] == 1
-    assert client.get(BASE + "/jobs?hide_duplicates=true&source=jooble").json()["total"] == 1
+    assert client.get(BASE + "/jobs?hide_duplicates=true&source=wellfound").json()["total"] == 1
 
     # A pasted canonical employer link opens the existing direct source record.
-    response = client.post(BASE + "/jobs/manual", json={"url":direct["job_url"] + "-backend?utm_campaign=sample"})
+    response = client.post(BASE + "/jobs/manual", json={"url":direct["job_url"] + "?utm_campaign=sample"})
     assert response.raise_for_status().json() == {"id":direct_id, "created":False}
 
 
 def test_authorized_direct_listing_enriches_existing_confirmed_aggregator(client):
-    from app.discovery.jooble import parse_response
     from app.discovery.rules import normalize
     from app.discovery.service import store_job
 
     cfg = Config(location="Morocco")
     employer_url = "https://jobs.smartrecruiters.com/Scalian/744000123456789-role"
-    snippet, = parse_response({"jobs":[RESULT], "totalCount":1}, KEY, 1)["rows"]
     with Session(client.app.state.engine) as db, db.begin():
-        item, _ = store_job(db, "jooble", normalize(snippet, cfg, []))
+        item, _ = store_job(db, "jooble", historical(cfg))
         job_id = item.id
     client.post(BASE + f"/jobs/{job_id}/enrich", json={"employer_url":employer_url}).raise_for_status()
     with Session(client.app.state.engine) as db, db.begin():

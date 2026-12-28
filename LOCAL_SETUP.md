@@ -129,7 +129,7 @@ Closing the web tab does not stop the local service. Sleep, logout or power-off 
 
 Open **Internship discovery → Configure search**. Start with a small number of keywords, for example, `Backend Developer Intern`, `Software Engineer Intern`, `Stage PFE informatique`. Set desired locations (e.g. Morocco and Worldwide remote). Create a separate saved configuration for **Junior full-time** with appropriate role keywords. Choose a date window such as seven days and optionally a four-month minimum internship duration. Decide whether to include unknown durations; an incomplete listing needs manual review.
 
-Select reliable sources. The free Jobicy source covers worldwide remote engineering roles. Remotive adds a delayed, attributed remote software feed with explicit candidate locations and a six-hour cooldown. Use **Worldwide remote** rather than generic Remote when worldwide eligibility is essential. Employer feeds cover their specified employers only. Jooble requires an authorized regional key; unapproved LinkedIn, Indeed and Wellfound scraping is not enabled. Import a listing manually or use native alerts where required.
+Choose Himalayas for remote jobs without credentials. Add a Tavily key below to enable LinkedIn, Indeed, Wellfound and Stagiaires.ma independently. Replace saved searches using retired sources before scheduling them.
 
 Click **Search now**, review per-source results and inspect **Discovery logs**. Each source can be active, paused or disabled. The detailed logs rotate at a combined 50 MB by default. Confirm the real employer link, availability and eligibility; generic remote does not necessarily mean worldwide remote. Manual searches automatically analyze complete, eligible listings locally; use **Analyze all pending** to assess existing or outdated eligible listings across all pages, and a minimum current match filter if desired. Incomplete or provisional listings need evidence review. A match score is an estimate, never a verified employer or ATS score.
 
@@ -151,13 +151,7 @@ None are required for first use. Set these up only after local discovery and doc
 
 ### Tavily web search (optional)
 
-Create a free account and API key at [Tavily](https://app.tavily.com/), with no paid overage enabled. Unlock My profile, open **Settings → Discovery APIs → Tavily API key**, paste the key and confirm the free-tier conditions, then click **Save Tavily API key**. Open **Discovery → Configure search**, enable **Tavily · Web search**, and optionally test the connection (one credit; no saved jobs). JobAgent uses basic search only, with at most 10 local credits per search, 30 per day by default and a maximum of 1,000 per UTC month. Adjust down via ignored .env if using your key elsewhere. The private credential and atomic credit ledger are not included in DB snapshots. See the [Tavily guide](USER_GUIDE.md#tavily-web-search-optional) for coverage and review of incomplete listings.
-
-### Jooble Morocco
-
-Obtain your own API key under the [official API portal](https://ma.jooble.org/api/about), and check that your grant covers the planned local scheduled use. Unlock My profile, open **Settings → Discovery APIs → Jooble Morocco API key**, paste the key, confirm your grant, and save. In Discovery, select **Test Jooble connection**, then enable it in a saved preset. The default local request budget is 60/day. Never copy the key into chat, source code or command arguments.
-
-To replace or remove a credential, use the same Settings panel. Finish active searches and connection tests first. The old terminal installers remain optional offline fallbacks. No restart is needed for dashboard changes.
+Create a free account and API key at [Tavily](https://app.tavily.com/), with no paid overage enabled. Unlock My profile, open **Settings → Discovery APIs → Tavily API key**, paste the key and confirm the free-tier conditions, then click **Save Tavily API key**. Open **Discovery → Configure search**, choose a board and run a small search. JobAgent uses basic search only, with at most 10 local credits per search, 30 per day by default and a maximum of 1,000 per UTC month. Adjust down via ignored .env if using your key elsewhere. The private credential and atomic credit ledger are not included in DB snapshots. See the [Tavily guide](USER_GUIDE.md#tavily-web-search-optional) for coverage and review of incomplete listings.
 
 ### Gmail (read-only)
 

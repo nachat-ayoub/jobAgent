@@ -78,17 +78,13 @@ case "${1:-}" in
     load_env
     backend/.venv/bin/python -m app.discovery.tavily install
     ;;
-  jooble-install)
-    load_env
-    backend/.venv/bin/python -m app.discovery.jooble install
-    ;;
   backup)
     shift
     load_env
     backend/.venv/bin/python -m app.maintenance "$@"
     ;;
   *)
-    echo "Usage: $0 {setup|start|stop|restart|status|logs|resources|enable|disable|update|uninstall|jooble-install|tavily-install|backup [create|list|validate NAME|restore NAME]}"
+    echo "Usage: $0 {setup|start|stop|restart|status|logs|resources|enable|disable|update|uninstall|tavily-install|backup [create|list|validate NAME|restore NAME]}"
     exit 2
     ;;
 esac
