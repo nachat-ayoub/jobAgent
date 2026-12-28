@@ -34,7 +34,7 @@ test("manual Google search, clipboard markup, board filters and copy",async()=>{
   el("start").click()
   await finished(el)
   assert.equal(opened.origin,"https://www.google.com")
-  assert.equal(opened.searchParams.get("q"),"C++ & React Morocco (site:linkedin.com/jobs/view/ OR site:wellfound.com/jobs/)")
+  assert.equal(opened.searchParams.get("q"),"C++ & React Morocco site:linkedin.com/jobs/view/")
   assert.equal(opened.searchParams.get("lr"),"lang_fr")
   assert.equal(opened.searchParams.get("tbs"),"qdr:w")
   const html='<article><a href="/url?q=https%3A%2F%2Fma.linkedin.com%2Fjobs%2Fview%2F123"><h3>Engineer</h3></a><div class="VwiC3b">Internship</div></article>'+
@@ -43,6 +43,12 @@ test("manual Google search, clipboard markup, board filters and copy",async()=>{
     '<a href="https://evil.com/jobs/123"><img src="x">Fake</a>'
   for(let i=0;i<2;i++) el("paste").onpaste({preventDefault(){},clipboardData:{
     getData:kind=>kind==="text/html"?html:"https://www.linkedin.com/jobs/view/123?tracking=1"}})
+  assert.equal(el("total").textContent,"1")
+  el("next").click()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(opened.searchParams.get("q"),"C++ & React Morocco site:wellfound.com/jobs/")
+  assert.equal(el("next").hidden,true)
+  el("paste").onpaste({preventDefault(){},clipboardData:{getData:kind=>kind==="text/html"?html:""}})
   assert.equal(el("total").textContent,"2")
   assert.equal(el("results").querySelector("img"),null)
   el("results").querySelectorAll("input")[1].click()
@@ -57,31 +63,74 @@ test("manual Google search, clipboard markup, board filters and copy",async()=>{
   w.close()
 })
 
-test("authorized scroll stays on the created tab and follows the next results page",async()=>{
-  const {w,el}=load()
-  let tab,scrolls=0
+function simulate({w,el}, onStep) {
+  let tab
+  const visits=[], steps=[]
   function navigate({url}) {
     tab?.window.close()
     const next=new URL(url)
+    const board=next.searchParams.get("q").split("site:")[1]
+    const page=next.searchParams.has("start")?2:1
+    visits.push([board,page])
     next.searchParams.set("start","10")
-    const id=new URL(url).searchParams.has("start")?2:1
-    tab=new JSDOM('<div id="search"><a href="https://wellfound.com/jobs/'+id+'-dev"><h3>Dev</h3></a></div><a id="pnnext" href="'+next.href+'">Next</a>',{url,runScripts:"outside-only"})
-    tab.window.scrollBy=()=>scrolls++
+    const links=[
+      "https://www.linkedin.com/jobs/view/"+page,
+      "https://www.indeed.com/viewjob?jk=1234567"+page,
+      "https://wellfound.com/jobs/"+page+"-dev"]
+    const html=links.map(link=>'<a href="'+link+'"><h3>Dev</h3></a>').join("")
+    tab=new JSDOM('<div id="search">'+html+'</div><a id="pnnext" href="'+next.href+'">Next</a>',{url,runScripts:"outside-only"})
+    const view=tab.window
+    Object.defineProperty(view.document.documentElement,"scrollHeight",{value:2*view.innerHeight})
+    view.scrollBy=({top,behavior})=>{
+      steps.push([top,behavior])
+      view.scrollY=Math.min(view.innerHeight,view.scrollY+top)
+    }
     return {id:7}
   }
   w.chrome={permissions:{request:async()=>true},
     tabs:{create:navigate,get:async()=>({url:tab.window.location.href}),update:(id,args)=>navigate(args)},
     scripting:{executeScript:async ({target,func,args})=>{
       assert.equal(target.tabId,7)
-      return [{result:tab.window.eval("("+func.toString()+")")(...args)}]
+      const view=tab.window
+      const result=view.eval("("+func.toString()+")")(...args)
+      if (view.jobAgentBadge && func.name==="showProgress") onStep?.(view)
+      return [{result}]
     }}}
   el("auto").click()
   el("start").click()
+  return {visits,steps,view:()=>tab.window}
+}
+
+test("each board scrolls smoothly and finishes its own pages in order with live totals",async()=>{
+  const ctx=load(), {w,el}=ctx
+  const messages=[]
+  const {visits,steps,view}=simulate(ctx,win=>messages.push(win.jobAgentBadge.textContent))
   await finished(el)
   assert.equal(el("errors").textContent,"")
-  assert.equal(scrolls,6)
-  assert.equal(el("total").textContent,"2")
-  tab.window.close()
+  assert.deepEqual(visits,["linkedin.com/jobs/view/","indeed.com/viewjob","wellfound.com/jobs/"].flatMap(board=>[[board,1],[board,2]]))
+  assert.equal(steps.length,12)
+  assert.ok(steps.every(([top,behavior])=>top===422 && behavior==="smooth"))
+  assert.match(messages[0],/LinkedIn .*1 new · 1 total/s)
+  assert.match(messages.at(-1),/Wellfound .*100%.*2 new · 6 total/s)
+  assert.equal(view().jobAgentBadge,undefined)
+  assert.equal(el("total").textContent,"6")
+  assert.equal(el("queue").children.length,3)
+  view().close()
+  w.close()
+})
+
+for (const action of ["stop","navigate"]) test(action+" during scrolling preserves results and prevents the next board",async()=>{
+  const ctx=load(), {w,el}=ctx
+  const {visits,view}=simulate(ctx,win=>{
+    if (action==="stop") el("stop").click()
+    else win.history.replaceState({},"","/search?q=unrelated")
+  })
+  await finished(el)
+  assert.equal(visits.length,1)
+  assert.equal(el("total").textContent,"1")
+  assert.match(el("progress").textContent,/Stopped/)
+  assert.equal(el("copy").disabled,false)
+  view().close()
   w.close()
 })
 

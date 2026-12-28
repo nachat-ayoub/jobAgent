@@ -82,10 +82,9 @@ function add(job) {
 
 const selected = () => new FormData(el("search")).getAll("board")
 const google = "https://www.google.com"
-function searchUrl(boards, role) {
+function searchUrl(board, role) {
   const url = new URL("/search", google)
-  const sites = boards.map(board => "site:" + paths[board]).join(" OR ")
-  url.searchParams.set("q", [role,el("place").value.trim(),"("+sites+")"].filter(Boolean).join(" "))
+  url.searchParams.set("q", [role,el("place").value.trim(),"site:"+paths[board]].filter(Boolean).join(" "))
   if (el("age").value) url.searchParams.set("tbs","qdr:"+el("age").value)
   if (el("lang").value) url.searchParams.set("lr","lang_"+el("lang").value)
   return url
@@ -98,10 +97,13 @@ function readResults(query, root) {
         || new URL(location.href).searchParams.get("q") !== query
         || document.querySelector('#captcha-form,iframe[src*="recaptcha"],form[action*="consent.google"]')) return
     root = document.querySelector("#search, #rso")
+    if (!root && document.querySelector("#topstuff .card-section, #topstuff [role=heading]"))
+      return {rows:[], bottom:true, percent:100, href:location.href, empty:true}
     if (!root) return
   }
   const rows = []
   for (const a of root.querySelectorAll("a[href]")) {
+    if (query && a.getBoundingClientRect().top >= innerHeight) continue
     const heading = a.querySelector("h3") || a.closest("h3")
     const card = a.closest(".MjjYud, .g, [data-sokoban-container], article")
     const snippet = card?.querySelector(".VwiC3b, [data-sncf], .IsZvec")
@@ -110,9 +112,75 @@ function readResults(query, root) {
     if (rows.length >= 500) break
   }
   if (!query) return rows
-  window.scrollBy({top: Math.max(300,innerHeight * 0.85), behavior:"instant"})
-  return {rows, bottom:innerHeight + scrollY >= document.documentElement.scrollHeight - 2,
+  const distance = Math.max(0, document.documentElement.scrollHeight - innerHeight)
+  const bottom = scrollY >= distance - 2
+  const percent = bottom ? 100 : Math.max(0, Math.floor(100 * scrollY / distance))
+  return {rows, bottom, percent, href:location.href,
     next:document.querySelector("a#pnnext, a[rel=next]")?.href}
+}
+
+// Runs only in the isolated world of our results tab. The controller supplies
+// counts after validation, so the overlay and Collector report the same total.
+function showProgress(href, message, advance) {
+  let badge = globalThis.jobAgentBadge
+  if (!message) {
+    badge?.remove()
+    delete globalThis.jobAgentBadge
+    return true
+  }
+  if (location.href !== href) return false
+  if (!badge) {
+    badge = document.createElement("div")
+    badge.style.cssText = "position:fixed;right:18px;bottom:20px;z-index:2147483647;pointer-events:none;background:#102722;color:#78f3ce;border:1px solid #368976;border-radius:14px;padding:12px 18px;font:600 14px/1.6 system-ui;white-space:pre-line;box-shadow:0 6px 30px #0004"
+    document.body.append(badge)
+    globalThis.jobAgentBadge = badge
+  }
+  badge.textContent = message
+  if (advance) window.scrollBy({top:Math.round(innerHeight * 0.55),behavior:"smooth"})
+  return true
+}
+
+let sessions = [], current = 0
+function status(session, label, active = false) {
+  session.row.classList.toggle("active",active)
+  session.detail.textContent = label + " · " + session.count + " new"
+}
+function setup(boards, role) {
+  current = 0
+  el("queue").replaceChildren()
+  sessions = boards.map(board => {
+    const name = document.querySelector('input[value="'+board+'"]').parentElement.textContent.trim()
+    const row = document.createElement("div"), detail = document.createElement("span")
+    row.append(name,detail)
+    el("queue").append(row)
+    const session = {board,name,row,detail,count:0,url:searchUrl(board,role)}
+    status(session,"Waiting")
+    return session
+  })
+}
+function resetQueue() {
+  sessions = []
+  el("next").hidden = true
+  el("queue").replaceChildren()
+}
+el("controls").onchange = resetQueue
+async function manual() {
+  const session = sessions[current]
+  el("next").hidden = true
+  await chrome.tabs.create({url:session.url.href})
+  if (sessions[current] !== session) return
+  status(session,"Open",true)
+  el("progress").textContent = "Copy the "+session.name+" results and paste them below."
+  if (sessions[current+1]) {
+    el("next").textContent = "Next board · "+sessions[current+1].name+" ↗"
+    el("next").hidden = false
+  }
+}
+el("next").onclick = async () => {
+  status(sessions[current],"Done")
+  current++
+  try { await manual() }
+  catch (err) { el("errors").textContent = err.message }
 }
 
 function ingest(rows, boards) {
@@ -134,7 +202,8 @@ function ingest(rows, boards) {
 el("paste").onbeforeinput = event => event.preventDefault()
 el("paste").onpaste = event => {
   event.preventDefault()
-  const boards = selected()
+  const session = sessions[current]
+  const boards = session ? [session.board] : selected()
   if (!boards.length) {
     el("errors").textContent = "Select at least one board before pasting."
     return
@@ -146,45 +215,101 @@ el("paste").onpaste = event => {
   ingest(readResults(null,template.content),boards)
   const links = event.clipboardData.getData("text/plain").slice(0,1000000).match(/https:\/\/[^\s<>"']+/g) || []
   ingest(links.slice(0,500).map(href=>({href})),boards)
+  if (session) {
+    session.count += items.size-before
+    status(session,"Review",true)
+  }
   el("progress").textContent = items.size === 100 ? "Batch full. Copy and clear to continue." :
     items.size === before ? "No new direct job links from the selected boards. Try copying the full results page." :
     (items.size-before)+" new jobs. Paste another page or copy your selection."
 }
 
-async function follow(tabId, url, boards, limit, signal) {
-  const query = url.searchParams.get("q")
+async function navigate(tabId, previous, url, signal) {
+  const tab = await chrome.tabs.get(tabId)
+  if (signal.aborted) return
+  if (tab.url !== previous || tab.status === "loading" || tab.pendingUrl)
+    throw Error("Search tab changed. Collection stopped.")
+  await chrome.tabs.update(tabId,{url})
+}
+
+async function follow(tabId, session, limit, signal) {
+  const query = session.url.searchParams.get("q")
   const visited = new Set()
+  const target = {tabId}
   for (let page=1; page<=limit && !signal.aborted; page++) {
-    el("progress").textContent = "Collecting page "+page+" of "+limit+". Keep the Google tab open."
     let stable = 0, ready = false, result
-    for (let step=0; step<30; step++) {
-      await pause(650)
+    const stepLabel = session.name+" ("+(current+1)+"/"+sessions.length+") · Page "+page+"/"+limit
+    el("progress").textContent = stepLabel+" · Loading…"
+    status(session,"Loading",true)
+    for (let step=0; step<60; step++) {
+      await pause(ready ? Number(el("pace").value) : 700)
       if (signal.aborted) return
       const tab = await chrome.tabs.get(tabId)
       if (signal.aborted) return
-      if (!ready && (tab.status === "loading" || tab.url === "about:blank")) continue
-      if (!tab.url || new URL(tab.url).searchParams.get("q") !== query || visited.has(tab.url))
+      if (!ready && (tab.status === "loading" || tab.url === "about:blank")) {
+        if (step >= 25) throw Error("Google did not finish loading.")
+        continue
+      }
+      if (!tab.url || new URL(tab.url).searchParams.get("q") !== query || visited.has(tab.url)
+          || (ready && tab.url !== result.href))
         throw Error("Search tab changed or access was interrupted. Collection stopped.")
       ready = true
-      const [frame] = await chrome.scripting.executeScript({target:{tabId},func:readResults,args:[query]})
+      const [frame] = await chrome.scripting.executeScript({target,func:readResults,args:[query]})
       if (signal.aborted) return
       result = frame?.result
       if (!result) throw Error("No readable Google results. Check the tab for a consent or verification page.")
+      session.href = result.href
+      if (result.empty) return "No results"
       const before = items.size
-      ingest(result.rows,boards)
-      if (items.size >= 100) return
+      ingest(result.rows,[session.board])
+      session.count += items.size-before
+      const label = "Page "+page+" · "+result.percent+"%"
+      status(session,label,true)
+      const message = stepLabel+" · "+result.percent+"%\n"+session.count+" new · "+items.size+" total"
+      el("progress").textContent = message.replace("\n"," · ")
+      if (items.size >= 100) return "Batch full"
+      const [shown] = await chrome.scripting.executeScript({target,func:showProgress,
+        args:[result.href,"JobAgent · "+message,!result.bottom]})
+      if (signal.aborted) return
+      if (!shown?.result) throw Error("Search tab changed. Collection stopped.")
       stable = result.bottom && before === items.size ? stable+1 : 0
       if (stable >= 2) {
-        visited.add(tab.url)
+        visited.add(result.href)
         break
       }
     }
-    if (!ready) throw Error("The Google tab did not finish loading.")
-    if (stable < 2 || page === limit || !result.next || signal.aborted) return
+    if (stable < 2) return "Scroll limit"
+    if (!result.next) return "Done"
+    if (page === limit) return "Page limit"
     const next = new URL(result.next)
     if (next.origin !== google || next.pathname !== "/search" || next.username || next.password ||
-        next.searchParams.get("q") !== query || visited.has(next.href)) return
-    await chrome.tabs.update(tabId,{url:next.href})
+        next.searchParams.get("q") !== query || visited.has(next.href)) return "Done"
+    await navigate(tabId,result.href,next.href,signal)
+  }
+}
+
+async function collect(signal) {
+  const tab = await chrome.tabs.create({url:sessions[0].url.href})
+  try {
+    for (current=0; current<sessions.length && !signal.aborted; current++) {
+      const session = sessions[current]
+      if (current) {
+        await navigate(tab.id,sessions[current-1].href,session.url.href,signal)
+        if (signal.aborted) return
+      }
+      const reason = await follow(tab.id,session,Number(el("pages").value),signal)
+      if (signal.aborted) return
+      status(session,reason)
+      if (items.size >= 100) return
+    }
+  } finally {
+    const last = sessions[current] || sessions.at(-1)
+    if (last?.row.classList.contains("active")) status(last,"Stopped")
+    const href = last?.href || sessions[current-1]?.href
+    if (href) await chrome.scripting.executeScript({target:{tabId:tab.id},func:showProgress,
+      args:[href,"",false]}).catch(()=>{})
+    for (const skipped of sessions.slice(current+1)) status(skipped,"Skipped")
+    current = sessions.length
   }
 }
 
@@ -200,7 +325,11 @@ el("search").onsubmit = async event => {
     el("errors").textContent = "Enter a role and select at least one board."
     return
   }
-  const url = searchUrl(boards,role)
+  if (items.size >= 100) {
+    el("errors").textContent = "Copy and clear the full batch before starting a search."
+    return
+  }
+  resetQueue()
   const auto = el("auto").checked
   const before = items.size
   run = new AbortController()
@@ -212,12 +341,10 @@ el("search").onsubmit = async event => {
     if (auto && !await chrome.permissions.request({origins:[google+"/*"]}))
       throw Error("Site access declined. Disable automatic collection to use paste mode.")
     if (signal.aborted) return
-    const tab = await chrome.tabs.create({url:url.href})
-    if (!auto) {
-      el("progress").textContent = "Copy the Google results and paste them below."
-      return
-    }
-    await follow(tab.id,url,boards,Number(el("pages").value),signal)
+    setup(boards,role)
+    if (!auto) return await manual()
+    el("paste").hidden = true
+    await collect(signal)
     el("progress").textContent = (items.size===100 ? "Batch full" : "Finished")+" · "+(items.size-before)+" new jobs."
   } catch (err) {
     if (!signal.aborted) {
@@ -228,6 +355,7 @@ el("search").onsubmit = async event => {
     if (signal.aborted) el("progress").textContent = "Stopped. Collected jobs kept."
     run = null
     el("controls").disabled = el("paste").disabled = el("start").hidden = false
+    el("paste").hidden = false
     el("stop").hidden = true
     update()
   }
@@ -235,6 +363,7 @@ el("search").onsubmit = async event => {
 el("stop").onclick = () => run?.abort()
 el("all").onchange = () => { for (const {box} of items.values()) box.checked = el("all").checked; update() }
 el("clear").onclick = () => {
+  resetQueue()
   items.clear()
   el("results").replaceChildren()
   el("progress").textContent = "Batch cleared."

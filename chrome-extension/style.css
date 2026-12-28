@@ -39,3 +39,8 @@ article p,small{margin:4px 0}
 a{color:var(--mint);font-weight:600;text-decoration:none}
 a:hover{text-decoration:underline}
 @media(max-width:800px){main{grid-template-columns:1fr}form,section{padding:16px}}
+#queue div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:8px;font-size:14px;color:var(--muted)}
+#queue div.active{background:#193c37;color:var(--mint)}
+#queue span{text-align:right}
+#next{margin:10px 0;color:var(--mint)}
+#queue:not(:empty){margin-bottom:14px}
