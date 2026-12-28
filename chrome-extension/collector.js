@@ -71,7 +71,9 @@ function add(job) {
   link.target = "_blank"
   link.textContent = job.title
   const meta = document.createElement("small"), excerpt = document.createElement("p")
-  meta.textContent = [job.source,job.company,job.location,job.published].filter(Boolean).join(" · ")
+  const search = sessions[current]
+  const origin = search?.board === job.source && search.label !== "Original" ? search.label : ""
+  meta.textContent = [job.source,origin,job.company,job.location,job.published].filter(Boolean).join(" · ")
   excerpt.textContent = job.description.slice(0,200)
   body.append(link,meta,excerpt)
   card.append(box,body)
@@ -82,12 +84,35 @@ function add(job) {
 
 const selected = () => new FormData(el("search")).getAll("board")
 const google = "https://www.google.com"
-function searchUrl(board, role) {
-  const url = new URL("/search", google)
-  url.searchParams.set("q", [role,el("place").value.trim(),"site:"+paths[board]].filter(Boolean).join(" "))
-  if (el("age").value) url.searchParams.set("tbs","qdr:"+el("age").value)
-  if (el("lang").value) url.searchParams.set("lr","lang_"+el("lang").value)
-  return url
+function searches(board, role) {
+  const place = el("place").value.trim()
+  const domain = paths[board].split("/")[0]
+  const scope = board === "himalayas" ? "inurl:jobs site:himalayas.app" : "site:"+paths[board]
+  const variants = new Map()
+  function include(label, keywords, location, site) {
+    const q = [keywords,location,site].filter(Boolean).join(" ")
+    if (variants.has(q)) return
+    const url = new URL("/search",google)
+    url.searchParams.set("q",q)
+    if (el("age").value) url.searchParams.set("tbs","qdr:"+el("age").value)
+    if (el("lang").value) url.searchParams.set("lr","lang_"+el("lang").value)
+    variants.set(q,{url,label})
+  }
+  include("Original",role,place,scope)
+  if (el("expand").checked) {
+    // Preserve role-specific terms and seniority. Leave advanced Google syntax intact.
+    const short = /["():+-]/.test(role) ? role :
+      role.replace(/\b(developer|engineer|développeur|développeuse)\b/gi," ").replace(/\s+/g," ").trim()
+    const keywords = short && !/^(intern(ship)?|stage|junior|senior)$/i.test(short) ? short : role
+    const local = /^(morocco|maroc)$/i.test(place) ? "(Morocco OR Maroc)" : place
+    const hint = {himalayas:"jobs",linkedin:"view",indeed:"viewjob",wellfound:"jobs",stagiaires:"stage-emploi-maroc"}[board]
+    const wide = "inurl:"+hint+" site:"+domain
+    include("Broader",keywords,local,wide)
+    if (place && !/^(remote|worldwide remote)$/i.test(place)) {
+      include("Remote · no location",keywords,"remote",wide)
+    }
+  }
+  return [...variants.values()]
 }
 
 // Self-contained so the same parser can run on an inert paste or in Chrome's isolated world.
@@ -97,7 +122,8 @@ function readResults(query, root) {
         || new URL(location.href).searchParams.get("q") !== query
         || document.querySelector('#captcha-form,iframe[src*="recaptcha"],form[action*="consent.google"]')) return
     root = document.querySelector("#search, #rso")
-    if (!root && document.querySelector("#topstuff .card-section, #topstuff [role=heading]"))
+    if (!root && (document.querySelector("#topstuff .card-section, #topstuff [role=heading]") ||
+        /did not match any documents|aucun résultat|n.a donné aucun résultat/i.test(document.querySelector("#topstuff, #center_col")?.textContent || "")))
       return {rows:[], bottom:true, percent:100, href:location.href, empty:true}
     if (!root) return
   }
@@ -153,28 +179,39 @@ function setup(boards, role) {
     const row = document.createElement("div"), detail = document.createElement("span")
     row.append(name,detail)
     el("queue").append(row)
-    const session = {board,name,row,detail,count:0,url:searchUrl(board,role)}
+    const [first,...remaining] = searches(board,role)
+    const session = {board,name,row,detail,count:0,remaining,...first}
     status(session,"Waiting")
     return session
   })
 }
 function resetQueue() {
   sessions = []
-  el("next").hidden = true
+  el("broader").hidden = el("next").hidden = true
   el("queue").replaceChildren()
 }
 el("controls").onchange = resetQueue
 async function manual() {
   const session = sessions[current]
-  el("next").hidden = true
+  el("broader").hidden = el("next").hidden = true
   await chrome.tabs.create({url:session.url.href})
   if (sessions[current] !== session) return
-  status(session,"Open",true)
+  status(session,session.label,true)
+  if (session.remaining.length) {
+    el("broader").textContent = "Try "+session.remaining[0].label.toLowerCase()+" ↗"
+    el("broader").hidden = false
+  }
   el("progress").textContent = "Copy the "+session.name+" results and paste them below."
   if (sessions[current+1]) {
     el("next").textContent = "Next board · "+sessions[current+1].name+" ↗"
     el("next").hidden = false
   }
+}
+el("broader").onclick = async () => {
+  const session = sessions[current]
+  Object.assign(session,session.remaining.shift())
+  try { await manual() }
+  catch (err) { el("errors").textContent = err.message }
 }
 el("next").onclick = async () => {
   status(sessions[current],"Done")
@@ -217,7 +254,7 @@ el("paste").onpaste = event => {
   ingest(links.slice(0,500).map(href=>({href})),boards)
   if (session) {
     session.count += items.size-before
-    status(session,"Review",true)
+    status(session,session.label,true)
   }
   el("progress").textContent = items.size === 100 ? "Batch full. Copy and clear to continue." :
     items.size === before ? "No new direct job links from the selected boards. Try copying the full results page." :
@@ -233,12 +270,12 @@ async function navigate(tabId, previous, url, signal) {
 }
 
 async function follow(tabId, session, limit, signal) {
-  const query = session.url.searchParams.get("q")
+  let query = session.url.searchParams.get("q")
   const visited = new Set()
   const target = {tabId}
   for (let page=1; page<=limit && !signal.aborted; page++) {
     let stable = 0, ready = false, result
-    const stepLabel = session.name+" ("+(current+1)+"/"+sessions.length+") · Page "+page+"/"+limit
+    const stepLabel = session.name+" ("+(current+1)+"/"+sessions.length+") · "+session.label+" · Page "+page+"/"+limit
     el("progress").textContent = stepLabel+" · Loading…"
     status(session,"Loading",true)
     for (let step=0; step<60; step++) {
@@ -259,11 +296,11 @@ async function follow(tabId, session, limit, signal) {
       result = frame?.result
       if (!result) throw Error("No readable Google results. Check the tab for a consent or verification page.")
       session.href = result.href
-      if (result.empty) return "No results"
+      if (result.empty) break
       const before = items.size
       ingest(result.rows,[session.board])
       session.count += items.size-before
-      const label = "Page "+page+" · "+result.percent+"%"
+      const label = session.label+" · Page "+page+" · "+result.percent+"%"
       status(session,label,true)
       const message = stepLabel+" · "+result.percent+"%\n"+session.count+" new · "+items.size+" total"
       el("progress").textContent = message.replace("\n"," · ")
@@ -278,8 +315,14 @@ async function follow(tabId, session, limit, signal) {
         break
       }
     }
-    if (stable < 2) return "Scroll limit"
-    if (!result.next) return "Done"
+    if (!result.empty && stable < 2) return "Scroll limit"
+    if (page < limit && session.count < 5 && session.remaining.length) {
+      Object.assign(session,session.remaining.shift())
+      query = session.url.searchParams.get("q")
+      await navigate(tabId,result.href,session.url.href,signal)
+      continue
+    }
+    if (!result.next) return session.count ? "Done" : "No new links"
     if (page === limit) return "Page limit"
     const next = new URL(result.next)
     if (next.origin !== google || next.pathname !== "/search" || next.username || next.password ||
@@ -299,7 +342,7 @@ async function collect(signal) {
       }
       const reason = await follow(tab.id,session,Number(el("pages").value),signal)
       if (signal.aborted) return
-      status(session,reason)
+      status(session,session.label+" · "+reason)
       if (items.size >= 100) return
     }
   } finally {
@@ -345,7 +388,10 @@ el("search").onsubmit = async event => {
     if (!auto) return await manual()
     el("paste").hidden = true
     await collect(signal)
-    el("progress").textContent = (items.size===100 ? "Batch full" : "Finished")+" · "+(items.size-before)+" new jobs."
+    const added = items.size-before
+    const tip = added < 5 && items.size < 100 && el("age").value
+      ? " Try Any time under Updated, then verify posting dates." : ""
+    el("progress").textContent = (items.size===100 ? "Batch full" : "Finished")+" · "+added+" new jobs."+tip
   } catch (err) {
     if (!signal.aborted) {
       el("errors").textContent = err.message

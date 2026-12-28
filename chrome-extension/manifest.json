@@ -3,7 +3,7 @@
   "minimum_chrome_version": "116",
   "name": "JobAgent Collector",
   "description": "Search public job links, review results and copy a batch to JobAgent.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "action": {
     "default_title": "Open JobAgent Collector",
     "default_icon": {

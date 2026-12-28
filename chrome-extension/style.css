@@ -42,5 +42,5 @@ a:hover{text-decoration:underline}
 #queue div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:8px;font-size:14px;color:var(--muted)}
 #queue div.active{background:#193c37;color:var(--mint)}
 #queue span{text-align:right}
-#next{margin:10px 0;color:var(--mint)}
+#broader,#next{margin:10px 0;color:var(--mint)}
 #queue:not(:empty){margin-bottom:14px}

@@ -14,6 +14,8 @@
     <label>Location<input id="place" maxlength="100" value="Morocco"></label>
     <label>Updated<select id="age"><option value="">Any time</option><option value="d">Past day</option><option value="w" selected>Past week</option><option value="m">Past month</option></select></label>
     <label>Language<select id="lang"><option value="">Any language</option><option value="en">English</option><option value="fr">French</option><option value="ar">Arabic</option></select></label>
+    <label><input type="checkbox" id="expand" checked> Broaden sparse searches</label>
+    <p>Below 5 new jobs, try shorter keywords, then remote roles without the location. Check eligibility before applying.</p>
     <h3>Job boards</h3>
     <p>Search one board at a time, in the order below.</p>
     <label><input type="checkbox" name="board" value="linkedin" checked> LinkedIn</label>
@@ -24,7 +26,7 @@
     <details><summary>Automatic collection</summary>
       <p>Only use automatic scrolling and pagination with Google's express permission. Chrome will ask for Google site access.</p>
       <label><input id="auto" type="checkbox"> I have Google's permission. Enable auto-scroll and collection.</label>
-      <label>Pages per board<select id="pages"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label>
+      <label>Pages per board<select id="pages"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
       <label>Scroll pace<select id="pace"><option value="1600">Relaxed</option><option value="2500">Slow</option></select></label>
     </details>
   </fieldset>
@@ -36,6 +38,7 @@
   <div class="bar"><h2>Collected <span id="total">0</span></h2><button id="clear" disabled>Clear</button><button id="copy" disabled>Copy selected</button></div>
   <p id="progress" role="status">Choose your boards and open a Google search.</p>
   <div id="queue"></div>
+  <button type="button" id="broader" hidden></button>
   <button type="button" id="next" hidden></button>
   <div id="errors" role="alert"></div>
   <textarea id="paste" aria-label="Paste Google results" placeholder="On Google, select all and copy (Ctrl+A, Ctrl+C). Paste here with Ctrl+V. Repeat for more pages."></textarea>

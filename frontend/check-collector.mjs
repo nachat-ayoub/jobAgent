@@ -63,7 +63,7 @@ test("manual Google search, clipboard markup, board filters and copy",async()=>{
   w.close()
 })
 
-function simulate({w,el}, onStep) {
+function simulate({w,el}, onStep, render) {
   let tab
   const visits=[], steps=[]
   function navigate({url}) {
@@ -78,7 +78,7 @@ function simulate({w,el}, onStep) {
       "https://www.indeed.com/viewjob?jk=1234567"+page,
       "https://wellfound.com/jobs/"+page+"-dev"]
     const html=links.map(link=>'<a href="'+link+'"><h3>Dev</h3></a>').join("")
-    tab=new JSDOM('<div id="search">'+html+'</div><a id="pnnext" href="'+next.href+'">Next</a>',{url,runScripts:"outside-only"})
+    tab=new JSDOM(render ? render(new URL(url)) : '<div id="search">'+html+'</div><a id="pnnext" href="'+next.href+'">Next</a>',{url,runScripts:"outside-only"})
     const view=tab.window
     Object.defineProperty(view.document.documentElement,"scrollHeight",{value:2*view.innerHeight})
     view.scrollBy=({top,behavior})=>{
@@ -104,6 +104,8 @@ function simulate({w,el}, onStep) {
 test("each board scrolls smoothly and finishes its own pages in order with live totals",async()=>{
   const ctx=load(), {w,el}=ctx
   const messages=[]
+  el("expand").checked=false
+  el("pages").value="2"
   const {visits,steps,view}=simulate(ctx,win=>messages.push(win.jobAgentBadge.textContent))
   await finished(el)
   assert.equal(el("errors").textContent,"")
@@ -147,5 +149,43 @@ test("site access denial and cancellation never launch a search",async()=>{
   await finished(el)
   assert.match(el("progress").textContent,/Stopped/)
   assert.equal(el("controls").disabled,false)
+  w.close()
+})
+
+test("empty Himalayas and sparse pages broaden within the budget and keep date and language",async()=>{
+  const ctx=load(), {w,el}=ctx
+  for (const box of w.document.querySelectorAll("[name=board]")) box.checked=box.value==="himalayas"
+  el("lang").value="en"
+  const searches=[]
+  const {view}=simulate(ctx,null,url=>{
+    searches.push(url.searchParams)
+    if (searches.length===1) return '<div id="topstuff">Your search did not match any documents.</div>'
+    const link='<a href="https://himalayas.app/companies/example/jobs/intern">Intern</a>'
+    return '<div id="search">'+link+(searches.length===3 ? link.replace("/intern","/other"):"")+'</div>'
+  })
+  await finished(el)
+  assert.equal(el("errors").textContent,"")
+  assert.deepEqual(searches.map(q=>q.get("q")),[
+    "Backend developer intern Morocco inurl:jobs site:himalayas.app",
+    "Backend intern (Morocco OR Maroc) inurl:jobs site:himalayas.app",
+    "Backend intern remote inurl:jobs site:himalayas.app"])
+  assert.ok(searches.every(q=>q.get("tbs")==="qdr:w" && q.get("lr")==="lang_en"))
+  assert.equal(el("total").textContent,"2")
+  assert.match(el("queue").textContent,/Remote · no location/)
+  assert.match(el("results").lastElementChild.textContent,/Remote · no location/)
+  assert.match(el("progress").textContent,/Any time/)
+  view().close()
+  w.close()
+})
+
+test("five unique links keep the original search, even with broadening enabled",async()=>{
+  const ctx=load(), {w,el}=ctx
+  for (const box of w.document.querySelectorAll("[name=board]")) box.checked=box.value==="linkedin"
+  const {visits,view}=simulate(ctx,null,()=>'<div id="search">'+Array.from({length:5},(_,i)=>
+    '<a href="https://www.linkedin.com/jobs/view/'+i+'">Job</a>').join("")+'</div>')
+  await finished(el)
+  assert.equal(visits.length,1)
+  assert.equal(el("total").textContent,"5")
+  view().close()
   w.close()
 })
