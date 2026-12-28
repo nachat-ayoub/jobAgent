@@ -74,17 +74,26 @@ case "${1:-}" in
     rm -f -- "$unit_dir/$unit" "$share/applications/jobagent.desktop" "$share/icons/hicolor/scalable/apps/jobagent.svg"
     systemctl --user daemon-reload
     ;;
-  tavily-install)
-    load_env
-    backend/.venv/bin/python -m app.discovery.tavily install
+  search-start)
+    if docker container inspect jobagent-search >/dev/null 2>&1; then
+      docker start jobagent-search
+    else
+      SEARXNG_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+      export SEARXNG_SECRET
+      docker run -d --name jobagent-search --restart unless-stopped \
+        -p 127.0.0.1:8889:8080 -e SEARXNG_SECRET -e GRANIAN_WORKERS=1 \
+        -e SEARXNG_SETTINGS_PATH=/tmp/jobagent-search.yml \
+        -v "$root/deploy/search.yml:/tmp/jobagent-search.yml:ro,Z" searxng/searxng@sha256:65fbc80818551d6709ec3e231a4c33fa10fa51102be750fae1cffa0f5d29103b
+    fi
     ;;
+  search-stop) docker stop jobagent-search ;;
   backup)
     shift
     load_env
     backend/.venv/bin/python -m app.maintenance "$@"
     ;;
   *)
-    echo "Usage: $0 {setup|start|stop|restart|status|logs|resources|enable|disable|update|uninstall|tavily-install|backup [create|list|validate NAME|restore NAME]}"
+    echo "Usage: $0 {setup|start|stop|restart|status|logs|resources|enable|disable|update|uninstall|search-start|search-stop|backup [create|list|validate NAME|restore NAME]}"
     exit 2
     ;;
 esac

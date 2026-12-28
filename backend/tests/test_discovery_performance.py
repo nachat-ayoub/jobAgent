@@ -57,8 +57,6 @@ def test_listing_lookup_index_upgrade_and_downgrade(directory):
 
 
 def test_shared_response_keeps_query_reports_and_avoids_redundant_job_updates(client):
-    from test_discovery import enable_index
-    enable_index(client)
     rows = [ROW | {"id": f"synthetic-{i}", "job_url": f"https://example.org/jobs/{i}"} for i in range(5)]
     requests = []
     async def mocked(source, config):
@@ -77,7 +75,9 @@ def test_shared_response_keeps_query_reports_and_avoids_redundant_job_updates(cl
 
     event.listen(engine, "before_cursor_execute", count_sql)
     try:
-        keywords = [f"backend developer intern {n}" for n in range(10)]
+        keywords = ["backend", "backend developer", "backend intern", "backend developer intern",
+                    "backend engineer", "stage backend", "stage développeur backend",
+                    "backend software engineer", "backend internship", "stage PFE backend"]
         assert client.post(BASE + "/searches", json={"sources": ["linkedin"], "keywords": keywords,
                            "location": "Morocco", "days": 30, "limit": 20}).status_code == 202
         run = finish(client)
@@ -136,27 +136,21 @@ def test_dashboard_aggregates_job_counts_in_one_statement(client):
     assert len(counts) == 3  # source breakdown, aggregate counters and recent page
 
 
-def test_tavily_access_is_checked_once_per_source_not_per_pending_query(client, monkeypatch):
+def test_disabled_board_skipped_for_all_queries(client, monkeypatch):
     monkeypatch.setitem(SOURCE_COOLDOWNS, "himalayas", 0)
-    discovery = client.app.state.discovery
-    checks = []
-    access = discovery.tavily_access
-    def counted(now):
-        checks.append(now)
-        return access(now)
-    monkeypatch.setattr(discovery, "tavily_access", counted)
+    client.post(BASE + "/sources/linkedin/mode", json={"mode": "disabled"}).raise_for_status()
+    calls = []
     async def mocked(source, config):
-        assert source == "himalayas"  # unconfigured credential never dispatches
+        calls.append(source)
         return {"rows": []}
-    discovery.fetch = mocked
+    client.app.state.discovery.fetch = mocked
     config = {"sources": ["himalayas", "linkedin"], "keywords": [f"backend {i}" for i in range(10)],
               "locations": ["Morocco", "France"], "days": 30, "limit": 20}
     assert client.post(BASE + "/searches", json=config).status_code == 202
     run = finish(client)
     assert run["status"] == "partial"
     assert sum(row["source"] == "linkedin" for row in run["reports"]) == 20
-    assert len(checks) <= 3  # start validation plus one pending-source snapshot
-
+    assert calls == ["himalayas"] * 20
 
 
 def test_response_cache_rechecks_other_rows_after_employer_identity_changes(directory):

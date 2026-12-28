@@ -54,7 +54,7 @@ SOURCES = {
     "stagiaires": "Stagiaires.ma",
     "himalayas": "Himalayas",
 }
-SOURCE_COOLDOWNS = {"himalayas": 7}
+SOURCE_COOLDOWNS = {"himalayas": 7, **dict.fromkeys(INDEXED, 3)}
 
 
 def default_age():
@@ -82,7 +82,6 @@ class Config(BaseModel):
     skill: Short = ""
     limit: int = Field(20, ge=1, le=100)
     _page_offset: int = PrivateAttr(default=0)
-    _workspace: str | None = PrivateAttr(default=None)
     sources: list[str] = Field(
         default_factory=lambda: ["himalayas"], min_length=1, max_length=len(SOURCES)
     )
@@ -593,7 +592,7 @@ def normalize(row, config, skills, *, rejections=None):
     provenance = {}
     if web:
         provenance["description_is_snippet"] = True
-        provenance["description_source"] = "tavily"
+        provenance["description_source"] = "searxng"
         if not company or web_review or review["reasons"]:
             priority = 0
     if row.get("feed_verified"):

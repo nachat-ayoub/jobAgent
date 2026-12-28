@@ -8,11 +8,6 @@ import { profileRequest, ProfileError } from "@/lib/profile"
 import { Badge } from "@/components/ui/badge"
 
 const providers = {
-  tavily: {
-    name: "Tavily", label: "Tavily API key", url: "https://app.tavily.com/", link: "Get a free API key",
-    permission: "I am using a free Tavily key, with paid overage disabled, and have checked the provider terms.",
-    detail: "Search indexed jobs on LinkedIn, Indeed, Wellfound and Stagiaires.ma. Each basic request uses one credit.",
-  },
   discord: {
     name: "Discord", label: "Discord bot token", url: "https://discord.com/developers/applications", link: "Open Developer Portal",
     permission: "This is my bot token for a private Discord server I own.",
@@ -60,9 +55,8 @@ export function IntegrationKey({service, blocked = false}: {service:Service; blo
       cache.setQueryData(["integration-keys",service],next)
       clear()
       setNotice(remove ? "Credential removed. Your saved records are unchanged." :
-        service==="discord" ? "Token saved privately. Enter your user and server IDs below." :
-          "API key saved privately. Enable the source in Internship discovery when ready.")
-      await cache.invalidateQueries({queryKey:service==="discord"?["discord"]:["discovery","sources"]})
+        "Token saved privately. Enter your user and server IDs below.")
+      await cache.invalidateQueries({queryKey:["discord"]})
     } catch (err) {
       // Never render the raw error from a credential-bearing request unless it is
       // one of the deliberately sanitized server messages.

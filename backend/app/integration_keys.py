@@ -1,8 +1,8 @@
 """Write-only credential configuration for the unlocked local dashboard.
 
-Saving or removing a key never performs a provider request or changes quota
-accounting. Existing CLI-installed files remain the single source of truth.
+Discord tokens are stored in the private workspace.
 """
+import tempfile
 import json
 import os
 from pathlib import Path
@@ -10,20 +10,36 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.discovery import tavily
 from app.discord_bot.transport import TOKEN
 from app.discord_bot.models import DiscordSettings
 from app.workspace import private, read_private
 
 router = APIRouter(prefix="/api/profile/integration-keys", tags=["Integrations"])
-FORMATS = {"tavily": tavily.KEY_FORMAT, "discord": TOKEN}
+FORMATS = {"discord": TOKEN}
 
 
 def destination(request, service):
     root = Path(request.app.state.engine.url.database).parent
     if service not in FORMATS:
         raise HTTPException(404, "Unknown integration.")
-    return root / {"tavily": tavily.KEY_FILE, "discord": "discord/token"}[service]
+    return root / "discord/token"
+
+
+def atomic_private(path, value):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            handle.write(value)
+            handle.flush()
+            os.fsync(handle.fileno())
+            temporary.replace(path)
+            fd = os.open(path.parent, os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def metadata(path, service):
@@ -81,7 +97,7 @@ def change(path, service, data):
             raise HTTPException(409, "Credential status changed. Refresh before saving or replacing it.")
         path.parent.mkdir(mode=0o700, parents=False, exist_ok=True)
         private(path.parent, directory=True)
-        tavily.atomic_private(path, key + "\n")
+        atomic_private(path, key + "\n")
     return metadata(path, service)
 
 
@@ -91,24 +107,18 @@ async def configure(service: str, request: Request):
     data = await payload(request)
     state = request.app.state
     try:
-        if service == "discord":
-            worker = state.discord
-            async with worker.lock:
-                with Session(worker.engine) as db:
-                    row = db.get(DiscordSettings, 1)
-                    if row and row.enabled:
-                        raise HTTPException(409, "Disable the Discord bot and save its settings before changing the token.")
-                await worker.stop_gateway()
-                result = change(path, service, data)
-                worker.error = None
-                worker.connected = False
-                worker.checked_owner = None
-                worker.wake.set()
-                return result
-        runner = state.discovery
-        if runner.transport_lock.locked() or (runner.task and not runner.task.done()):
-            raise HTTPException(409, "Finish the active discovery search or connection test first.")
-        async with runner.transport_lock:
-            return change(path, service, data)
+        worker = state.discord
+        async with worker.lock:
+            with Session(worker.engine) as db:
+                row = db.get(DiscordSettings, 1)
+                if row and row.enabled:
+                    raise HTTPException(409, "Disable the Discord bot and save its settings before changing the token.")
+            await worker.stop_gateway()
+            result = change(path, service, data)
+            worker.error = None
+            worker.connected = False
+            worker.checked_owner = None
+            worker.wake.set()
+            return result
     except (OSError, RuntimeError, ValueError):
         raise HTTPException(503, "Could not safely update private credential storage.") from None

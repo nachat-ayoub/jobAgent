@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from app.discovery.models import Job
 from app.discovery.rules import Config, relevance_label, relevance_priority
 from test_discovery import BASE, ROW, finish
-from test_discovery import enable_index
 LINK = "https://ma.jooble.org/jdp/8319274"
 
 
@@ -58,7 +57,6 @@ def test_discovery_quality_filters_and_jooble_timestamp(client):
 def test_possible_duplicates_keep_independent_records_and_can_be_reviewed(client):
 
     direct = ROW | {"title": "Stage PFE Backend APIs", "job_url":"https://jobs.smartrecruiters.com/Scalian/744000123456789"}
-    enable_index(client)
     excerpt = [direct | {"job_url": "https://wellfound.com/jobs/123456-stage", "company": "Synthetic Employer Maroc",
                          "web_search": True}]
 

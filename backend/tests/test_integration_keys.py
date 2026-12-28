@@ -3,7 +3,6 @@ from test_profile import client, directory
 
 BASE = "/api/profile/integration-keys/"
 KEYS = [
-    ("tavily", "tavily.key", "tvly-syntheticKey12345"),
     ("discord", "discord/token", "syntheticTokenPart012345.abcdef.syntheticSignature0123456789"),
 ]
 
@@ -29,12 +28,8 @@ def test_write_only_settings(client, directory, service, filename, secret):
     assert file.stat().st_mode & 0o777 == 0o600
     assert file.read_text().strip() == secret
     assert secret not in client.get(path).text
-    if service == "discord":
-        actual = client.get("/api/profile/discord/status").json()
-        assert actual["token_configured"]
-    else:
-        actual = client.get("/api/profile/discovery/sources").json()["linkedin"]
-        assert actual["configured"]
+    actual = client.get("/api/profile/discord/status").json()
+    assert actual["token_configured"]
     assert secret not in str(actual)
     assert client.post(path, json=body).status_code == 409
     assert client.post(path, json=body | {"replace": True}).status_code == 200
@@ -57,18 +52,6 @@ def test_unsafe_file_is_never_replaced_or_read(client, directory, service, filen
     assert target.read_text() == "retained" and file.is_symlink()
 
 
-def test_tavily_change_keeps_quota_ledger(client, directory):
-    ledger = directory / "tavily-credits.json"
-    ledger.write_text("existing ledger")
-    result = client.post(BASE + "tavily", json={"action": "save", "key": KEYS[0][2], "confirm":True, "replace":False})
-    assert result.status_code == 200
-    assert ledger.read_text() == "existing ledger"
-    from unittest.mock import Mock
-    client.app.state.discovery.task = Mock(done=lambda: False)
-    assert client.post(BASE+"tavily", json={"action":"remove","confirm":True}).status_code == 409
-    client.app.state.discovery.task = None
-
-
 def test_discord_token_requires_disabled_bot(client, directory):
     from app.discord_bot.models import DiscordSettings
     from sqlalchemy.orm import Session
@@ -77,6 +60,6 @@ def test_discord_token_requires_disabled_bot(client, directory):
         db.add(DiscordSettings(id=1, user_id="123456789012345678",
                                guild_id="223456789012345678", enabled=True,
                                minimum_score=80, notifications=[]))
-    assert client.post(BASE+"discord", json={"action":"save","key":KEYS[1][2],
+    assert client.post(BASE+"discord", json={"action":"save","key":KEYS[0][2],
                        "confirm":True,"replace":False}).status_code == 409
     assert not (directory / "discord" / "token").exists()

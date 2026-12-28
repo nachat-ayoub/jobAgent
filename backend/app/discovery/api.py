@@ -119,10 +119,9 @@ def source_status(request: Request):
             for source in SOURCES
         }
         modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
-    shared = request.app.state.discovery.tavily_status()
     for source, state in result.items():
         if source in INDEXED:
-            state.update(shared, website="https://" + INDEXED[source], geography=(
+            state.update(configured=True, allowed=True, detail="Local SearXNG · indexed excerpts", website="https://" + INDEXED[source], geography=(
                 "Morocco" if source == "stagiaires" else "Indexed public listings"
             ))
         else:
@@ -304,7 +303,7 @@ def save_manual_listing(body: ManualListing, request: Request, *, provenance="ow
 async def start(config: Config, request: Request):
     states = source_status(request)
     if not any(states[k]["mode"] == "active" and states[k]["allowed"] for k in config.sources):
-        raise HTTPException(422, "Enable a source and configure its API key if required.")
+        raise HTTPException(422, "Enable at least one source.")
     return enqueue(config, request)
 
 

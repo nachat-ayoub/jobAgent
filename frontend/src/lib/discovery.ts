@@ -117,8 +117,7 @@ export type Preset = { id: number; name: string; config: Filters }
 export type SourceStatus = {
   available: number; checked: number | null; error: string | null
   configured?: boolean; allowed?: boolean
-  geography?: string; detail?: string; website?: string; setup?: string | null; used?: number | null; budget?: number; resets_at?: number
-  monthly_used?: number | null; monthly_budget?: number; month_resets_at?: number; run_budget?: number
+  geography?: string; detail?: string; website?: string; setup?: string | null
   mode?: "active" | "paused" | "disabled"
 }
 

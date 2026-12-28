@@ -106,7 +106,7 @@ JobAgent combines bounded permitted interfaces with owner-reviewed links. No sou
 
 | Access | Sources |
 | --- | --- |
-| **Indexed boards** | LinkedIn, Indeed, Wellfound and Stagiaires.ma. Select boards independently. Add a free Tavily key under **Settings → Discovery APIs**. Each request searches one domain and retains only recognized individual postings. |
+| **Indexed boards** | LinkedIn, Indeed, Wellfound and Stagiaires.ma. Select boards independently. Start [local SearXNG](LOCAL_SETUP.md#local-board-search) with `./jobagent search-start`. Each request searches one domain and retains only recognized individual postings. |
 | **Public API** | [Himalayas](https://himalayas.app) provides remote jobs without a key. |
 | **Manual import** | Paste a listing from any board or review a native job alert. |
 
@@ -134,7 +134,7 @@ Core discovery, matching and template CV preparation do not require these accoun
 
 | Integration | Purpose and setup |
 | --- | --- |
-| **Tavily** | Optional bounded official web-search API; [install a key and review credit limits](LOCAL_SETUP.md#tavily-web-search-optional). |
+| **SearXNG** | [Keyless local search](LOCAL_SETUP.md#local-board-search) for public job links. Requires Docker or an existing compatible local service. |
 | **Gmail** | Review recruitment messages and possible interviews with read access. [OAuth setup](LOCAL_SETUP.md#gmail-read-only). |
 | **Google Calendar** | Review interviews and confirm changes to your own calendar. [OAuth setup](LOCAL_SETUP.md#google-calendar). |
 | **Discord** | Private embed notifications, local opportunity buttons and read-only bot commands. [Authorization and configuration](#discord-optional). |

@@ -57,7 +57,7 @@ const availabilityLabels = {
 }
 
 function sourceName(source?: string) {
-  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", tavily: "Tavily · Web search", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound · manual / alerts" }[source] ??
+  return source ? ({ "linkedin-manual": "LinkedIn · manual", "indeed-manual": "Indeed · manual", manual: "Manual import", jooble: "Jooble Morocco", himalayas: "Himalayas", stagiaires: "Stagiaires.ma", forvismazars: "Forvis Mazars", linkedin: "LinkedIn", indeed: "Indeed", zip_recruiter: "ZipRecruiter", glassdoor: "Glassdoor", google: "Google Jobs", bayt: "Bayt", naukri: "Naukri", bdjobs: "BDJobs", hellowork: "HelloWork", seek: "SEEK", wellfound: "Wellfound" }[source] ??
     source[0].toUpperCase() + source.slice(1)) : "Source unspecified"
 }
 
@@ -172,7 +172,7 @@ export function JobDetails({ id }: { id: string }) {
             {action.isPending ? "Working…" : analysis ? "Refresh analysis" : "Analyze job"}
           </Button>
         } />
-        {job.description_is_snippet && <p className="empty-copy">{job.description_source === "tavily" ? "Tavily supplied an indexed excerpt; freshness, location and employment details need independent review. Open the original listing." : "The provider supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility."}</p>}
+        {job.description_is_snippet && <p className="empty-copy">{job.description_source === "searxng" ? "This is a search excerpt. freshness, location and employment details need independent review. Open the original listing." : "The provider supplied an excerpt. Check the full listing for mandatory qualifications and academic eligibility."}</p>}
         {analysis ? <>
           <h3 className="match-title">{analysis.fit_estimate != null ? `Fit estimate · ${analysis.fit_estimate}/100` : analysis.score != null ? `Match · ${analysis.score}/100` : "Needs posting details"}</h3>
           {analysis.fit_status === "provisional" && <Badge tone="warning">Provisional · verify before applying</Badge>}
@@ -285,6 +285,19 @@ export function JobDetails({ id }: { id: string }) {
   )
 }
 
+function boardLink(id: string, website: string, keyword: string, location: string) {
+  const term = encodeURIComponent(keyword)
+  const place = encodeURIComponent(location)
+  if (id === "linkedin") return `https://www.linkedin.com/jobs/search/?keywords=${term}&location=${place}`
+  if (id === "indeed") {
+    const host = /morocco|maroc|casablanca|rabat/i.test(location) ? "ma" : /france|paris/i.test(location) ? "fr" : "www"
+    return `https://${host}.indeed.com/jobs?q=${term}&l=${place}`
+  }
+  if (id === "wellfound") return "https://wellfound.com/jobs"
+  if (id === "stagiaires") return "https://www.stagiaires.ma/"
+  return website
+}
+
 function SearchForm({
   settings,
   running,
@@ -336,7 +349,6 @@ function SearchForm({
     if (element && !element.disabled && document.activeElement === document.body)
       element.focus({ preventScroll: true })
   }, [mode.isPending])
-  const credits = states.data?.linkedin
   const [now, setNow] = useState(Date.now() / 1000)
   useEffect(() => {
     if (!configurationOpen) return
@@ -498,22 +510,20 @@ function SearchForm({
                       (state?.checked ? "Last request succeeded" : state ? "No requests recorded" : "Status unavailable")}
                   </small>
                   {state?.detail && <small>{state.detail}</small>}
-                  {state?.website && <small><a href={state.website} target="_blank" rel="noreferrer">Open {name} ↗</a></small>}
+                  {state?.website && <small><a href={boardLink(k, state.website, terms[0] ?? "", places[0] ?? "")} target="_blank" rel="noreferrer">Open {name} ↗</a></small>}
                   {state?.checked && <small className="flex flex-wrap items-baseline gap-1">Last checked <SearchHistoryTimestamp started={new Date(state.checked * 1000).toISOString()}/></small>}
                   {wait > 0 && <small>Available in {Math.floor(wait / 60)}m {wait % 60}s</small>}
                 </div>
-                {wait > 0 && selectedSources.includes(k) && <small className="source-extra">{typeof state?.budget === "number" ? "Skipped during cooldown; retry in a later search" : "Queued until available"}</small>}
+                {wait > 0 && selectedSources.includes(k) && <small className="source-extra">Queued until available</small>}
               </div>
               </Fragment>
             )
           })}
         </fieldset></details>
-        {credits && <div className="empty-copy">
-          <p>LinkedIn, Indeed, Wellfound and Stagiaires.ma share a Tavily key. Each indexed search uses one credit. Himalayas works without a key.</p>
-          <Link className="underline" to="/settings#settings-discovery">{credits.configured ? "Manage API key" : "Set up API key"} ↗</Link>
-          {typeof credits.used === "number" && <p>{credits.used}/{credits.budget} credits today · Resets at midnight UTC</p>}
-          {typeof credits.monthly_used === "number" && <p>{credits.monthly_used}/{credits.monthly_budget} credits this UTC month · {credits.run_budget} per search</p>}
-        </div>}
+        {settings.sources.linkedin && <p className="empty-copy">
+          For indexed boards, start local SearXNG with <code>./jobagent search-start</code> (Docker).
+          Himalayas works independently. <Link className="underline" to="/settings#settings-discovery">Search setup ↗</Link>
+        </p>}
         {states.error && <Failure error={states.error} />}
         {mode.error && <Failure error={mode.error} />}
         <p className="empty-copy">Enabled sources are included in this manual search. Turning one off also stops its future scheduled requests; an already dispatched request may finish. Cooling enabled sources queue until available. Source choices are remembered in this browser; saved schedules retain their configurations.</p>

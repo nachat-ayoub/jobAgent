@@ -2,13 +2,13 @@
 
 | Switch | Connection | Accepted listings |
 | --- | --- | --- |
-| LinkedIn | Tavily, linkedin.com | Individual jobs with numeric view IDs |
-| Indeed | Tavily, indeed.com | Regional or main viewjob URLs with a job key |
-| Wellfound | Tavily, wellfound.com | Individual jobs with a numeric ID |
-| Stagiaires.ma | Tavily, stagiaires.ma | Moroccan internship listings with a numeric ID |
+| LinkedIn | Local SearXNG, linkedin.com | Individual jobs with numeric view IDs |
+| Indeed | Local SearXNG, indeed.com | Regional or main viewjob URLs with a job key |
+| Wellfound | Local SearXNG, wellfound.com | Individual jobs with a numeric ID |
+| Stagiaires.ma | Local SearXNG, stagiaires.ma | Moroccan internship listings with a numeric ID |
 | Himalayas | [Public search API](https://himalayas.app/docs/remote-jobs-api) | Remote roles with original Himalayas listing URLs |
 
-The [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) receives the effective keyword, contract terms, location, optional time range and one board domain. Its index can miss openings and retain expired ones. The worker does not open the result links. All four boards draw from the same local credit limits. The dashboard identifies excerpts for owner review.
+The [local search service](../LOCAL_SETUP.md#local-board-search) sends site-specific queries to search engines. JobAgent accepts only direct links on the selected domain. Search excerpts remain provisional. Availability, coverage and throttling depend on the engines. No discovery key or credit ledger is used.
 
 Himalayas receives the keyword, page, sort order and applicable country or worldwide filter. The worker rejects expired records and keeps location restrictions for local screening.
 

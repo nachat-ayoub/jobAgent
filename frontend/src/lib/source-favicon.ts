@@ -8,7 +8,7 @@ export const sourceDomains = {
   talan:"talan.com", digitalvirgo:"digitalvirgo.com", wavestone:"wavestone.com",
   theodo:"theodo.com", screeningpass:"screeningpass.ai", arbeitnow:"arbeitnow.com",
   jobicy:"jobicy.com", remotive:"remotive.com", forvismazars:"forvismazars.com",
-  jooble:"ma.jooble.org", tavily:"tavily.com", linkedin:"linkedin.com",
+  jooble:"ma.jooble.org", linkedin:"linkedin.com",
   indeed:"indeed.com", zip_recruiter:"ziprecruiter.com", glassdoor:"glassdoor.com",
   google:"google.com", bayt:"bayt.com", naukri:"naukri.com",
   bdjobs:"bdjobs.com", hellowork:"hellowork.com", seek:"seek.com.au", wellfound:"wellfound.com",

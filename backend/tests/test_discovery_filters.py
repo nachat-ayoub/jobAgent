@@ -30,8 +30,6 @@ def test_result_filters(client):
 
 
 def test_worldwide_duplicate_aliases_are_reviewable_not_auto_merged(client):
-    from test_discovery import enable_index
-    enable_index(client)
     from app.discovery.duplicates import same_city
     assert same_city("Worldwide", "Worldwide remote")
     assert not same_city("US only", "Worldwide")

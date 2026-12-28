@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.discovery.rules import SOURCE_COOLDOWNS
 from app.agent.models import Clock
 from app.calendar.models import Interview
-from test_discovery import ROW, enable_index
+from test_discovery import ROW
 from app.discovery.models import Job, Search, SourceLimit
 from app.discovery.rules import relevance_label, relevance_priority
 from app.gmail.models import Message
@@ -33,7 +33,6 @@ def test_closed_aggregator_survives_rediscovery_and_cannot_alert(client, configu
     from app.applications.workflow import write
     with write(runner.engine) as db:
         worker.cursor(db, cfg.owner)
-    enable_index(client)
     result = ROW | {"title": "Backend Coverage Intern", "company": "Software Engineering · Intern",
                     "web_search": True, "date_posted": None, "plain": "Develop a web API."}
     stamp = [time.time()]

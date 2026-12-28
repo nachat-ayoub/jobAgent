@@ -129,7 +129,7 @@ Closing the web tab does not stop the local service. Sleep, logout or power-off 
 
 Open **Internship discovery → Configure search**. Start with a small number of keywords, for example, `Backend Developer Intern`, `Software Engineer Intern`, `Stage PFE informatique`. Set desired locations (e.g. Morocco and Worldwide remote). Create a separate saved configuration for **Junior full-time** with appropriate role keywords. Choose a date window such as seven days and optionally a four-month minimum internship duration. Decide whether to include unknown durations; an incomplete listing needs manual review.
 
-Choose Himalayas for remote jobs without credentials. Add a Tavily key below to enable LinkedIn, Indeed, Wellfound and Stagiaires.ma independently. Replace saved searches using retired sources before scheduling them.
+Choose Himalayas for remote jobs without credentials. Start local SearXNG below to search LinkedIn, Indeed, Wellfound and Stagiaires.ma independently. Replace saved searches using retired sources before scheduling them.
 
 Click **Search now**, review per-source results and inspect **Discovery logs**. Each source can be active, paused or disabled. The detailed logs rotate at a combined 50 MB by default. Confirm the real employer link, availability and eligibility; generic remote does not necessarily mean worldwide remote. Manual searches automatically analyze complete, eligible listings locally; use **Analyze all pending** to assess existing or outdated eligible listings across all pages, and a minimum current match filter if desired. Incomplete or provisional listings need evidence review. A match score is an estimate, never a verified employer or ATS score.
 
@@ -149,9 +149,17 @@ From a saved job open **CV Studio**, select language and template, use **Prepare
 
 None are required for first use. Set these up only after local discovery and document generation work, and use your own accounts and credentials.
 
-### Tavily web search (optional)
+### Local board search
 
-Create a free account and API key at [Tavily](https://app.tavily.com/), with no paid overage enabled. Unlock My profile, open **Settings → Discovery APIs → Tavily API key**, paste the key and confirm the free-tier conditions, then click **Save Tavily API key**. Open **Discovery → Configure search**, choose a board and run a small search. JobAgent uses basic search only, with at most 10 local credits per search, 30 per day by default and a maximum of 1,000 per UTC month. Adjust down via ignored .env if using your key elsewhere. The private credential and atomic credit ledger are not included in DB snapshots. See the [Tavily guide](USER_GUIDE.md#tavily-web-search-optional) for coverage and review of incomplete listings.
+Himalayas and manual URL import work on their own. For LinkedIn, Indeed, Wellfound and Stagiaires.ma, run the following from the project root with Docker running.
+
+```bash
+./jobagent search-start
+```
+
+This starts a single [SearXNG](https://github.com/searxng/searxng) container named `jobagent-search`, bound to `127.0.0.1:8889`. The first run downloads the pinned image. Allow a few seconds for startup. Stop it with `./jobagent search-stop`. It restarts with Docker unless explicitly stopped. An existing local SearXNG instance on that port with JSON output enabled also works without the launcher.
+
+Choose boards in **Internship discovery → Configure search**. Try one keyword and one location. Search terms go to the local service and its upstream search engines. Search coverage and rate limits depend on those engines. No discovery credentials or credit account are needed. Previously saved provider keys are ignored and remain in private storage.
 
 ### Gmail (read-only)
 

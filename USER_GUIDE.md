@@ -92,7 +92,7 @@ Use the **7 days** shortcut for fresh postings or **30 days** to broaden coverag
 
 **Search now** runs the selected boards for each keyword and location. Use **Himalayas** for remote roles without a key. Select **Worldwide remote** for explicit worldwide eligibility. The public [Himalayas API](https://himalayas.app/docs/remote-jobs-api) returns up to 20 jobs per page. Searches stop at the match limit or eight pages.
 
-LinkedIn, Indeed, Wellfound and Stagiaires.ma use a shared Tavily key. Each switch controls one board. A search with one keyword, one location and three indexed boards can use three credits. Start small to avoid reaching the ten-credit run limit before later locations are searched.
+For LinkedIn, Indeed, Wellfound and Stagiaires.ma, start [local SearXNG](LOCAL_SETUP.md#local-board-search) with `./jobagent search-start` in the project directory. Select boards independently. The local service sends role, location, contract and site terms to search engines. It needs no API key. If the engines are unavailable, use the links on the board cards and paste individual listings into **Import a job URL**.
 
 Choose **Junior full-time** to include junior/entry-level jobs with explicit full-time or permanent contract evidence rather than internships. The **Minimum internship duration** filter accepts roles with a sufficiently long documented maximum; unknown durations are excluded unless the explicit checkbox is enabled. Enter **Worldwide remote** for listings with explicit worldwide eligibility, rather than treating generic remote labels as worldwide. The results panel also supports configurable minimum current match score, maximum publication age and an optional confirmed-duplicate filter. Unknown or stale scores do not pass a positive minimum. Saved and applied duplicate records remain visible; no records are deleted.
 
@@ -104,13 +104,7 @@ Open **Discovery logs → View logs** to inspect recent search start/finish, req
 
 If a saved search uses retired boards, load its filters, choose current sources and save a new preset. Update the preset selection in AI Agent. Old schedules with retired sources skip those presets. Existing jobs, decisions and history stay in the database.
 
-### Tavily web search (optional)
-
-Tavily uses its [official Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search), not an unauthorized scraper. Its [free tier](https://docs.tavily.com/sdk/python/quick-start) currently offers 1,000 monthly credits. Create a free account and API key at [Tavily](https://app.tavily.com/). Keep payment/overage disabled and check the account's actual remaining allowance. Prefer a dedicated key; requests from other apps do not appear in JobAgent's local counters. JobAgent never uses advanced search, generated answers, extract, crawl, or paid-only options.
-
-Open **Settings → Discovery APIs → Tavily API key**. Confirm the free-tier conditions and save the key privately. Open **Configure search** and enable the boards you want.
-
-A basic request retrieves at most ten indexed results. Related bilingual role terms share one provider query when possible, with each original keyword checked locally. A search can consume at most ten local credits; by default the daily cap is 30, and the hard monthly maximum is 1,000. Use `JOBAGENT_TAVILY_DAILY_BUDGET` (1–100) and `JOBAGENT_TAVILY_MONTHLY_BUDGET` (1–1000) in ignored .env to lower these limits. A test, timeout, interrupted or failed attempted request also counts. The private atomic quota ledger is separate from database backups, preventing an old database restore from rolling back counted attempts. It fails closed if unreadable. Daily and monthly counters reset at midnight UTC and the start of a UTC month respectively. The source card shows remaining local usage. When a cap or access failure stops Tavily, other eligible providers continue; inspect the search report for the reason. No automatic retry is made for a paid-credit-consuming request.
+### Indexed listings
 
 JobAgent filters results by board and listing URL. Index coverage varies. Excerpts can omit the employer, publication date, contract or location. Check the original posting for current availability. Add confirmed details before relying on a match score.
 

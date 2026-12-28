@@ -1,8 +1,6 @@
 import asyncio
 from contextlib import suppress
 import json
-import os
-import re
 import sys
 import time
 from time import monotonic
@@ -12,7 +10,6 @@ from pathlib import Path
 from sqlalchemy import inspect, or_, select, text, update
 from sqlalchemy.orm import Session
 from app.database import Activity
-from app.discovery import tavily
 from app.discovery.availability import explicit_closure, record_evidence
 from app.discovery.duplicates import TRUSTED_SOURCES, canonical_employer, employer_name
 from app.discovery.enrichment import workday_reference
@@ -27,18 +24,29 @@ def event(db, message):
     db.add(Activity(message=message, created_at=datetime.now(UTC)))
 
 
+ROLE_TERMS = frozenset("""
+    stage pfe informatique logiciel software developer developpeur developpement
+    engineer engineering intern internship backend frontend devops cloud full stack
+""".split())
+
+
 def provider_keyword(source, keyword):
-    if source in INDEXED:
-        term = fold(keyword)
-        for key, shared in (
-            (r"\bbackend\b|back.end", "backend software developer"),
-            (r"\bfrontend\b|front.end", "frontend software developer"),
-            (r"full.stack", "full stack software developer"),
-            (r"devops|cloud", "DevOps cloud engineer"),
-            (r"pfe|software engineering|software engineer|informatique|logiciel", "software engineering développeur logiciel"),
-        ):
-            if re.search(key, term):
-                return shared
+    if source not in INDEXED:
+        return keyword
+    # Only combine equivalent broad role searches. Preserve specific technologies.
+    terms = set(fold(keyword).split())
+    if not terms <= ROLE_TERMS:
+        return keyword
+    if "backend" in terms:
+        return "backend software developer"
+    if "frontend" in terms:
+        return "frontend software developer"
+    if {"full", "stack"} <= terms:
+        return "full stack software developer"
+    if terms & {"devops", "cloud"}:
+        return "DevOps cloud engineer"
+    if terms & {"pfe", "software", "informatique", "logiciel"}:
+        return "software engineering développeur logiciel"
     return keyword
 
 
@@ -47,10 +55,8 @@ async def fetch_source(source, cfg):
         raise ValueError("Unknown or unselected source")
     proc = await asyncio.create_subprocess_exec(
         sys.executable, "-m",
-        "app.discovery.tavily" if source in INDEXED else "app.discovery.sources",
+        "app.discovery.sources",
         cwd=Path(__file__).resolve().parents[2],
-        env={**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
-             **({"JOBAGENT_DATA_DIR": cfg._workspace} if cfg._workspace else {})},
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
@@ -96,7 +102,7 @@ def store_job(db, source, fields):
         for candidate in db.scalars(select(Job).where(Job.requisition == reference).limit(20)):
             if employer_name(candidate.company) == employer_name(fields["company"]):
                 keys.append(Job.id == candidate.id)
-    automated = source not in {"manual", "linkedin-manual", "indeed-manual", "wellfound"} or fields.get("description_source") == "tavily"
+    automated = source not in {"manual", "linkedin-manual", "indeed-manual", "wellfound"} or fields.get("description_source") == "searxng"
     observed = datetime.now(UTC).replace(tzinfo=None) if automated else None
     old = db.scalar(select(Job).where(or_(*keys)).order_by(Job.id).limit(1))
     closed = source not in INDEXED and explicit_closure(fields["description"])
@@ -344,57 +350,6 @@ class Discovery:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    def tavily_access(self, now):
-        _, issue = tavily.credential(self.workspace)
-        quota = tavily.limits(self.workspace, now)
-        issue = issue or quota.get("quota_error")
-        return quota | {
-            "configured": issue is None, "allowed": issue is None, "setup": issue,
-            "detail": "Tavily index · verify excerpts on the original posting.",
-        }
-
-    def tavily_status(self, now=None):
-        now = time.time() if now is None else now
-        authorization = self.tavily_access(now)
-        with Session(self.engine) as db:
-            gate = db.get(SourceLimit, tavily.SOURCE)
-            return authorization | {
-                "available": gate.available if gate else 0,
-            }
-
-    async def query_tavily(self, source, cfg, search_id=None):
-        async with self.transport_lock:
-            now = time.time()
-            _, issue = tavily.credential(self.workspace)
-            if issue:
-                return {"error": issue}
-            with Session(self.engine) as db:
-                gate = db.get(SourceLimit, tavily.SOURCE)
-                if gate and gate.available > now:
-                    return {"run_limit": True, "limit_reason": "Tavily is cooling down; try later."}
-                run = db.get(Search, search_id) if search_id else None
-                run_id = f"{run.id}:{run.started.isoformat()}" if run else None
-            # Atomically reserve before network I/O. Cancelled/timeouts and
-            # tests also consume local credits; backups do not roll this back.
-            if problem := tavily.reserve(self.workspace, now, run_id):
-                return {"run_limit": True, "limit_reason": problem}
-            cfg._workspace = str(self.workspace)
-            try:
-                response = await self.fetch(source, cfg)
-            except Exception:
-                response = {"error": "Tavily worker failed. Attempted credit counted."}
-            with Session(self.engine) as db, db.begin():
-                gate = db.get(SourceLimit, tavily.SOURCE)
-                if gate is None:
-                    gate = SourceLimit(source=tavily.SOURCE, available=0)
-                    db.add(gate)
-                gate.checked = time.time()
-                gate.last_error = response.get("error")
-                gate.available = gate.checked + (response.get("cooldown", 60) if gate.last_error else 0)
-                db.merge(SourceLimit(source=source, available=0, checked=gate.checked, last_error=gate.last_error))
-                event(db, f"Discovery source {source} " + ("failed" if gate.last_error else "completed"))
-            return response
-
     async def run(self, key, cfg, skills, *, yield_cooldown=False):
         units = list(dict.fromkeys(cfg.combinations()))
         with Session(self.engine) as db:
@@ -422,34 +377,20 @@ class Discovery:
                     }
                     modes = {row.source: row.mode for row in db.scalars(select(SourceControl))}
                     run = db.get(Search, key)
-                    # Source authorization changes at dispatch boundaries, not per keyword.
-                    # Re-read it on each loop and reserve credits independently before transport.
-                    indexed_access = None
                     # Preserve presets/history, but never dispatch new requests to paused or disabled sources.
                     for item in pending[:]:
                         source, term, location = item
                         mode = modes.get(source, "active")
-                        if source in INDEXED and indexed_access is None:
-                            indexed_access = self.tavily_access(now)
-                        authorization = indexed_access if source in INDEXED else None
-                        blocked = authorization and not authorization["allowed"]
-                        cooldown = None
-                        if source in INDEXED:
-                            # Old direct adapters may have left an unrelated cooldown.
-                            gates.pop(source, None)
-                        if source in INDEXED and gates.get(tavily.SOURCE, 0) > now:
-                            cooldown = "Tavily is cooling down; try later."
-                        if mode == "active" and not blocked and not cooldown:
+                        if mode == "active":
                             continue
                         skipped = True
                         query = cfg.model_copy(update={"keyword": term, "location": location})
                         report = record_batch(db, run, source, query, {"rows": []}, skills, found[source])
-                        report["limit_reason"] = (f"Source {mode} by owner" if mode != "active" else
-                                                  authorization["setup"] if blocked else cooldown)
+                        report["limit_reason"] = f"Source {mode} by owner"
                         saved[item] = report
                         run.reports = [report if report_key(row) == item else row for row in run.reports]
                         pending.remove(item)
-                        self.logs.write("source_skipped", source=source, run=key, status=mode if mode != "active" else "not_authorized" if blocked else "cooldown")
+                        self.logs.write("source_skipped", source=source, run=key, status=mode)
                     if not pending:
                         break
                     unit = next(
@@ -472,8 +413,7 @@ class Discovery:
                     if unit is not None:
                         source, keyword, place = unit
                         run.current = f"{source} · {keyword} · {place}"
-                        if source not in INDEXED:
-                            db.merge(SourceLimit(source=source, available=now + SOURCE_COOLDOWNS.get(source, 60)))
+                        db.merge(SourceLimit(source=source, available=now + SOURCE_COOLDOWNS.get(source, 60)))
                 if unit is None:
                     await asyncio.sleep(min(delay, 60))
                     continue
@@ -489,39 +429,36 @@ class Discovery:
                 provider_query._page_offset = cursor
                 self.logs.write("request_started", source=source, run=key, offset=cursor)
                 started = monotonic()
-                if source in INDEXED:
-                    response = await self.query_tavily(source, provider_query, key)
-                else:
-                    try:
-                        async with self.transport_lock:
-                            response = await self.fetch(source, provider_query)
-                    except Exception:
-                        response = {
-                            "error": "Source worker failed or exceeded its 20-second deadline"
-                        }
+                try:
+                    async with self.transport_lock:
+                        response = await self.fetch(source, provider_query)
+                except Exception:
+                    response = {
+                        "error": "Source worker failed or exceeded its 20-second deadline"
+                    }
+                with Session(self.engine) as db, db.begin():
+                    gate = db.get(SourceLimit, source)
+                    gate.checked = time.time()
+                    gate.last_error = response.get("error")
+                    gate.available = gate.checked + max(
+                        SOURCE_COOLDOWNS.get(source, 60), response.get("cooldown", 0)
+                    )
+                    event(
+                        db,
+                        f"Discovery source {source} "
+                        + ("failed" if gate.last_error else "completed"),
+                    )
+                if response.get("rate_limited") and not saved.get(unit, {}).get("rate_retries"):
                     with Session(self.engine) as db, db.begin():
-                        gate = db.get(SourceLimit, source)
-                        gate.checked = time.time()
-                        gate.last_error = response.get("error")
-                        gate.available = gate.checked + max(
-                            SOURCE_COOLDOWNS.get(source, 60), response.get("cooldown", 0)
-                        )
-                        event(
-                            db,
-                            f"Discovery source {source} "
-                            + ("failed" if gate.last_error else "completed"),
-                        )
-                    if response.get("rate_limited") and not saved.get(unit, {}).get("rate_retries"):
-                        with Session(self.engine) as db, db.begin():
-                            run = db.get_one(Search, key)
-                            report = record_batch(db, run, source, query, {
-                                "deferred": "Provider rate limit. One retry is queued.",
-                                "available": db.get_one(SourceLimit, source).available,
-                            }, skills, found[source])
-                            saved[unit] = report | {"rate_retries": 1}
-                            run.reports = [saved[unit] if report_key(item) == unit else item for item in run.reports]
-                        self.logs.write("request_retry_queued", source=source, run=key, status="rate_limit")
-                        continue
+                        run = db.get_one(Search, key)
+                        report = record_batch(db, run, source, query, {
+                            "deferred": "Provider rate limit. One retry is queued.",
+                            "available": db.get_one(SourceLimit, source).available,
+                        }, skills, found[source])
+                        saved[unit] = report | {"rate_retries": 1}
+                        run.reports = [saved[unit] if report_key(item) == unit else item for item in run.reports]
+                    self.logs.write("request_retry_queued", source=source, run=key, status="rate_limit")
+                    continue
                 outcome = ("deferred" if response.get("deferred") else
                            "limited" if response.get("run_limit") else
                            error_category(response) if response.get("error") else "completed")

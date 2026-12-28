@@ -9,7 +9,8 @@ from html.parser import HTMLParser
 
 import httpx
 
-from app.discovery.rules import COUNTRIES, WORLDWIDE, Config, fold
+from app.discovery import boards
+from app.discovery.rules import INDEXED, COUNTRIES, WORLDWIDE, Config, fold
 
 
 class Description(HTMLParser):
@@ -49,6 +50,8 @@ def posting(item, now):
 
 
 def fetch_page(source, cfg, client):
+    if source in INDEXED:
+        return boards.search(source, cfg, client)
     if source != "himalayas" or source not in cfg.sources:
         raise ValueError("Unknown or unselected feed")
     params = {"q": cfg.keyword, "page": cfg._page_offset + 1, "sort": "recent"}
@@ -97,7 +100,7 @@ def main():
         with httpx.Client(timeout=12, trust_env=False, headers={"User-Agent": "JobAgent personal search"}) as client:
             result = fetch_page(request["source"], cfg, client)
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        result = {"error": "Himalayas unavailable or returned an invalid page", "cooldown": 60}
+        result = {"error": "Source unavailable or returned an invalid page", "cooldown": 60}
     json.dump(result, sys.stdout)
 
 

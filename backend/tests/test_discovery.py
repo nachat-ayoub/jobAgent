@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.discovery.models import Search, SourceLimit
 from app.discovery.rules import Config, normalize
-from app.discovery import tavily
 from test_profile import client, directory, local, authorize, save
 
 BASE = "/api/profile/discovery"
@@ -33,12 +32,7 @@ def finish(c):
     pytest.fail("Search did not finish")
 
 
-def enable_index(client):
-    tavily.atomic_private(client.app.state.discovery.workspace / tavily.KEY_FILE, "tvly-syntheticKey12345")
-
-
 def test_api_discovery(client):
-    enable_index(client)
     assert save(client, "skill", "Python").is_success
     assert save(client, "destination", "Morocco").is_success
     cfg = client.get(BASE + "/config").json()
@@ -124,7 +118,7 @@ def test_cancel_and_recovery(directory):
 
 def test_validation(client):
     assert (
-        client.post(BASE + "/searches", json={"sources": ["linkedin"]}).status_code
+        client.post(BASE + "/searches", json={"sources": ["unlisted"]}).status_code
         == 422
     )
     assert client.post(BASE + "/searches", json={"sources": []}).status_code == 422
@@ -198,7 +192,6 @@ def test_saved_queries_and_manual_links(directory):
 def test_query_api_dispatch_and_retry_after(client, monkeypatch):
     from types import SimpleNamespace
 
-    enable_index(client)
     clock = [time.time()]
     monkeypatch.setattr(
         "app.discovery.service.time", SimpleNamespace(time=lambda: clock[0])
@@ -265,7 +258,6 @@ def test_query_api_dispatch_and_retry_after(client, monkeypatch):
 
 
 def test_discovery_resumes_unfinished_units_without_replaying_completed_queries(client):
-    enable_index(client)
     from datetime import UTC, datetime
 
     cfg = Config(sources=["linkedin"], keywords=["Stage PFE","backend"], locations=["Morocco"])

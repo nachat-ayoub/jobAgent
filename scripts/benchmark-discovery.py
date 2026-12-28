@@ -31,8 +31,6 @@ def main():
     with tempfile.TemporaryDirectory(prefix="jobagent-discovery-benchmark-") as directory:
         workspace = Path(directory)
         os.environ["JOBAGENT_DATA_DIR"] = str(workspace)
-        from app.discovery.tavily import atomic_private
-        atomic_private(workspace / "tavily.key", "tvly-offlineBenchmark")
         command.upgrade(Config("alembic.ini"), "head")
         today = datetime.now(UTC).date()
         with TestClient(create_app(workspace), base_url="http://localhost") as client:
@@ -83,7 +81,9 @@ def main():
             start = time.perf_counter()
             client.post(BASE + "/searches", json={
                 "sources": ["linkedin"], "locations": ["Morocco"],
-                "keywords": [f"backend developer intern {i}" for i in range(10)],
+                "keywords": ["backend", "backend developer", "backend intern", "backend developer intern",
+                             "backend engineer", "stage backend", "stage développeur backend",
+                             "backend software engineer", "backend internship", "stage PFE backend"],
                 "kind": "internship", "days": 30, "limit": 20,
             }).raise_for_status()
             for _ in range(500):

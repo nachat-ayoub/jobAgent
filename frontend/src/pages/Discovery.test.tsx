@@ -244,7 +244,7 @@ it("persists a source mode and displays bounded discovery logs", async () => {
   expect(screen.getByText("Rows")).toBeTruthy()
 })
 
-it("keeps source selection, modes, and Jooble details independently accessible", async () => {
+it("keeps source selection, modes, and LinkedIn details independently accessible", async () => {
   const posts: [string, unknown][] = []
   let sourceMode = "active"
   vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
@@ -260,7 +260,7 @@ it("keeps source selection, modes, and Jooble details independently accessible",
       sources: {linkedin: "LinkedIn", employer: "A long employer source with a descriptive feed name"},
     })
     if (url.endsWith("/sources")) return Response.json({
-      linkedin: {mode: sourceMode, configured: true, budget: 25, used: 2, checked: 1},
+      linkedin: {mode: sourceMode, configured: true, checked: 1},
       employer: {mode: "active", configured: true, error: "A provider request failed with a lengthy diagnostic message"},
     })
     if (url.includes("/jobs?")) return Response.json({items: [], total: 0})
@@ -268,7 +268,7 @@ it("keeps source selection, modes, and Jooble details independently accessible",
   })
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(await screen.findByRole("button", {name: "Configure search"}))
-  expect(await screen.findByText("2/25 credits today · Resets at midnight UTC")).toBeDefined()
+  expect(await screen.findByText(/lengthy diagnostic message/)).toBeDefined()
   expect(screen.getByRole("switch", {name:"LinkedIn enabled"}).getAttribute("aria-checked")).toBe("true")
   expect(screen.getByText(/lengthy diagnostic message/)).toBeDefined()
   fireEvent.click(screen.getByRole("switch", {name: "LinkedIn enabled"}))
@@ -355,8 +355,8 @@ it("shows source permission separately from independent owner controls", async (
       sources: { himalayas: "Himalayas", linkedin: "LinkedIn", indeed: "Indeed" },
     })
     if (url.endsWith("/sources")) return Response.json({
-      linkedin: { ...status, setup: "Add your Tavily key."  },
-      indeed: { ...status, setup: "Add your Tavily key." },
+      linkedin: { ...status, setup: "Start the search service."  },
+      indeed: { ...status, setup: "Start the search service." },
       himalayas: { available: 0, checked: null, error: null, mode: "active" },
     })
     if (url.includes("/jobs?")) return Response.json({ items: [], total: 0 })
@@ -365,7 +365,7 @@ it("shows source permission separately from independent owner controls", async (
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
   expect(await screen.findAllByText("Setup required")).toHaveLength(2)
-  expect(screen.getByText(/Set up API key/)).toBeTruthy()
+  expect(screen.getByText(/Search setup/)).toBeTruthy()
   expect(screen.getByRole("switch", {name:"LinkedIn enabled"})).toHaveProperty("disabled", true)
   expect(screen.getByRole("switch", {name:"Indeed enabled"})).toHaveProperty("disabled", true)
   expect(screen.getByRole("switch", {name:"Himalayas enabled"}).getAttribute("aria-checked")).toBe("true")
@@ -508,7 +508,7 @@ it("separates opt-in provisional discovery leads from active matches", async () 
   expect(screen.getByTitle("Worldwide eligibility unverified · Internship duration unverified")).toBeTruthy()
 })
 
-it("shows shared credit limits without spending credits", async () => {
+it("shows keyless setup and builds a direct LinkedIn search without dispatching", async () => {
   const posts: string[] = []
   const defaults = { keyword: "backend", location: "Morocco", kind: "internship",
     days: 30, months: 0, skill: "", limit: 10, sources: ["jobicy"] }
@@ -524,17 +524,17 @@ it("shows shared credit limits without spending credits", async () => {
     if (url.endsWith("/sources")) return Response.json({
       jobicy: { available: 0, checked: null, error: null, mode: "active" },
       linkedin: { available: 0, checked: null, error: null, mode: "active", allowed: true,
-        configured: true, used: 3, budget: 30, monthly_used: 15, monthly_budget: 1000, run_budget: 10 },
+        configured: true, website: "https://linkedin.com" },
     })
     if (url.includes("/jobs?")) return Response.json({ items: [], total: 0 })
     return Response.json([])
   })
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Discovery /></MemoryRouter></QueryClientProvider>)
   fireEvent.click(await screen.findByRole("button", {name:"Configure search"}))
-  expect(await screen.findByText("3/30 credits today · Resets at midnight UTC")).toBeTruthy()
-  expect(screen.getByText("15/1000 credits this UTC month · 10 per search")).toBeTruthy()
+  expect(await screen.findByRole("link", {name: /Open LinkedIn/})).toHaveProperty("href",
+    "https://www.linkedin.com/jobs/search/?keywords=backend&location=Morocco")
+  expect(screen.getByText("./jobagent search-start")).toBeTruthy()
   expect(posts).toEqual([])
-  expect(screen.getByText(/Manage API key/)).toBeTruthy()
 })
 
 it("analyzes all eligible saved listings in server batches, including other pages", async () => {

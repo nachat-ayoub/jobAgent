@@ -87,7 +87,7 @@ EMPLOYER_ICONS = {
 
 
 def source_label(source):
-    return {"jooble": "Jooble Morocco", "tavily": "Tavily web search",
+    return {"jooble": "Jooble Morocco", "himalayas": "Himalayas",
             "linkedin-manual": "LinkedIn", "indeed-manual": "Indeed",
             "manual": "Manual import"}.get(source, SOURCES.get(source, source).split(" · ")[0])
 

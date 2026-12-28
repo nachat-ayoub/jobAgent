@@ -192,11 +192,11 @@ def test_discovery_rate_window_elapsed_and_critical_error(client,configured):
     worker,_=configured
     now=int(time.time())
     with write(worker.engine) as db:
-        gate=SourceLimit(source="tavily",available=now-1,last_error="429")
+        gate=SourceLimit(source="linkedin",available=now-1,last_error="429")
         db.add(gate)
         db.flush()
-        warning=present_delivery(db,"error:tavily:1",now,"Failure").payload()["embeds"][0]
+        warning=present_delivery(db,"error:linkedin:1",now,"Failure").payload()["embeds"][0]
         assert warning["color"]==AMBER and "Retry window elapsed" in str(warning)
         gate.last_error="HTTP 401 private credential"
-        error=present_delivery(db,"error:tavily:1",now,"Failure").payload()["embeds"][0]
+        error=present_delivery(db,"error:linkedin:1",now,"Failure").payload()["embeds"][0]
         assert error["color"]==RED and "private credential" not in str(error)
